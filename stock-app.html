@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#0f8d87" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Stock App" />
-  <title>Control de stock</title>
-  <link rel="manifest" href="./manifest-stock-app.json" />
-  <link rel="icon" href="./icons/stock-app.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="./icons/stock-app-192.png" />
+  <meta name="apple-mobile-web-app-title" content="Stock Jorge" />
+  <title>Control de Stock · Jorge</title>
+  <link rel="manifest" href="./manifest-stock-app.json?v=seniorflow-icon-20260808-01" />
+  <link rel="icon" href="./icons/stock-app-192.png?v=seniorflow-icon-20260808-01" type="image/png" />
+  <link rel="apple-touch-icon" href="./icons/stock-app-192.png?v=seniorflow-icon-20260808-01" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
@@ -23,22 +23,37 @@
       overflow: hidden;
       font-family: Manrope, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background:
-        radial-gradient(circle at top left, rgba(34, 211, 238, .22), transparent 28rem),
-        linear-gradient(135deg, #eef7ff 0%, #f8fafc 48%, #ecfeff 100%);
+        linear-gradient(180deg, #f8fafb 0%, #f3f7f7 100%);
     }
     .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
-    .glass { background: rgba(255,255,255,.86); backdrop-filter: blur(18px); }
+    .glass { background:#fff; }
     .tap { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     video { transform: scaleX(1); }
     #reader video { width: 100% !important; height: 100% !important; min-height: 260px; object-fit: cover !important; background: #000; }
     * { box-sizing: border-box; }
     input, select, textarea { font-size: 16px !important; }
     #appScreen > section { min-width: 0; }
-    #results { scrollbar-gutter: stable; }
+    #results { scrollbar-gutter: stable; scrollbar-width:thin; scrollbar-color:#a8cbc8 transparent; }
     #appScreen:not(.hidden) { position: fixed; inset: 0; width: 100%; height: 100dvh; }
+    #appScreen > header { background:#fff !important; color:#17233c !important; border-bottom:1px solid #dce8e7 !important; }
+    #appScreen > header > div { max-width:64rem; }
+    #appScreen > header .bg-cyan-400 { background:#0f8d87 !important; color:#fff !important; border-radius:8px !important; }
+    #appScreen > header .text-cyan-200 { color:#62807d !important; }
+    #appScreen > header .bg-white\/10 { background:#f0f7f6 !important; color:#306763 !important; border-radius:6px !important; }
+    #searchPanel, #selectedCard, #cameraPanel { border-radius:10px !important; border-color:#dce8e7 !important; box-shadow:0 3px 12px rgba(20,60,58,.06) !important; }
+    #searchPanel { padding:14px !important; }
+    #searchPanel input, #selectedCard input { border-radius:6px !important; border-color:#cfe0de !important; box-shadow:none !important; }
+    #searchPanel input:focus, #selectedCard input:focus { border-color:#0f8d87 !important; box-shadow:0 0 0 3px rgba(15,141,135,.12) !important; }
+    #scanBtn, #scanBarcodeBtn { border-radius:6px !important; background:#0f8d87 !important; box-shadow:none !important; }
+    #selectedCard > div:first-child, #stockForm { padding:14px !important; }
+    #selectedCard .rounded-2xl { border-radius:6px !important; }
+    #saveBtn { border-radius:6px !important; background:#0f8d87 !important; box-shadow:none !important; }
+    #changeProductBtn { border-radius:6px !important; }
+    #results > button { border-radius:8px !important; border-color:#dce8e7 !important; box-shadow:none !important; }
+    #results > button:active { background:#edf8f7; }
     @media (max-height: 740px) {
       #appScreen > section { gap: .5rem; padding: .5rem; }
-      #searchPanel, #selectedCard { border-radius: 1.25rem; }
+      #searchPanel, #selectedCard { border-radius: 10px; }
       #searchPanel, #selectedCard form, #selectedCard > div { padding: .75rem; }
       #selectedCard .h-20 { width: 3.5rem; height: 3.5rem; }
       #selectedCard input { padding-top: .7rem; padding-bottom: .7rem; }
@@ -145,6 +160,6 @@
     </section>
   </main>
 
-  <script type="module" src="./stock-app.js?v=seniorflow-stock-mobile-20260807-07"></script>
+  <script type="module" src="./stock-app.js?v=seniorflow-stock-mobile-20260808-09"></script>
 </body>
 </html>
