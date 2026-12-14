@@ -1,10 +1,10 @@
-const CACHE_NAME = 'seniorflow-flyer-gestion-20261207-161';
+const CACHE_NAME = 'seniorflow-flyer-gestion-20261214-198';
 const ASSETS = [
   './',
   './index.html',
   './stock-app.html',
   './stock-app.js?v=seniorflow-stock-mobile-20260807-08',
-  './app.js?v=seniorflow-flyer-gestion-20261207-161',
+  './app.js?v=seniorflow-flyer-gestion-20261214-198',
   './firebase-config.js?v=seniorflow-online-firestore-20260825-36',
   './manifest.json',
   './manifest-stock-app.json?v=seniorflow-stock-mobile-20260807-08',
@@ -17,7 +17,8 @@ const ASSETS = [
   './icons/icon-512.png',
   './assets/sf-mark.png',
   './assets/seniorflow-white.png',
-  './sf-fluent.css?v=sf-fluent-20261207-158'
+  './sf-fluent.css?v=sf-fluent-20261207-158',
+  './tailwind-sf.css?v=tw-20261214-196'
 ];
 
 self.addEventListener('install', (event) => {
@@ -62,7 +63,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const fresh = await fetch(event.request, { cache: 'no-store' });
         const cache = await caches.open(CACHE_NAME);
-        cache.put(
+        if (fresh.ok) cache.put(
           url.pathname.endsWith('/stock-app.html')
             ? './stock-app.html'
             : url.pathname.endsWith('/ofertas.html')
@@ -88,7 +89,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const fresh = await fetch(event.request, { cache: 'no-store' });
         const cache = await caches.open(CACHE_NAME);
-        cache.put(event.request, fresh.clone());
+        if (fresh.ok) cache.put(event.request, fresh.clone());
         return fresh;
       } catch {
       return (await caches.match(event.request))
@@ -98,7 +99,7 @@ self.addEventListener('fetch', (event) => {
             ? './stock-app.js?v=seniorflow-stock-mobile-20260807-08'
             : url.pathname.endsWith('/ofertas.html')
             ? './ofertas.html?v=seniorflow-flyer-gestion-20260903-51'
-            : './app.js?v=seniorflow-flyer-gestion-20261207-161'));
+            : './app.js?v=seniorflow-flyer-gestion-20261214-198'));
       }
     })());
     return;
@@ -109,7 +110,7 @@ self.addEventListener('fetch', (event) => {
     if (cached) return cached;
     const response = await fetch(event.request);
     const cache = await caches.open(CACHE_NAME);
-    cache.put(event.request, response.clone());
+    if (response.ok) cache.put(event.request, response.clone());
     return response;
   })());
 });
