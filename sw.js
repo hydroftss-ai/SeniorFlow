@@ -1,18 +1,15 @@
-const CACHE_NAME = 'seniorflow-flyer-gestion-20261221-224';
+const CACHE_NAME = 'seniorflow-flyer-gestion-20261221-228';
 const ASSETS = [
   './',
   './index.html',
   './stock-app.html',
   './stock-app.js?v=seniorflow-stock-mobile-20260807-08',
-  './app.js?v=seniorflow-flyer-gestion-20261221-224',
+  './app.js?v=seniorflow-flyer-gestion-20261221-228',
   './firebase-config.js?v=seniorflow-online-firestore-20260825-36',
   './manifest.json',
   './manifest-stock-app.json?v=seniorflow-stock-mobile-20260807-08',
   './sw-stock-app.js?v=seniorflow-stock-mobile-20260807-08',
   './ofertas.html?v=seniorflow-flyer-gestion-20260903-51',
-  './oferta-template-base.jpg',
-  './logo-empresa-mundoled.png',
-  './logo-ofertas-mundoled-white.png',
   './icons/stock-app.svg',
   './icons/stock-app-192.png',
   './icons/stock-app-512.png',
@@ -20,7 +17,7 @@ const ASSETS = [
   './icons/icon-512.png',
   './assets/sf-mark.png',
   './assets/seniorflow-white.png',
-  './sf-fluent.css?v=sf-fluent-20261214-199',
+  './sf-fluent.css?v=sf-fluent-20261221-228',
   './tailwind-sf.css?v=tw-20261214-196'
 ];
 
@@ -102,7 +99,7 @@ self.addEventListener('fetch', (event) => {
             ? './stock-app.js?v=seniorflow-stock-mobile-20260807-08'
             : url.pathname.endsWith('/ofertas.html')
             ? './ofertas.html?v=seniorflow-flyer-gestion-20260903-51'
-            : './app.js?v=seniorflow-flyer-gestion-20261221-224'));
+            : './app.js?v=seniorflow-flyer-gestion-20261221-228'));
       }
     })());
     return;
