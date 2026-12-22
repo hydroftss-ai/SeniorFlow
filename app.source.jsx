@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferredValue, startTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { 
   Wallet, TrendingUp, TrendingDown, Store, Plus, Minus, X, Info, Lock, Unlock,
@@ -8,7 +9,8 @@ import {
   Search, Loader2, ClipboardList, Send, FilePlus2, Check, CheckCircle, XCircle, Package, Truck,
   Eye, EyeOff, Copy, Monitor, ShoppingCart, Layers, BookOpen,
   Camera, Pencil, FileDown, Receipt, Banknote, ChevronsUpDown, ScanBarcode, ArrowDownCircle, Mail, MapPin, Globe, History, Download, Upload, Paperclip, ChevronDown, ChevronRight, Bell, Landmark, Undo2, RefreshCw,
-  Percent, Boxes, PiggyBank, CalendarClock, ArrowUp, ArrowDown, ArrowUpDown, MessageSquare
+  Percent, Boxes, PiggyBank, CalendarClock, ArrowUp, ArrowDown, ArrowUpDown, MessageSquare,
+  MoreVertical, Menu as IconoMenuLateral, Palette, Building2, ScanSearch
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTableBase from 'jspdf-autotable';
@@ -187,9 +189,257 @@ const parseNumeroBasico = (valor) => {
   }
   return parseFloat(texto) || 0;
 };
+// ---------- Apariencia ----------
+// El color es de la empresa (lo elige el administrador y lo ven todos). El
+// tema, la altura de las filas y el color de selección son de cada equipo.
+const COLORES_EMPRESA = [
+  ['azul', 'Azul', '#0067c0'], ['petroleo', 'Petróleo', '#0b6b73'], ['verde', 'Verde', '#0f7038'], ['violeta', 'Violeta', '#6b46c1'],
+  ['magenta', 'Magenta', '#a82a68'], ['naranja', 'Naranja', '#b0470c'], ['grafito', 'Grafito', '#4a5560']
+];
+const COLORES_SELECCION = [
+  ['empresa', 'Como la empresa', '', ''], ['amarillo', 'Amarillo', '#ffedaa', '#b37a00'], ['verde', 'Verde', '#cfeed4', '#0e700e'],
+  ['celeste', 'Celeste', '#cbe8fa', '#0078b8'], ['naranja', 'Naranja', '#ffdcbd', '#c2570c']
+];
+const APARIENCIA_DEFAULT = { tema: 'claro', filas: 'comodas', botones: 'visibles', seleccion: 'empresa' };
+const leerAparienciaLocal = () => {
+  try { return { ...APARIENCIA_DEFAULT, ...(JSON.parse(window.localStorage.getItem('sf_apariencia') || '{}') || {}) }; } catch (e) { return { ...APARIENCIA_DEFAULT }; }
+};
+const leerColorEmpresaLocal = () => { try { return window.localStorage.getItem('sf_color_empresa') || 'azul'; } catch (e) { return 'azul'; } };
+const mezclarColor = (hex, otro, parte) => {
+  const canal = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(canal(hex, i) * (1 - parte) + canal(otro, i) * parte).toString(16).padStart(2, '0')).join('')}`;
+};
+const aplicarApariencia = (preferencias = APARIENCIA_DEFAULT, colorEmpresa = 'azul') => {
+  if (typeof document === 'undefined') return;
+  const raiz = document.documentElement;
+  const base = (COLORES_EMPRESA.find(([id]) => id === colorEmpresa) || COLORES_EMPRESA[0])[2];
+  const sel = COLORES_SELECCION.find(([id]) => id === preferencias.seleccion) || COLORES_SELECCION[0];
+  const oscuro = preferencias.tema === 'oscuro' || (preferencias.tema === 'sistema' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  raiz.classList.toggle('sf-oscuro', Boolean(oscuro));
+  raiz.classList.toggle('sf-filas-compactas', preferencias.filas === 'compactas');
+  raiz.classList.toggle('sf-sin-botones', preferencias.botones === 'ocultos');
+  Object.entries({
+    '--sfw-accent': base,
+    '--sfw-accent-hover': mezclarColor(base, '#000000', 0.13),
+    '--sfw-accent-press': mezclarColor(base, '#000000', 0.26),
+    '--sfw-accent-soft': mezclarColor(base, '#ffffff', 0.9),
+    '--sfw-accent-rgb': [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)).join(', '),
+    '--sfw-sel': sel[2] || mezclarColor(base, '#ffffff', 0.8),
+    '--sfw-sel-suave': mezclarColor(sel[2] || mezclarColor(base, '#ffffff', 0.8), '#ffffff', 0.65),
+    '--sfw-sel-barra': sel[3] || base
+  }).forEach(([clave, valor]) => raiz.style.setProperty(clave, valor));
+};
+// Mientras se arma una imagen o un PDF desde la pantalla, el tema oscuro deja
+// de tocar fotos y comprobantes: lo que recibe el cliente sale siempre claro.
+let capturasEnCurso = 0;
+const capturarEnClaro = (libreria) => {
+  if (!libreria || libreria.__sfClaro) return libreria;
+  ['toCanvas', 'toPng', 'toJpeg', 'toBlob', 'toSvg', 'toPixelData'].forEach((nombre) => {
+    const original = libreria[nombre];
+    if (typeof original !== 'function') return;
+    try {
+      libreria[nombre] = async (...args) => {
+        capturasEnCurso += 1;
+        document.documentElement.classList.add('sf-capturando');
+        try { return await original(...args); } finally {
+          capturasEnCurso -= 1;
+          if (!capturasEnCurso) document.documentElement.classList.remove('sf-capturando');
+        }
+      };
+    } catch (e) { /* librería congelada: se usa tal cual */ }
+  });
+  libreria.__sfClaro = true;
+  return libreria;
+};
+if (typeof window !== 'undefined') aplicarApariencia(leerAparienciaLocal(), leerColorEmpresaLocal());
+
+const OpcionesAparienciaSF = ({ titulo, nota, valor, opciones, onChange, disabled = false }) => (
+  <fieldset className="sf-ap-grupo" disabled={disabled}>
+    <legend>{titulo}</legend>
+    {nota && <p>{nota}</p>}
+    <div role="radiogroup" aria-label={titulo}>
+      {opciones.map(([id, texto, color, borde]) => (
+        <button key={id} type="button" role="radio" aria-checked={valor === id} className={valor === id ? 'is-on' : ''} onClick={() => onChange(id)}>
+          {color !== undefined && <i aria-hidden="true" style={{ background: color || 'var(--sfw-accent-soft)', borderColor: borde || color || 'var(--sfw-accent)' }} />}{texto}
+        </button>
+      ))}
+    </div>
+  </fieldset>
+);
+const VentanaAparienciaSF = ({ preferencias, onPreferencias, colorEmpresa, onColorEmpresa, esAdmin, onClose }) => (
+  <Modal titulo="Apariencia" onClose={onClose} customWidth="max-w-xl" modalVariant="sf-sin-aviso">
+    <div className="sf-ap">
+      <OpcionesAparienciaSF titulo="Tema" valor={preferencias.tema} opciones={[['claro', 'Claro'], ['oscuro', 'Oscuro'], ['sistema', 'Como el equipo']]} onChange={(tema) => onPreferencias({ tema })} />
+      <OpcionesAparienciaSF titulo="Altura de las filas" valor={preferencias.filas} opciones={[['comodas', 'Cómodas'], ['compactas', 'Compactas']]} onChange={(filas) => onPreferencias({ filas })} />
+      <OpcionesAparienciaSF titulo="Botones de cada fila" nota="Ocultos: las acciones aparecen con clic derecho sobre la fila. En el celular siempre se ven." valor={preferencias.botones} opciones={[['visibles', 'Visibles'], ['ocultos', 'Ocultos, uso clic derecho']]} onChange={(botones) => onPreferencias({ botones })} />
+      <OpcionesAparienciaSF titulo="Color de la fila seleccionada" valor={preferencias.seleccion} opciones={COLORES_SELECCION} onChange={(seleccion) => onPreferencias({ seleccion })} />
+      <table className="sf-ap-muestra" aria-hidden="true"><tbody><tr><td>Remito X 000112</td><td>$ 48.200,00</td></tr><tr className="is-activa"><td>Remito X 000113</td><td>$ 95.000,00</td></tr><tr><td>Remito X 000114</td><td>$ 12.750,00</td></tr></tbody></table>
+      <p className="sf-ap-nota">Estas cuatro opciones se guardan solo en este equipo.</p>
+      <OpcionesAparienciaSF titulo="Color de la empresa" nota={esAdmin ? 'Lo ven todos los usuarios de la empresa.' : 'Lo elige el administrador.'} disabled={!esAdmin} valor={colorEmpresa} opciones={COLORES_EMPRESA} onChange={onColorEmpresa} />
+    </div>
+  </Modal>
+);
+// Deja marcada la última fila que se tocó en cada tabla, para no perderse al
+// volver de una ventana. Se anota en el elemento, sin redibujar la pantalla.
+const MarcaFilaActiva = () => {
+  useEffect(() => {
+    const marcar = (e) => {
+      if (!(e.target instanceof Element)) return;
+      let fila = e.target.closest('.sf-app-shell :is(.sf-main, .sf-modal-panel) tbody tr');
+      if (!fila || fila.closest('.print-a4-sheet, .print-modal-root, .sf-ap-muestra, .sf-w-movs')) return;
+      const externa = fila.parentElement.closest('tr');
+      if (externa) fila = externa;
+      if (fila.cells.length < 2 || fila.querySelector('input:not([type="checkbox"]):not([type="radio"]), textarea, select')) return;
+      fila.closest('table').querySelectorAll('tr[data-sf-activa]').forEach((x) => x.removeAttribute('data-sf-activa'));
+      fila.setAttribute('data-sf-activa', '');
+    };
+    document.addEventListener('pointerdown', marcar, true);
+    return () => document.removeEventListener('pointerdown', marcar, true);
+  }, []);
+  return null;
+};
+
+// ---------- Piezas comunes de pantalla ----------
+// Un solo encabezado, pestañas, totales y menú de fila para todos los módulos.
+const PestanasSF = ({ opciones = [], valor, onChange, etiqueta = 'Secciones' }) => (
+  <div className="sf-w-tabs" role="tablist" aria-label={etiqueta}>
+    {opciones.map((op) => (
+      <button key={op.valor} type="button" role="tab" aria-selected={valor === op.valor} className={valor === op.valor ? 'is-on' : ''} onClick={() => onChange(op.valor)}>
+        <span>{op.texto}</span>{op.cantidad > 0 && <em>{op.cantidad}</em>}
+      </button>
+    ))}
+  </div>
+);
+const EncabezadoSF = ({ titulo, pestanas = null, children }) => (
+  <header className="sf-w-head">
+    <h2>{titulo}</h2>
+    <div className="sf-w-head-acciones">{children}</div>
+    {pestanas}
+  </header>
+);
+const TotalesSF = ({ items = [] }) => (
+  <div className="sf-w-totales">
+    {items.map((it) => <div key={it.etiqueta}><span>{it.etiqueta}</span><strong className={it.tono ? `is-${it.tono}` : ''}>{it.valor}</strong>{it.nota && <small>{it.nota}</small>}</div>)}
+  </div>
+);
+// Lista flotante que usan los menús de fila, el clic derecho y el menú lateral
+// compacto. Va fuera de las ventanas: adentro, el fondo difuminado le cambia
+// la posición. Se maneja con flechas, Enter y Escape.
+const ListaMenuSF = ({ lugar, onCerrar, ancla = null, etiqueta = 'Acciones', children }) => {
+  const menu = useRef(null);
+  const cerrarRef = useRef(onCerrar);
+  cerrarRef.current = onCerrar;
+  useEffect(() => {
+    const previo = document.activeElement;
+    const cerrar = (e) => {
+      if (e.type === 'keydown') {
+        const items = Array.from(menu.current?.querySelectorAll('button:not(:disabled)') || []);
+        const actual = items.indexOf(document.activeElement);
+        const destino = { ArrowDown: (actual + 1) % items.length, ArrowUp: (Math.max(actual, 0) - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
+        if (destino !== undefined && items.length) { e.preventDefault(); e.stopPropagation(); items[destino].focus(); return; }
+        if (e.key !== 'Escape' && e.key !== 'Tab') return;
+        e.preventDefault();
+        e.stopPropagation();
+        previo?.focus?.({ preventScroll: true });
+      } else if (ancla?.current?.contains(e.target) || menu.current?.contains(e.target)) return;
+      cerrarRef.current();
+    };
+    const eventos = ['pointerdown', 'keydown', 'wheel'];
+    eventos.forEach((ev) => document.addEventListener(ev, cerrar, true));
+    menu.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    return () => eventos.forEach((ev) => document.removeEventListener(ev, cerrar, true));
+  }, [ancla]);
+  return createPortal(<div ref={menu} role="menu" aria-label={etiqueta} className="sf-w-menu-lista" style={lugar} onClick={() => onCerrar()} onContextMenu={(e) => e.preventDefault()}>{children}</div>, document.querySelector('.sf-app-shell') || document.body);
+};
+const lugarMenuEnPuntero = (e) => {
+  const arriba = e.clientY > window.innerHeight * 0.6;
+  const izquierda = e.clientX > window.innerWidth - 260;
+  return {
+    ...(izquierda ? { right: Math.max(8, window.innerWidth - e.clientX) } : { left: e.clientX }),
+    ...(arriba ? { bottom: Math.max(8, window.innerHeight - e.clientY) } : { top: e.clientY }),
+    maxHeight: (arriba ? e.clientY : window.innerHeight - e.clientY) - 16
+  };
+};
+const MenuFilaSF = ({ children, texto = '', icono: Icono = null }) => {
+  const [lugar, setLugar] = useState(null);
+  const [sueltas, setSueltas] = useState([]);
+  const caja = useRef(null);
+  useEffect(() => {
+    const fila = texto ? null : caja.current?.closest('tr');
+    if (!fila) return undefined;
+    const abrir = (e) => {
+      if (e.target.closest?.('input, textarea, select')) return;
+      e.preventDefault();
+      // Los botones que están al lado del menú (Cobrar, Recibo…) también van.
+      setSueltas(Array.from(caja.current.parentElement.querySelectorAll('button')).filter((b) => !b.disabled && !caja.current.contains(b) && b.dataset.enMenu === undefined).map((boton) => ({ boton, texto: (boton.innerText || boton.textContent || '').trim() || boton.title })).filter((a) => a.texto));
+      setLugar(lugarMenuEnPuntero(e));
+    };
+    fila.addEventListener('contextmenu', abrir);
+    return () => fila.removeEventListener('contextmenu', abrir);
+  }, [texto]);
+  const alternar = (e) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    const abajo = window.innerHeight - b.bottom;
+    const arriba = abajo < 320 && b.top > abajo;
+    setSueltas([]);
+    setLugar(lugar ? null : { right: Math.max(8, window.innerWidth - b.right), maxHeight: (arriba ? b.top : abajo) - 16, ...(arriba ? { bottom: window.innerHeight - b.top + 4 } : { top: b.bottom + 4 }) });
+  };
+  return (
+    <span ref={caja} className="sf-w-menu">
+      <button type="button" className={texto ? 'sf-w-btn' : 'sf-w-icono'} aria-haspopup="menu" aria-expanded={Boolean(lugar)} title={texto ? undefined : 'Más acciones'} aria-label={texto ? undefined : 'Más acciones'} onClick={alternar}>
+        {texto ? <>{Icono && <Icono size={16} />} {texto} <ChevronDown size={14} /></> : <MoreVertical size={16} />}
+      </button>
+      {lugar && <ListaMenuSF key={`${lugar.left ?? ''}-${lugar.right ?? ''}-${lugar.top ?? ''}`} lugar={lugar} ancla={caja} onCerrar={() => setLugar(null)}>{sueltas.map((a) => <button key={a.texto} type="button" role="menuitem" onClick={() => { if (a.boton.isConnected) a.boton.click(); }}><ChevronRight size={16} /> {a.texto}</button>)}{children}</ListaMenuSF>}
+    </span>
+  );
+};
+// Clic derecho en cualquier tabla: ofrece las mismas acciones que ya tiene la
+// fila en sus botones. No agrega permisos ni acciones nuevas.
+const MenuClicDerechoTablas = () => {
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    const abrir = (e) => {
+      if (e.defaultPrevented || !(e.target instanceof Element)) return;
+      if (e.target.closest('input, textarea, select, a[href], .print-a4-sheet, .print-modal-root')) return;
+      const fila = e.target.closest('.sf-app-shell tbody tr');
+      if (!fila || String(window.getSelection?.() || '').trim()) return;
+      const vistos = new Set();
+      const acciones = Array.from(fila.querySelectorAll('button')).filter((b) => !b.disabled && !b.getAttribute('aria-haspopup') && !b.closest('summary')).map((b) => {
+        const texto = (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim();
+        return { boton: b, texto: (texto.length > 2 && texto.length < 40 && !/^[\d$.,%\s-]+$/.test(texto) ? texto : (b.title || b.getAttribute('aria-label') || '')).trim(), icono: b.querySelector('svg')?.outerHTML || '' };
+      }).filter((a) => a.texto && !vistos.has(a.texto.toLowerCase()) && vistos.add(a.texto.toLowerCase()));
+      if (!acciones.length) return;
+      e.preventDefault();
+      const peligro = (a) => /eliminar|borrar|anular|quitar/i.test(a.texto);
+      setMenu({ n: Date.now(), lugar: lugarMenuEnPuntero(e), acciones: [...acciones.filter((a) => !peligro(a)), ...acciones.filter(peligro).map((a) => ({ ...a, peligro: true }))] });
+    };
+    document.addEventListener('contextmenu', abrir);
+    return () => document.removeEventListener('contextmenu', abrir);
+  }, []);
+  if (!menu) return null;
+  return (
+    <ListaMenuSF key={menu.n} lugar={menu.lugar} onCerrar={() => setMenu(null)}>
+      {menu.acciones.map((a) => (
+        <button key={a.texto} type="button" role="menuitem" className={a.peligro ? 'is-peligro' : ''} onClick={() => { if (a.boton.isConnected) a.boton.click(); }}>
+          <span className="sf-w-menu-ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: a.icono }} />{a.texto}
+        </button>
+      ))}
+    </ListaMenuSF>
+  );
+};
+// Pie de ventana: los botones siempre abajo a la derecha, el principal último.
+const PieVentanaSF = ({ onCancelar = null, textoCancelar = 'Cancelar', children }) => (
+  <div className="sf-w-pie">
+    {onCancelar && <button type="button" className="sf-bud-btn" onClick={onCancelar}>{textoCancelar}</button>}
+    {children}
+  </div>
+);
+
 // ---------- Facturación parcial de remitos de cuenta corriente ----------
 // Qué queda por facturar de cada renglón se deduce de las facturas ya
 // guardadas: no hay un contador aparte que pueda quedar desfasado.
+const VENTANAS_SOBRE_LA_CUENTA = ['cobro', 'facturas_cliente', 'facturar_cuenta_corriente'];
+const VENTANAS_DESDE_LA_CUENTA = ['recibo_cobro', 'preview_venta_documento', 'recargos_cliente', 'confirmar_eliminacion'];
 const UNIDADES_FRACCIONABLES = new Set(['m', 'mt', 'mts', 'metro', 'metros', 'cm', 'kg', 'kgs', 'kilo', 'kilos', 'g', 'gr', 'l', 'lt', 'lts', 'litro', 'litros', 'm2', 'm3']);
 const esUnidadFraccionable = (unidad = '') => UNIDADES_FRACCIONABLES.has(String(unidad || '').trim().toLowerCase().replace(/\.$/, ''));
 const redondearDosDecimales = (valor) => Math.round((Number(valor) || 0) * 100 + 1e-7) / 100;
@@ -324,6 +574,54 @@ const montoSeleccionLinea = (linea, sel) => {
 };
 const seleccionCompletaLineas = (lineas = []) => Object.fromEntries(lineas.filter((l) => l.cantidad > 0).map((l) => [l.clave, { cantidad: l.cantidad }]));
 
+// «Lo que debe» de un remito: lo que falta facturar, sin pasar de lo que resta
+// pagar en la cuenta. Así la suma de los remitos cierra con el saldo.
+const montoLineas = (lineas = []) => redondearDosDecimales((lineas || []).reduce((acc, l) => acc + (l.cantidad > 0 ? l.monto : 0), 0));
+const objetivoSaldoRemito = (lineas = [], pendiente = 0) => redondearDosDecimales(Math.min(montoLineas(lineas), Math.max(0, Number(pendiente) || 0)));
+const seleccionSaldoRemito = (lineas = [], pendiente = 0) => {
+  const objetivo = objetivoSaldoRemito(lineas, pendiente);
+  if (objetivo <= 0.009) return {};
+  if (objetivo >= montoLineas(lineas) - 0.009) return seleccionCompletaLineas(lineas);
+  // Primero sin partir unidades; si no cierra, se parte la última.
+  const justa = seleccionarRemitosPorMonto([{ id: 'r', lineas }], objetivo).seleccion.r || {};
+  const suma = redondearDosDecimales(lineas.reduce((acc, l) => acc + montoSeleccionLinea(l, justa[l.clave]), 0));
+  const falta = redondearDosDecimales(objetivo - suma);
+  if (falta <= 0.009) return justa;
+  const libre = lineas.filter((l) => l.cantidad > 0 && redondearDosDecimales(l.monto - montoSeleccionLinea(l, justa[l.clave])) >= falta - 0.005)
+    .sort((a, b) => a.monto / a.cantidad - b.monto / b.cantidad)[0];
+  if (!libre) return justa;
+  const monto = redondearDosDecimales(montoSeleccionLinea(libre, justa[libre.clave]) + falta);
+  const cantidad = Math.min(libre.cantidad, Math.max(0.001, redondearCantidadFactura(libre.cantidad * (monto / libre.monto))));
+  return { ...justa, [libre.clave]: { cantidad, monto } };
+};
+// Explica, renglón por renglón, la diferencia entre el saldo de la cuenta y el
+// total que se va a facturar. La suma de los renglones siempre cierra.
+const conciliarFacturaConCuenta = ({ saldo = 0, cargos = [], remitos = [], esRecargo = () => false }) => {
+  const porId = Object.fromEntries(remitos.map((x) => [x.id, x]));
+  const suma = { recargos: 0, sinRemito: 0, aumentoPosterior: 0, yaFacturado: 0, noElegido: 0, yaCobrado: 0 };
+  let pendientes = 0;
+  let total = 0;
+  const vistos = new Set();
+  const sumarRemito = (x, pendiente) => {
+    const facturable = Math.min(pendiente, x.facturable ?? x.disponible);
+    // Un aumento aplicado después de facturar el remito no está en ninguna
+    // factura y tampoco se puede agregar a la que ya salió.
+    const aumento = Math.min(pendiente - facturable, Math.max(0, Number(x.aumentoPosterior || 0)));
+    suma.aumentoPosterior += aumento - Number(x.aumentoElegido || 0);
+    suma.yaFacturado += pendiente - facturable - aumento;
+    suma[x.grupo || 'noElegido'] += Math.max(0, facturable - x.elegido);
+    suma.yaCobrado += Math.max(0, x.elegido - facturable);
+    total += x.elegido + Number(x.aumentoElegido || 0);
+  };
+  cargos.forEach((cargo) => {
+    const pendiente = Math.max(0, Number(cargo?.pendiente || 0));
+    pendientes += pendiente;
+    if (porId[cargo.id]) { vistos.add(cargo.id); sumarRemito(porId[cargo.id], pendiente); } else if (esRecargo(cargo)) suma.recargos += pendiente; else suma.sinRemito += pendiente;
+  });
+  remitos.forEach((x) => { if (!vistos.has(x.id)) sumarRemito(x, 0); });
+  return { ...Object.fromEntries(Object.entries(suma).map(([k, v]) => [k, redondearDosDecimales(v)])), otros: redondearDosDecimales(saldo - pendientes), total: redondearDosDecimales(total) };
+};
+
 // Del remito más viejo al más nuevo: entran enteros mientras alcance la plata y
 // en el que no entra se parte la cantidad. Primero las unidades enteras y al
 // final lo que se vende por medida, que es lo que permite cerrar justo.
@@ -416,13 +714,13 @@ const obtenerStockMinimoProducto = (producto = {}) => {
 };
 const asegurarHtmlToImage = async () => {
   if (typeof window === 'undefined') throw new Error('La captura HTML no está disponible.');
-  if (window.htmlToImage?.toCanvas) return window.htmlToImage;
+  if (window.htmlToImage?.toCanvas) return capturarEnClaro(window.htmlToImage);
   if (!window.__seniorflowHtmlToImagePromise) {
     window.__seniorflowHtmlToImagePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js';
       script.async = true;
-      script.onload = () => window.htmlToImage?.toCanvas ? resolve(window.htmlToImage) : reject(new Error('La librería de captura no expuso htmlToImage.'));
+      script.onload = () => window.htmlToImage?.toCanvas ? resolve(capturarEnClaro(window.htmlToImage)) : reject(new Error('La librería de captura no expuso htmlToImage.'));
       script.onerror = () => reject(new Error('No se pudo cargar la librería de captura HTML.'));
       document.head.appendChild(script);
     });
@@ -1036,6 +1334,89 @@ const MOTIVOS_DEVOLUCION = ['Anulación de factura', 'Arrepentimiento', 'Product
 const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
+  {
+    version: '2026.12.22-254',
+    fecha: '2026-12-22',
+    titulo: 'Recargos por mora en Facturar varios',
+    cambios: [
+      'Facturar varios tiene tildes para sumar los recargos por mora, los aumentos aplicados después de facturar y las cargas históricas. Con todo tildado, el total es igual al saldo de la cuenta.',
+      'Cada recargo sale como un renglón en la factura y no se vuelve a ofrecer. Si anulás la factura, vuelve a quedar disponible.',
+      'La portada de ingreso se ve siempre clara, aunque uses el tema oscuro.'
+    ]
+  },
+  {
+    version: '2026.12.22-253',
+    fecha: '2026-12-22',
+    titulo: 'Descuento general en compras y Últimas ventas del producto',
+    cambios: [
+      'Últimas ventas del producto tiene el diseño nuevo, con unidades e importe vendidos. En las ventas a cuenta corriente muestra lo que resta de verdad: antes decía siempre «Cuenta saldada».',
+      'En Cargar compra y en Pedidos hay un campo «Desc. gral.»: lo que escribas se completa en todos los productos y también en los que agregues después. Los gastos, como el flete, no llevan descuento.'
+    ]
+  },
+  {
+    version: '2026.12.22-252',
+    fecha: '2026-12-22',
+    titulo: 'Facturar varios: ya no deja ventas afuera',
+    cambios: [
+      'Facturar varios ahora incluye las ventas a cuenta corriente cargadas solo con un importe, sin productos. Antes no aparecían y la factura daba menos que la cuenta.',
+      'Si un remito se facturó y después se le aplicó un aumento, ese aumento se muestra aparte en la explicación del total.'
+    ]
+  },
+  {
+    version: '2026.12.22-251',
+    fecha: '2026-12-22',
+    titulo: 'Facturar varios cierra con la cuenta y una sola letra en todo el sistema',
+    cambios: [
+      'Facturar varios toma por defecto lo que el cliente debe de cada remito, y muestra de dónde sale cualquier diferencia con el saldo. Si querés facturar también lo ya cobrado, elegí Remito completo.',
+      'Al abrir Facturar varios, Registrar cobro o Facturas, atrás queda la cuenta del cliente y no el listado.',
+      'Todo el sistema usa los mismos tamaños de letra que Cuentas corrientes. La negrita queda para títulos, totales, saldos y precios nuevos.',
+      'En Apariencia se pueden ocultar los botones de cada fila y trabajar con clic derecho.',
+      'El clic derecho en Presupuestos y Combos ahora trae todas las acciones: también editar, ver PDF y eliminar.'
+    ]
+  },
+  {
+    version: '2026.12.22-250',
+    fecha: '2026-12-22',
+    titulo: 'Fila seleccionada, precios nuevos y apariencia',
+    cambios: [
+      'La fila en la que estás parado queda pintada, y sigue marcada al volver de una ventana. En la cuenta corriente también se pinta el detalle del remito abierto.',
+      'Los remitos con precios nuevos sin aplicar se ven en rojo y negrita, con el botón Actualizar remito y cuánto sube la deuda. Ahora pide confirmación antes de aplicar.',
+      'Nueva ventana Apariencia (ícono de la paleta, abajo en el menú): tema claro u oscuro, filas cómodas o compactas, color de selección y color de la empresa.',
+      'Los comprobantes, recibos y PDF salen siempre claros, aunque uses el tema oscuro.'
+    ]
+  },
+  {
+    version: '2026.12.22-249',
+    fecha: '2026-12-22',
+    titulo: 'Menú lateral, ventanas, clic derecho y teclado',
+    cambios: [
+      'El menú lateral entra completo y se puede achicar a íconos con el botón de las tres rayas. Cada computadora recuerda cómo lo dejaste.',
+      'Clic derecho sobre una fila muestra sus acciones: ventas, inventario, clientes, proveedores y las demás listas con botones.',
+      'Escape cierra la ventana de arriba. Si ya cargaste datos, primero avisa y pide confirmarlo con otro Escape.',
+      'Los botones de las ventanas van abajo a la derecha, con Cancelar al lado: caja, gastos, presupuestos, pedidos, exportar y costos por proveedor.',
+      'Facturas del cliente pasa a una tabla con las acciones en el menú de cada fila.'
+    ]
+  },
+  {
+    version: '2026.12.22-248',
+    fecha: '2026-12-22',
+    titulo: 'Corrección: Nuevo pedido y Cargar compra',
+    cambios: [
+      'Se corrigió un error que impedía abrir Nuevo pedido, Cargar compra, un pedido ya guardado, la recepción de un pedido y el pedido armado desde un presupuesto o desde las sugerencias.'
+    ]
+  },
+  {
+    version: '2026.12.22-247',
+    fecha: '2026-12-22',
+    titulo: 'Cuentas corrientes con diseño nuevo',
+    cambios: [
+      'La lista de cuentas, Recordatorios y la ventana de cada cliente usan el mismo diseño: un encabezado con el botón principal a la derecha, pestañas iguales, totales iguales y letra más legible.',
+      'En la lista, cada cliente tiene el botón «Cobrar» y el resto de las acciones en el menú de tres puntos.',
+      'En la cuenta del cliente, cada remito muestra por separado el importe y lo que resta pagar. Al tocar la fila se ven los productos, los aumentos de precio y los pagos aplicados.',
+      'Seguimiento, No molestar, Mostrar deuda en pantalla, Editar cliente y Recargos pasaron al botón «Más». El resumen en PDF está en «Descargar».',
+      'En Recordatorios, la regla se resume en un renglón y se cambia con «Cambiar regla».'
+    ]
+  },
   {
     version: '2026.12.22-246',
     fecha: '2026-12-22',
@@ -4159,6 +4540,8 @@ const crearFormularioFacturaCuentaCorrienteVacio = () => ({
   numeroFactura: '',
   modoFactura: 'unica',
   modoSeleccion: 'remitos',
+  baseMonto: 'saldo',
+  conceptos: {},
   montoObjetivo: '',
   incluirCobrados: false,
   seleccion: {},
@@ -4382,7 +4765,7 @@ const SFPagination = ({ pagina, porPagina, total, entidad = 'registros', onPagin
       <div className="flex items-center justify-between gap-2 sm:justify-end">
         <div className="hidden items-center gap-1 sm:flex">
           <button type="button" onClick={() => onPaginaChange(paginaSegura - 1)} disabled={paginaSegura === 1} aria-label="Página anterior">‹</button>
-          {visibles.map((numero, index) => <React.Fragment key={numero}>{index > 0 && numero - visibles[index - 1] > 1 && <span className="px-0.5 text-slate-400">…</span>}<button type="button" onClick={() => onPaginaChange(numero)} className={numero === paginaSegura ? 'sf-pagination-active' : ''}>{numero}</button></React.Fragment>)}
+          {visibles.map((numero, index) => <React.Fragment key={numero}>{index > 0 && numero - visibles[index - 1] > 1 && <span className="px-0.5 text-slate-400">…</span>}<button type="button" aria-current={numero === paginaSegura ? 'page' : undefined} onClick={() => onPaginaChange(numero)} className={numero === paginaSegura ? 'sf-pagination-active' : ''}>{numero}</button></React.Fragment>)}
           <button type="button" onClick={() => onPaginaChange(paginaSegura + 1)} disabled={paginaSegura === totalPaginas} aria-label="Página siguiente">›</button>
         </div>
         <div className="flex items-center gap-1 sm:hidden">
@@ -4501,7 +4884,7 @@ const usarPerfilPantalla = () => {
     let pendiente = 0;
     const etiquetar = () => {
       pendiente = 0;
-      document.querySelectorAll('.sf-app-shell table').forEach((tabla) => {
+      document.querySelectorAll('.sf-app-shell table:not(.sf-w-tabla)').forEach((tabla) => {
         const cabeceras = Array.from(tabla.querySelectorAll('thead th')).map((th) => (th.textContent || '').trim());
         if (!cabeceras.length) return;
         tabla.querySelectorAll('tbody tr').forEach((fila) => {
@@ -4569,6 +4952,8 @@ const useAltoEstable = (activo = true) => {
 // al abrirse quedan ancladas en su posición (crecen solo hacia abajo) y
 // nunca se achican mientras están abiertas.
 const MARGEN_MODAL_PX = 16;
+// Ventanas abiertas, en orden: el teclado siempre le habla a la de arriba.
+const pilaVentanasSF = [];
 const Modal = ({ titulo, children, onClose, customWidth = 'max-w-md', extraClases = '', fullScreen = false, footer = null, headerIcon = null, modalVariant = '' }) => {
   const panelRef = useRef(null);
   const [anclaSuperior, setAnclaSuperior] = useState(null);
@@ -4604,17 +4989,76 @@ const Modal = ({ titulo, children, onClose, customWidth = 'max-w-md', extraClase
     return () => { observador?.disconnect(); window.removeEventListener('resize', alRedimensionar); };
   }, [fullScreen]);
   const anclado = !fullScreen && anclaSuperior !== null;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Se anota al dibujar: después, el campo con foco automático ya lo cambió.
+  const focoPrevioRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
+  const [avisoSalir, setAvisoSalir] = useState(false);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return undefined;
+    const ventana = {};
+    pilaVentanasSF.push(ventana);
+    const previo = focoPrevioRef.current;
+    let tocada = false;
+    let avisoHasta = 0;
+    let reloj = 0;
+    if (!panel.contains(document.activeElement)) {
+      const botones = panel.querySelectorAll('.sf-modal-body button');
+      (panel.classList.contains('sf-system-dialog') && botones.length === 1 ? botones[0] : panel).focus({ preventScroll: true });
+    }
+    // Si se escribió o se tocó algo adentro, Escape avisa antes de cerrar.
+    const marcar = (e) => { if (e.type !== 'click' || e.target.closest?.('.sf-modal-body button')) tocada = true; };
+    ['input', 'change', 'click'].forEach((ev) => panel.addEventListener(ev, marcar));
+    const alTeclear = (e) => {
+      if (e.defaultPrevented || pilaVentanasSF[pilaVentanasSF.length - 1] !== ventana) return;
+      if (e.key === 'Tab') {
+        const focos = Array.from(panel.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex="0"]')).filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+        if (!focos.length) return;
+        const actual = document.activeElement;
+        const afuera = !panel.contains(actual);
+        if (e.shiftKey ? (afuera || actual === focos[0] || actual === panel) : (afuera || actual === focos[focos.length - 1])) {
+          e.preventDefault();
+          focos[e.shiftKey ? focos.length - 1 : 0].focus();
+        }
+        return;
+      }
+      if (e.key !== 'Escape' || !onCloseRef.current) return;
+      if (Array.from(document.querySelectorAll('.fixed.inset-0:not(.sf-modal-overlay)')).some((x) => x.getClientRects().length)) return;
+      if (tocada && !panel.matches('.sf-system-dialog, .sf-sin-aviso') && Date.now() > avisoHasta) {
+        avisoHasta = Date.now() + 4000;
+        setAvisoSalir(true);
+        window.clearTimeout(reloj);
+        reloj = window.setTimeout(() => setAvisoSalir(false), 4000);
+        return;
+      }
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => {
+      window.removeEventListener('keydown', alTeclear);
+      window.clearTimeout(reloj);
+      pilaVentanasSF.splice(pilaVentanasSF.indexOf(ventana), 1);
+      const activo = document.activeElement;
+      if ((!activo || activo === document.body || panel.contains(activo)) && previo?.isConnected && previo.matches?.('button, a, tr, [tabindex]')) previo.focus({ preventScroll: true });
+    };
+  }, []);
   return (
   <div className={`sf-modal-overlay fixed inset-0 bg-black/50 backdrop-blur-sm flex ${fullScreen ? 'items-stretch p-2 sm:p-3' : (anclado ? 'items-start justify-center p-4' : 'items-center justify-center p-4')} z-[100] print:hidden ${extraClases}`}>
     <div
       ref={panelRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={typeof titulo === 'string' ? titulo : undefined}
       style={{ '--sf-modal-max-width': obtenerMaxWidthModal(customWidth), ...(anclado ? { marginTop: Math.max(0, anclaSuperior - MARGEN_MODAL_PX) } : {}) }}
       className={`sf-modal-panel bg-white rounded-2xl shadow-xl w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col ${modalVariant} ${fullScreen ? 'sf-modal-fullscreen max-w-none self-stretch' : `${customWidth} max-h-[calc(95*var(--sf-1vh,1dvh))]`}`}
     >
       <div className="sf-modal-header flex justify-between items-center p-4 border-b border-gray-100 shrink-0 bg-white">
         <div className="flex min-w-0 items-center gap-3">{headerIcon && <span className="sf-modal-header-icon inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full">{headerIcon}</span>}<h2 className={`${titulo === 'Punto de Venta' ? 'text-xl' : 'text-lg'} font-bold text-gray-800`}>{titulo}</h2></div>
+        {avisoSalir && <span role="status" className="sf-modal-aviso">Hay datos cargados. Presioná Esc otra vez para cerrar.</span>}
         {onClose && (
-          <button type="button" onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"><X size={20} /></button>
+          <button type="button" aria-label="Cerrar" onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"><X size={20} /></button>
         )}
       </div>
       <div className={`sf-modal-body overflow-y-auto custom-scrollbar ${fullScreen ? 'flex-1 min-h-0 min-w-0 p-3' : 'p-5'}`}>{children}</div>
@@ -5535,7 +5979,54 @@ function AppInterna() {
   const [verClaveLogin, setVerClaveLogin] = useState(false);
   const credencialesConsultadasRef = useRef(false);
   const [vista, setVista] = useState('caja'); 
-  const [gruposSidebarAbiertos, setGruposSidebarAbiertos] = useState({ ventas: true, inventario: true });
+  // En pantallas bajas queda abierto un grupo por vez, así el menú entra entero.
+  const pantallaBajaParaMenu = () => (window.innerHeight || 900) < 1000;
+  const [gruposSidebarAbiertos, setGruposSidebarAbiertos] = useState(() => ({ ventas: true, inventario: !pantallaBajaParaMenu() }));
+  const abrirGrupoSidebar = (id, abierto) => setGruposSidebarAbiertos((prev) => (abierto && pantallaBajaParaMenu() ? { [id]: true } : { ...prev, [id]: abierto }));
+  const [menuLateralCompacto, setMenuLateralCompacto] = useState(() => {
+    try {
+      const guardado = window.localStorage.getItem('sf_menu_compacto');
+      if (guardado) return guardado === '1';
+    } catch (e) { /* sin almacenamiento local */ }
+    return (window.innerWidth || 1440) < 1100;
+  });
+  const alternarMenuLateral = () => setMenuLateralCompacto((prev) => {
+    try { window.localStorage.setItem('sf_menu_compacto', prev ? '0' : '1'); } catch (e) { /* sin almacenamiento local */ }
+    return !prev;
+  });
+  const [grupoFlotanteMenu, setGrupoFlotanteMenu] = useState(null);
+  const [aparienciaAbierta, setAparienciaAbierta] = useState(false);
+  const [preferenciasApariencia, setPreferenciasApariencia] = useState(leerAparienciaLocal);
+  const colorEmpresaActual = configuracion?.colorEmpresa || leerColorEmpresaLocal();
+  useEffect(() => {
+    aplicarApariencia(preferenciasApariencia, colorEmpresaActual);
+    try {
+      window.localStorage.setItem('sf_apariencia', JSON.stringify(preferenciasApariencia));
+      window.localStorage.setItem('sf_color_empresa', colorEmpresaActual);
+    } catch (e) { /* sin almacenamiento local */ }
+    const consulta = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (preferenciasApariencia.tema !== 'sistema' || !consulta?.addEventListener) return undefined;
+    const alCambiar = () => aplicarApariencia(preferenciasApariencia, colorEmpresaActual);
+    consulta.addEventListener('change', alCambiar);
+    return () => consulta.removeEventListener('change', alCambiar);
+  }, [preferenciasApariencia, colorEmpresaActual]);
+  const guardarColorEmpresa = async (color) => {
+    const anterior = configuracion?.colorEmpresa || 'azul';
+    if (color === anterior) return;
+    setConfiguracion((previo) => ({ ...previo, colorEmpresa: color }));
+    try {
+      await setDoc(doc(db, 'sistema', 'configuracion'), { colorEmpresa: color }, { merge: true });
+      setConfiguracionPersistida((previo) => ({ ...previo, colorEmpresa: color }));
+    } catch (error) {
+      console.error('No se pudo guardar el color de la empresa', error);
+      setConfiguracion((previo) => ({ ...previo, colorEmpresa: anterior }));
+      await notificarSistema('No se pudo guardar el color. Revisá la conexión.', { tipo: 'error', titulo: 'Color no guardado' });
+    }
+  };
+  useEffect(() => {
+    const grupo = ['ventas', 'vendedores', 'caja', 'clientes', 'presupuestos', 'combos'].includes(vista) ? 'ventas' : (['inventario', 'stock_bajo', 'compras', 'variacion_precios', 'mod_masiva'].includes(vista) ? 'inventario' : '');
+    if (grupo) abrirGrupoSidebar(grupo, true);
+  }, [vista]);
   const [notificacionesLeidas, setNotificacionesLeidas] = useState(() => {
     try { return JSON.parse(window.localStorage.getItem('seniorflow-notificaciones-leidas') || '[]'); } catch { return []; }
   });
@@ -5592,6 +6083,7 @@ function AppInterna() {
   const [movimientoAEditar, setMovimientoAEditar] = useState(null); 
   const [movimientoAEliminar, setMovimientoAEliminar] = useState(null); 
   const [reciboCobroSeleccionado, setReciboCobroSeleccionado] = useState(null);
+  const [movCuentaActivo, setMovCuentaActivo] = useState('');
   const [detallesCuentaCorrienteAbiertos, setDetallesCuentaCorrienteAbiertos] = useState({});
   const [busquedaMovCuenta, setBusquedaMovCuenta] = useState('');
   const [filtroMovCuenta, setFiltroMovCuenta] = useState('todos');
@@ -5645,7 +6137,6 @@ function AppInterna() {
   const saltarRecalculoPrecioRef = useRef(false);
   const [productoAEditar, setProductoAEditar] = useState(null);
   const [modoFormularioProducto, setModoFormularioProducto] = useState('nuevo');
-  const [menuContextualInventario, setMenuContextualInventario] = useState(null);
   const [menuContextualCheque, setMenuContextualCheque] = useState(null);
   const [productoCompuestoDetalle, setProductoCompuestoDetalle] = useState(null);
   const [productoHistorialVentas, setProductoHistorialVentas] = useState(null);
@@ -6140,7 +6631,7 @@ function AppInterna() {
   const [modMasivaFiltroEstado, setModMasivaFiltroEstado] = useState('');
   useEffect(() => {
     if (!modMasivaAbierta) return undefined;
-    const alTeclear = (e) => { if (e.key === 'Escape' && !confirmacionMasiva) setModMasivaAbierta(false); };
+    const alTeclear = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !confirmacionMasiva && !pilaVentanasSF.length) setModMasivaAbierta(false); };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
   }, [modMasivaAbierta, confirmacionMasiva]);
@@ -6160,7 +6651,6 @@ function AppInterna() {
   const [mostrarTotalPedidoCompraPdf, setMostrarTotalPedidoCompraPdf] = useState(true);
   const [mostrarConfigPdfPedidoCompra, setMostrarConfigPdfPedidoCompra] = useState(false);
   const [comparadorContextoPedidoCompra, setComparadorContextoPedidoCompra] = useState(false);
-  const [menuContextualPresupuesto, setMenuContextualPresupuesto] = useState(null);
   const [menuContextualPedidoCompra, setMenuContextualPedidoCompra] = useState(null);
   const [busquedaStockModal, setBusquedaStockModal] = useState('');
   const [libroImportacionCompra, setLibroImportacionCompra] = useState(null);
@@ -10667,7 +11157,8 @@ function AppInterna() {
         const detalles = mov?.detallesPago || {};
         const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
         const precio = Math.max(0, parseNumeroBasico(item?.precio ?? item?.precioUnitario) || 0);
-        const importe = Math.max(0, parseNumeroBasico(item?.subtotal ?? item?.importe) || (cantidad * precio));
+        const descuentoItem = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
+        const importe = Math.max(0, parseNumeroBasico(item?.subtotal ?? item?.importe) || (cantidad * precio * (1 - descuentoItem / 100)));
         const esCuentaCorriente = normalizarMetodoPago(mov?.metodoPago) === 'cuenta_corriente';
         return {
           id: `${mov.id || 'venta'}-${indice}`,
@@ -10678,7 +11169,7 @@ function AppInterna() {
           cliente: textoSeguroTrim(detalles?.cliente, textoSeguroTrim(detalles?.clienteNombre, esCuentaCorriente ? 'Cliente sin identificar' : 'Consumidor final')),
           metodoPago: obtenerEtiquetaMetodoPago(mov?.metodoPago),
           esCuentaCorriente,
-          pendiente: Math.max(0, parseNumeroBasico(mov?.pendiente) || 0),
+          esDevolucion: detalles?.tipoComprobante === 'nota_credito',
           cantidad,
           precio,
           importe
@@ -10686,6 +11177,19 @@ function AppInterna() {
       })
       .sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
   }, [productoHistorialVentas, movimientos]);
+
+  // Lo que resta de cada remito a cuenta corriente que aparece en el historial.
+  const restaPorRemitoHistorial = useMemo(() => {
+    const resta = new Map();
+    const deQuien = new Map(clientes.map((cliente) => [cliente.id, cliente]));
+    const porNombre = new Map(clientes.map((cliente) => [normalizarTextoBusqueda(cliente.nombre), cliente]));
+    const involucrados = new Set(ventasProductoHistorial.filter((venta) => venta.esCuentaCorriente)
+      .map((venta) => deQuien.get(venta.movimiento?.detallesPago?.clienteId) || porNombre.get(normalizarTextoBusqueda(venta.movimiento?.detallesPago?.cliente || ''))).filter(Boolean));
+    involucrados.forEach((cliente) => {
+      (calcularEstadoCuentaCliente(cliente).cargosProcesados || []).forEach((cargo) => resta.set(cargo.id, Math.max(0, Number(cargo.pendiente || 0))));
+    });
+    return resta;
+  }, [ventasProductoHistorial, clientes]);
 
   const abrirHistorialVentasProducto = (producto = null) => {
     if (!producto) return;
@@ -12321,7 +12825,6 @@ const abrirPuntoVenta = () => {
       notas: textoSeguroTrim(presupuesto?.notas, ''),
       items: items.length ? items : [crearItemRemitoRVacio()]
     });
-    setMenuContextualPresupuesto(null);
     setPresupuestoSeleccionado(null);
   };
 
@@ -13930,6 +14433,9 @@ const abrirPuntoVenta = () => {
       await notificarSistema('No hay productos pendientes con un precio actualizado para esta cuenta.', { tipo: 'info', titulo: 'Sin actualización' });
       return;
     }
+    const totalPrevisto = cambios.reduce((acc, cambio) => acc + cambio.items.reduce((t, item) => t + item.diferencia, 0), 0);
+    const seguir = await confirmarSistema(`Se van a aplicar los precios nuevos a ${cambios.length === 1 ? (cambios[0].cargoDescripcion || 'este remito') : `${cambios.length} remitos`}. La deuda de ${clienteSeleccionado.nombre || 'este cliente'} sube ${formatearDinero(totalPrevisto)}. Después se puede deshacer.`, { titulo: 'Actualizar precios', textoAceptar: 'Actualizar' });
+    if (!seguir) return;
     try {
       let totalActualizado = 0;
       for (const cambio of cambios) {
@@ -17295,6 +17801,10 @@ const abrirPuntoVenta = () => {
 
   // Las acciones iniciadas desde una cuenta deben volver a la misma cuenta,
   // nunca al listado general de clientes.
+  // La cuenta del cliente queda detrás de las ventanas que se abren desde ella.
+  const cuentaDeFondoRef = useRef('');
+  if (modalActivo === 'cliente_detalle') cuentaDeFondoRef.current = clienteSeleccionado?.id || '';
+  else if (!modalActivo) cuentaDeFondoRef.current = '';
   const volverACuentaClienteSeleccionado = () => {
     if (clienteSeleccionado?.id && puedeVerClienteEnCuentas(clienteSeleccionado)) {
       setModalActivo('cliente_detalle');
@@ -17858,21 +18368,40 @@ const abrirPuntoVenta = () => {
   };
 
   const remitosCuentaClienteSeleccionado = useMemo(() => movimientosClienteSeleccionadoVisibles.filter((mov) => (
-    esMovimientoCargoCuentaCorriente(mov) && !esRecargoMoraMovimiento(mov) && mov?.tipo !== 'actualizacion_precio_cc' && (
-      ['punto_venta', 'remito_r'].includes(mov?.detallesPago?.origen)
-      || (Array.isArray(mov?.detallesPago?.items) && mov.detallesPago.items.length > 0)
-    )
+    // Entran todas las ventas a cuenta corriente, también las cargadas solo con
+    // un importe: dejarlas afuera hacía que la factura diera menos que la cuenta.
+    esMovimientoCargoCuentaCorriente(mov) && !esRecargoMoraMovimiento(mov) && !['actualizacion_precio_cc', 'saldo_inicial_cc'].includes(mov?.tipo)
   )), [movimientosClienteSeleccionadoVisibles]);
+
+  // Lo que suma en la cuenta y no es un remito: se factura como un renglón de
+  // importe si se tilda. «grupo» es el tilde al que pertenece.
+  const conceptosCuentaClienteSeleccionado = useMemo(() => {
+    const vigentes = (facturasEmitidas || []).filter((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds));
+    return movimientosClienteSeleccionadoVisibles.map((mov) => {
+      const origen = textoSeguroTrim(mov?.detallesPago?.cargoOrigenId, '');
+      if (mov?.tipo === 'saldo_inicial_cc') return { mov, grupo: 'historicos', origen: '', etiqueta: textoSeguroTrim(mov?.descripcion, 'Saldo anterior') };
+      if (!esMovimientoCargoCuentaCorriente(mov)) return null;
+      const remito = origen ? remitosCuentaClienteSeleccionado.find((x) => x.id === origen) : null;
+      const deRemito = textoSeguroTrim(remito?.detallesPago?.numeroComprobante, '') ? ` del remito ${remito.detallesPago.numeroComprobante}` : '';
+      if (esRecargoMoraMovimiento(mov)) return { mov, grupo: 'recargos', origen, etiqueta: `Recargo por mora${deRemito}` };
+      if (mov?.tipo !== 'actualizacion_precio_cc' || !remito) return null;
+      // Un aumento va aparte solo si el remito ya se había facturado entero.
+      const fechas = vigentes.filter((f) => f.remitoIds.includes(origen)).map((f) => new Date(f.fechaCreacion || f.fechaFactura || 0).getTime() || 0);
+      if (!fechas.length || new Date(mov.fecha).getTime() <= Math.max(...fechas)) return null;
+      return { mov, grupo: 'aumentos', origen, etiqueta: `Aumento de precio${deRemito}` };
+    }).filter(Boolean);
+  }, [movimientosClienteSeleccionadoVisibles, remitosCuentaClienteSeleccionado, facturasEmitidas]);
 
   // Lo que falta facturar de cada remito, renglón por renglón.
   const lineasFacturablesPorRemito = useMemo(() => {
     const ids = new Set((facturasEmitidas || []).map((f) => f?.id));
-    return Object.fromEntries(remitosCuentaClienteSeleccionado.map((mov) => {
+    const aumentosFacturadosAparte = new Set((facturasEmitidas || []).filter((f) => f && !f.anulada && !f.esNotaCredito).flatMap((f) => (Array.isArray(f.remitoIds) ? f.remitoIds : [])));
+    return Object.fromEntries([...remitosCuentaClienteSeleccionado, ...conceptosCuentaClienteSeleccionado.map((c) => c.mov)].map((mov) => {
       const lineas = construirLineasFacturables({
         mov,
-        items: obtenerItemsCuentaParaFacturacion(mov),
+        items: mov?.tipo === 'actualizacion_precio_cc' ? [] : obtenerItemsCuentaParaFacturacion(mov),
         facturas: facturasEmitidas || [],
-        ajustes: (movimientos || []).filter((m) => m?.tipo === 'actualizacion_precio_cc' && String(m?.detallesPago?.cargoOrigenId || '') === String(mov.id)),
+        ajustes: (movimientos || []).filter((m) => m?.tipo === 'actualizacion_precio_cc' && !aumentosFacturadosAparte.has(m.id) && String(m?.detallesPago?.cargoOrigenId || '') === String(mov.id)),
         devoluciones: (movimientos || []).filter((m) => m?.detallesPago?.tipoComprobante === 'nota_credito' && m?.detallesPago?.devolucionOrigenId === mov.id)
       });
       // Si el remito nombra una factura que todavía no se descargó, o ya salió
@@ -17881,7 +18410,7 @@ const abrirPuntoVenta = () => {
       const bloqueado = Boolean(mov?.detallesPago?.facturaId || mov?.detallesPago?.arca?.cae) || nombradas.some((id) => !ids.has(id));
       return [mov.id, bloqueado ? lineas.map((l) => ({ ...l, cantidad: 0, monto: 0 })) : lineas];
     }));
-  }, [remitosCuentaClienteSeleccionado, facturasEmitidas, movimientos]);
+  }, [remitosCuentaClienteSeleccionado, conceptosCuentaClienteSeleccionado, facturasEmitidas, movimientos]);
 
   const remitosFacturadosIdsClienteSeleccionado = useMemo(() => new Set(remitosCuentaClienteSeleccionado
     .filter((mov) => !(lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidad > 0 && l.monto > 0))
@@ -17891,15 +18420,54 @@ const abrirPuntoVenta = () => {
     .filter((mov) => !remitosFacturadosIdsClienteSeleccionado.has(mov.id))
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha)), [remitosCuentaClienteSeleccionado, remitosFacturadosIdsClienteSeleccionado]);
 
+  // Lo que el cliente debe de un remito y todavía no se facturó. Lo que había
+  // pagado antes de la última factura quedó afuera de ella: no es deuda.
+  const debeSinFacturar = (movId = '') => {
+    const lineas = lineasFacturablesPorRemito[movId] || [];
+    const pendiente = Math.max(0, Number(pendientePorCargoIdSeleccionado[movId] ?? 0));
+    const fechas = (facturasEmitidas || []).filter((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(movId))
+      .map((f) => new Date(f.fechaCreacion || f.fechaFactura || 0).getTime()).filter((t) => t > 0);
+    if (!fechas.length) return objetivoSaldoRemito(lineas, pendiente);
+    const cargo = (estadoCuentaClienteSeleccionado?.cargosProcesados || []).find((c) => c.id === movId);
+    const pagadoAntes = (cargo?.pagosAplicados || []).filter((x) => x.tipo === 'pago' && new Date(x.fecha).getTime() <= Math.max(...fechas))
+      .reduce((acc, x) => acc + Math.max(0, Number(x.monto || 0)), 0);
+    return objetivoSaldoRemito(lineas, Math.min(pendiente, montoLineas(lineas) - pagadoAntes));
+  };
+
+  // Conceptos que se pueden sumar a la factura, con lo que resta de cada uno.
+  const conceptosFacturables = useMemo(() => {
+    const restaAumento = new Map();
+    return conceptosCuentaClienteSeleccionado.map((c) => {
+      const lineas = lineasFacturablesPorRemito[c.mov.id] || [];
+      let pendiente = Number(pendientePorCargoIdSeleccionado[c.mov.id] ?? 0);
+      if (c.grupo === 'aumentos') {
+        // El aumento comparte el saldo con su remito.
+        if ((lineasFacturablesPorRemito[c.origen] || []).some((l) => l.cantidad > 0)) return null;
+        pendiente = restaAumento.has(c.origen) ? restaAumento.get(c.origen) : Number(pendientePorCargoIdSeleccionado[c.origen] ?? 0);
+      }
+      const monto = objetivoSaldoRemito(lineas, pendiente);
+      if (c.grupo === 'aumentos') restaAumento.set(c.origen, Math.max(0, pendiente - monto));
+      return monto > 0.009 ? { ...c, id: c.mov.id, monto, seleccion: seleccionSaldoRemito(lineas, pendiente) } : null;
+    }).filter(Boolean);
+  }, [conceptosCuentaClienteSeleccionado, lineasFacturablesPorRemito, pendientePorCargoIdSeleccionado]);
+  const conceptosDeLaFactura = (form = formFacturaCuentaCorriente) => {
+    const unico = facturacionCuentaCorriente?.remitoUnicoId;
+    if (form.modoSeleccion === 'monto') return [];
+    return conceptosFacturables.filter((c) => form.conceptos?.[c.grupo] && (!unico || c.origen === unico));
+  };
+  const seleccionConConceptos = (form = formFacturaCuentaCorriente) => ({ ...(form.seleccion || {}), ...Object.fromEntries(conceptosDeLaFactura(form).map((c) => [c.id, c.seleccion])) });
+
   // Los que se ofrecen: con saldo impago, o ya empezados a facturar aunque el
   // cliente haya terminado de pagarlos.
-  const obtenerRemitosParaFacturar = (incluirCobrados = formFacturaCuentaCorriente.incluirCobrados) => {
+  const obtenerRemitosParaFacturar = (incluirCobrados = formFacturaCuentaCorriente.incluirCobrados, baseMonto = formFacturaCuentaCorriente.modoSeleccion === 'monto' ? 'completo' : formFacturaCuentaCorriente.baseMonto) => {
     const unico = facturacionCuentaCorriente?.remitoUnicoId;
     if (unico) return remitosFacturablesClienteSeleccionado.filter((mov) => mov.id === unico);
-    return remitosFacturablesClienteSeleccionado.filter((mov) => incluirCobrados
-      || Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009
-      || (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0));
+    return remitosFacturablesClienteSeleccionado.filter((mov) => (baseMonto === 'saldo' ? debeSinFacturar(mov.id) : Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0)) > 0.009
+      || (baseMonto !== 'saldo' && (incluirCobrados || (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0))));
   };
+  const seleccionInicialRemito = (movId, baseMonto = 'saldo') => (baseMonto === 'saldo'
+    ? seleccionSaldoRemito(lineasFacturablesPorRemito[movId] || [], debeSinFacturar(movId))
+    : seleccionCompletaLineas(lineasFacturablesPorRemito[movId] || []));
 
   const cerrarFacturacionCuentaCorriente = () => {
     setModalActivo('cliente_detalle');
@@ -17930,7 +18498,9 @@ const abrirPuntoVenta = () => {
       ...crearFormularioFacturaCuentaCorrienteVacio(),
       tipoComprobante: tipoFactura,
       numeroFactura: obtenerSiguienteNumeroFacturaEmitida(tipoFactura),
-      seleccion: Object.fromEntries(remitos.map((mov) => [mov.id, seleccionCompletaLineas(lineasFacturablesPorRemito[mov.id] || [])]))
+      baseMonto: remitoUnicoId ? 'completo' : 'saldo',
+      conceptos: (() => { try { return { recargos: !remitoUnicoId && window.localStorage.getItem('sf_facturar_mora') === '1' }; } catch (error) { return {}; } })(),
+      seleccion: Object.fromEntries(remitos.map((mov) => [mov.id, seleccionInicialRemito(mov.id, remitoUnicoId ? 'completo' : 'saldo')]))
     });
     setModalActivo('facturar_cuenta_corriente');
   };
@@ -17942,8 +18512,7 @@ const abrirPuntoVenta = () => {
 
   const abrirFacturacionVariosCliente = (cliente = null) => {
     if (!cliente || !puedeVerClienteEnCuentas(cliente)) return;
-    const impagos = remitosFacturablesClienteSeleccionado.filter((mov) => Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009
-      || (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0));
+    const impagos = remitosFacturablesClienteSeleccionado.filter((mov) => debeSinFacturar(mov.id) > 0.009);
     abrirFacturacionCuenta(cliente, impagos);
   };
 
@@ -18114,8 +18683,15 @@ const abrirPuntoVenta = () => {
   // Los renglones elegidos con la cantidad y el precio con que se facturan.
   const armarItemsElegidosFactura = (movId = '', seleccionRemito = {}) => (lineasFacturablesPorRemito[movId] || [])
     .map((linea) => ({ linea, sel: seleccionRemito?.[linea.clave], monto: montoSeleccionLinea(linea, seleccionRemito?.[linea.clave]) }))
-    .filter(({ linea, sel, monto }) => !linea.esImporte && sel?.cantidad > 0 && monto > 0)
+    .filter(({ sel, monto }) => sel?.cantidad > 0 && monto > 0)
     .map(({ linea, sel, monto }) => {
+      // Lo que no tiene productos va como un renglón con su importe, para que
+      // los renglones de la factura sumen el total.
+      if (linea.esImporte) {
+        const concepto = conceptosCuentaClienteSeleccionado.find((c) => c.mov.id === movId);
+        const mov = concepto ? null : remitosCuentaClienteSeleccionado.find((m) => m.id === movId);
+        return { id: linea.clave, codigo: '', descripcion: concepto?.etiqueta || textoSeguroTrim(mov?.descripcion, 'Venta en cuenta corriente'), cantidad: 1, unidad: 'unid', precio: monto, descuento: 0, iva: '21' };
+      }
       const cantidad = Math.min(linea.cantidad, sel.cantidad);
       const descuento = linea.descuento < 100 ? linea.descuento : 0;
       return { ...linea.item, id: linea.clave, cantidad, descuento, precio: Math.round((monto / cantidad / (1 - descuento / 100)) * 1e6) / 1e6 };
@@ -18124,6 +18700,10 @@ const abrirPuntoVenta = () => {
   // Lleva los remitos tildados al Punto de venta como una factura sobre remitos.
   const cargarRemitosFacturaEnPuntoVenta = async () => {
     if (!clienteSeleccionado || !facturacionCuentaCorriente) return;
+    if (conceptosDeLaFactura().length) {
+      await notificarSistema('Los recargos, aumentos y cargas históricas se facturan desde esta ventana, con «Guardar factura».', { tipo: 'warning', titulo: 'Conceptos sin productos' });
+      return;
+    }
     const seleccion = formFacturaCuentaCorriente.seleccion || {};
     const remitos = remitosFacturablesClienteSeleccionado.filter((mov) => (lineasFacturablesPorRemito[mov.id] || [])
       .some((l) => montoSeleccionLinea(l, seleccion[mov.id]?.[l.clave]) > 0));
@@ -18207,17 +18787,25 @@ const abrirPuntoVenta = () => {
     try {
       const formFac = { ...formFacturaCuentaCorriente, ...(sobrescribir || {}) };
       // Una factura por remito: se emite una factura independiente (con su CAE) por cada remito tildado.
-      const seleccion = formFac.seleccion || {};
-      const remitosElegidos = remitosFacturablesClienteSeleccionado.filter((mov) => (lineasFacturablesPorRemito[mov.id] || [])
+      const seleccion = formFac._conceptos ? formFac.seleccion : seleccionConConceptos(formFac);
+      const conceptoPorId = Object.fromEntries(conceptosFacturables.map((c) => [c.id, c]));
+      const remitosElegidos = [...remitosFacturablesClienteSeleccionado, ...(formFac._conceptos ? conceptosFacturables.filter((c) => formFac._conceptos.includes(c.id)) : conceptosDeLaFactura(formFac)).map((c) => c.mov)].filter((mov) => (lineasFacturablesPorRemito[mov.id] || [])
         .some((l) => montoSeleccionLinea(l, seleccion[mov.id]?.[l.clave]) > 0));
       if (formFac.modoFactura === 'por_remito' && remitosElegidos.length > 1) {
-        const idsRemitos = remitosElegidos.map((mov) => mov.id);
+        // Cada recargo va con su remito; los que quedan sueltos, juntos.
+        const soloRemitos = remitosElegidos.filter((mov) => !conceptoPorId[mov.id]).map((mov) => mov.id);
+        const conceptosPorRemito = remitosElegidos.filter((mov) => conceptoPorId[mov.id]).reduce((acc, mov) => {
+          const destino = soloRemitos.includes(conceptoPorId[mov.id].origen) ? conceptoPorId[mov.id].origen : '';
+          return { ...acc, [destino]: [...(acc[destino] || []), mov.id] };
+        }, {});
+        const idsRemitos = [...soloRemitos.map((id) => [id, ...(conceptosPorRemito[id] || [])]), ...(conceptosPorRemito[''] ? [conceptosPorRemito['']] : [])];
         let emitidas = 0;
         for (const idRemito of idsRemitos) {
           const okUna = await emitirFacturaCuentaCorriente({
             ...(sobrescribir || {}),
             modoFactura: 'unica',
-            seleccion: { [idRemito]: seleccion[idRemito] },
+            seleccion: Object.fromEntries(idRemito.map((id) => [id, seleccion[id]])),
+            _conceptos: idRemito.filter((id) => conceptoPorId[id]),
             numeroFactura: '',
             montoCobro: '',
             _silencioso: true
@@ -18230,7 +18818,7 @@ const abrirPuntoVenta = () => {
         setFormFacturaCuentaCorriente(crearFormularioFacturaCuentaCorrienteVacio());
         await notificarSistema(
           emitidas === idsRemitos.length
-            ? `Se emitieron ${emitidas} facturas, una por cada remito. Las ves en el botón «Facturas».`
+            ? `Se emitieron ${emitidas} facturas, una por remito. Las ves en el botón «Facturas».`
             : `Se emitieron ${emitidas} de ${idsRemitos.length} facturas. Las restantes no se generaron: revisá el aviso anterior y volvé a intentar con los remitos que sigan pendientes.`,
           { tipo: emitidas === idsRemitos.length ? 'success' : 'warning', titulo: 'Facturas generadas' }
         );
@@ -18389,7 +18977,8 @@ const abrirPuntoVenta = () => {
         remitoIds,
         remitos: remitosConDetalle.map(({ mov, itemsSeleccionados, totalRemito, totalSeleccionado, esParcial }) => ({
           movimientoId: mov.id,
-          numero: textoSeguroTrim(mov?.detallesPago?.numeroComprobante, ''),
+          numero: conceptoPorId[mov.id]?.etiqueta || textoSeguroTrim(mov?.detallesPago?.numeroComprobante, textoSeguroTrim(mov?.descripcion, '')),
+          ...(conceptoPorId[mov.id] ? { concepto: conceptoPorId[mov.id].grupo } : {}),
           tipoComprobante: textoSeguroTrim(mov?.detallesPago?.tipoComprobante, ''),
           descripcion: textoSeguroTrim(mov?.descripcion, ''),
           monto: totalSeleccionado,
@@ -18415,7 +19004,11 @@ const abrirPuntoVenta = () => {
         total: totalFactura,
         metodoPago: textoSeguroTrim(formFac.metodoPago, 'pendiente'),
         cobroProgramadoMonto: montoCobro,
-        notas: textoSeguroTrim(formFac.notas, '') || `Esta factura comprende ${remitosConDetalle.length === 1 ? 'el remito' : 'los remitos'}: ${remitosConDetalle.map(({ mov }) => textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '') || 'S/N').join(', ')}.`,
+        notas: textoSeguroTrim(formFac.notas, '') || (() => {
+          const deRemitos = remitosConDetalle.filter(({ mov }) => !conceptoPorId[mov.id]).map(({ mov }) => textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '') || textoSeguroTrim(mov?.descripcion, 'S/N'));
+          const deConceptos = remitosConDetalle.filter(({ mov }) => conceptoPorId[mov.id]).map(({ mov }) => conceptoPorId[mov.id].etiqueta.toLowerCase());
+          return `Esta factura comprende ${[deRemitos.length ? `${deRemitos.length === 1 ? 'el remito' : 'los remitos'}: ${deRemitos.join(', ')}` : '', [...new Set(deConceptos)].join(', ')].filter(Boolean).join('; más ')}.`;
+        })(),
         formaPagoPrevista: textoSeguroTrim(formFac.formaPagoPrevista, ''),
         banco: textoSeguroTrim(formFac.banco, ''),
         emisor: textoSeguroTrim(formFac.emisor, ''),
@@ -26754,7 +27347,6 @@ function obtenerCategoriaProducto(producto) {
     setCompraDirectaNumeroComprobante('');
     setCompraDirectaComprobante('');
     setItemsPedidoCompra([]);
-    setBusquedaProductosPedidoCompra('');
     setProveedorCompraSeleccionado('');
     setIncluirImagenPedidoCompraPdf(false);
     setMostrarPrecioUnitarioPedidoCompraPdf(true);
@@ -26792,7 +27384,6 @@ function obtenerCategoriaProducto(producto) {
     setCompraDirectaNumeroComprobante('');
     setCompraDirectaComprobante('');
     setItemsPedidoCompra([]);
-    setBusquedaProductosPedidoCompra('');
     setProveedorCompraSeleccionado('');
     setIncluirImagenPedidoCompraPdf(false);
     setMostrarPrecioUnitarioPedidoCompraPdf(true);
@@ -26861,7 +27452,6 @@ function obtenerCategoriaProducto(producto) {
     setPedidoCompraIva105(pedido?.ivaManual105 ? formatearIvaGuardado(pedido?.iva105) : '');
     setPedidoCompraIngresosBrutos(pedido?.ingresosBrutos ?? '');
     setPedidoCompraFlete(pedido?.flete ?? '');
-    setBusquedaProductosPedidoCompra('');
     setIncluirImagenPedidoCompraPdf(Boolean(pedido?.incluirImagenes));
     setMostrarPrecioUnitarioPedidoCompraPdf(pedido?.mostrarPrecioUnitario !== false);
     setMostrarSubtotalPedidoCompraPdf(pedido?.mostrarSubtotal !== false);
@@ -26916,7 +27506,6 @@ function obtenerCategoriaProducto(producto) {
       }, index);
     });
     setItemsPedidoCompra(itemsBase);
-    setBusquedaProductosPedidoCompra('');
     setProveedorCompraSeleccionado(obtenerProveedorPrincipalPedidoCompra(pedido));
     setIncluirImagenPedidoCompraPdf(false);
     setMostrarPrecioUnitarioPedidoCompraPdf(true);
@@ -27142,7 +27731,6 @@ function obtenerCategoriaProducto(producto) {
     });
 
     setItemsPedidoCompra(items);
-    setBusquedaProductosPedidoCompra('');
     setIncluirImagenPedidoCompraPdf(false);
     setMostrarPrecioUnitarioPedidoCompraPdf(true);
     setMostrarSubtotalPedidoCompraPdf(true);
@@ -27254,7 +27842,6 @@ function obtenerCategoriaProducto(producto) {
       }, index);
     }).filter((item) => textoSeguroTrim(item.descripcion, ''));
     setItemsPedidoCompra(items);
-    setBusquedaProductosPedidoCompra('');
     setIncluirImagenPedidoCompraPdf(false);
     setMostrarPrecioUnitarioPedidoCompraPdf(true);
     setMostrarSubtotalPedidoCompraPdf(true);
@@ -27280,6 +27867,36 @@ function obtenerCategoriaProducto(producto) {
     const valor = String(cantidad ?? '').replace(',', '.');
     setItemsPedidoCompra((prev) => prev.map((item) => item.id === itemId ? { ...item, cantidad: valor } : item));
   };
+
+  // Descuento general: no es un cálculo aparte, completa la columna «Desc. %» de
+  // cada producto. Así el costo y los totales salen igual que escrito a mano.
+  // Los gastos (flete, seguro) no llevan descuento.
+  const [descGralCompra, setDescGralCompra] = useState('');
+  const itemsConDescGralRef = useRef(new Set());
+  const cambiarDescGralCompra = (texto = '') => {
+    const valor = String(texto).replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+    if (Number(valor) > 100) return;
+    setDescGralCompra(valor);
+    setItemsPedidoCompra((prev) => prev.map((item) => (item?.temporal ? item : { ...item, descuento: valor })));
+  };
+  useEffect(() => {
+    if (modalActivo !== 'pedido_compra') return;
+    const lista = (itemsPedidoCompra || []).filter((item) => !item?.temporal);
+    const valores = new Set(lista.map((item) => parseNumeroPresupuesto(item?.descuento) || 0));
+    itemsConDescGralRef.current = new Set(lista.map((item) => item.id));
+    setDescGralCompra(valores.size === 1 && [...valores][0] > 0 ? String([...valores][0]) : '');
+  }, [modalActivo]);
+  useEffect(() => {
+    // Lo que se agrega después también toma el descuento general, salvo que ya
+    // traiga el suyo (por ejemplo, desde el Excel).
+    if (modalActivo !== 'pedido_compra') return;
+    const vistos = itemsConDescGralRef.current;
+    const nuevos = new Set((itemsPedidoCompra || []).filter((item) => !item?.temporal && !vistos.has(item.id)).map((item) => item.id));
+    if (!nuevos.size) return;
+    nuevos.forEach((id) => vistos.add(id));
+    if (!(Number(descGralCompra) > 0)) return;
+    setItemsPedidoCompra((prev) => prev.map((item) => (nuevos.has(item.id) && !(parseNumeroPresupuesto(item?.descuento) > 0) ? { ...item, descuento: descGralCompra } : item)));
+  }, [itemsPedidoCompra, descGralCompra, modalActivo]);
 
   const actualizarCampoItemPedidoCompra = (itemId = '', campo = '', valor = '') => {
     setItemsPedidoCompra((prev) => prev.map((item) => {
@@ -30671,31 +31288,6 @@ function obtenerCategoriaProducto(producto) {
   }, [modalActivo, comboAImprimir]);
 
   useEffect(() => {
-    if (!menuContextualPresupuesto) return;
-    const cerrarMenu = () => setMenuContextualPresupuesto(null);
-    window.addEventListener('click', cerrarMenu);
-    window.addEventListener('resize', cerrarMenu);
-    window.addEventListener('scroll', cerrarMenu, true);
-    return () => {
-      window.removeEventListener('click', cerrarMenu);
-      window.removeEventListener('resize', cerrarMenu);
-      window.removeEventListener('scroll', cerrarMenu, true);
-    };
-  }, [menuContextualPresupuesto]);
-
-  const posicionMenuContextualPresupuesto = useMemo(() => {
-    if (!menuContextualPresupuesto) return null;
-    const margen = 12;
-    const anchoEstimado = 230;
-    const altoEstimado = 120;
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const left = Math.max(margen, Math.min(menuContextualPresupuesto.x, vw - anchoEstimado - margen));
-    const top = Math.max(margen, Math.min(menuContextualPresupuesto.y, vh - altoEstimado - margen));
-    return { left, top };
-  }, [menuContextualPresupuesto]);
-
-  useEffect(() => {
     if (!menuContextualPedidoCompra) return;
     const cerrarMenu = () => setMenuContextualPedidoCompra(null);
     window.addEventListener('click', cerrarMenu);
@@ -30719,32 +31311,6 @@ function obtenerCategoriaProducto(producto) {
     const top = Math.max(margen, Math.min(menuContextualPedidoCompra.y, vh - altoEstimado - margen));
     return { left, top };
   }, [menuContextualPedidoCompra]);
-
-  useEffect(() => {
-    if (!menuContextualInventario) return;
-    const cerrarMenu = () => setMenuContextualInventario(null);
-    window.addEventListener('click', cerrarMenu);
-    window.addEventListener('resize', cerrarMenu);
-    window.addEventListener('scroll', cerrarMenu, true);
-    return () => {
-      window.removeEventListener('click', cerrarMenu);
-      window.removeEventListener('resize', cerrarMenu);
-      window.removeEventListener('scroll', cerrarMenu, true);
-    };
-  }, [menuContextualInventario]);
-
-  const posicionMenuContextualInventario = useMemo(() => {
-    if (!menuContextualInventario) return null;
-    const margen = 12;
-    const anchoEstimado = 190;
-    const altoEstimado = 56;
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-    return {
-      left: Math.max(margen, Math.min(menuContextualInventario.x, vw - anchoEstimado - margen)),
-      top: Math.max(margen, Math.min(menuContextualInventario.y, vh - altoEstimado - margen))
-    };
-  }, [menuContextualInventario]);
 
   useEffect(() => {
     if (!menuContextualCheque) return;
@@ -31045,12 +31611,12 @@ function obtenerCategoriaProducto(producto) {
     { visible: puedeVerInventario, vista: 'inventario', etiqueta: 'Inventario', Icono: Package, color: 'violet' },
     { visible: puedeVerStockBajo, vista: 'stock_bajo', etiqueta: 'Stock bajo', Icono: AlertCircle, color: 'rose' },
     { visible: puedeVerCompras, vista: 'compras', etiqueta: 'Pedidos', Icono: FileSpreadsheet, color: 'orange' },
-    { visible: puedeVerProveedores, vista: 'proveedores', etiqueta: 'Proveedores', Icono: Users, color: 'sky' },
+    { visible: puedeVerProveedores, vista: 'proveedores', etiqueta: 'Proveedores', Icono: Building2, color: 'sky' },
     { visible: puedeVerModMasiva, vista: 'mod_masiva', etiqueta: 'Modificación masiva', Icono: Edit2, color: 'fuchsia' },
     { visible: puedeVerVariacionPrecios, vista: 'variacion_precios', etiqueta: 'Variación de precio', Icono: History, color: 'amber' },
     { visible: puedeVerComparativa, vista: 'comparativa_paralela', etiqueta: 'Logística', Icono: Truck, color: 'violet' },
     { visible: puedeVerRastreo, vista: 'rastreo', etiqueta: 'Rastreo', Icono: Search, color: 'slate' },
-    { visible: puedeVerBuscadorAvanzado, vista: 'buscador_avanzado', etiqueta: 'Buscador avanzado', Icono: Search, color: 'indigo' },
+    { visible: puedeVerBuscadorAvanzado, vista: 'buscador_avanzado', etiqueta: 'Buscador avanzado', Icono: ScanSearch, color: 'indigo' },
     { visible: puedeVerReportes, vista: 'reportes', etiqueta: 'Reportes', Icono: BarChart2, color: 'rose' },
     { visible: puedeVerAjustes, vista: 'ajustes', etiqueta: 'Ajustes', Icono: Settings, color: 'gray' },
     { visible: puedeVerAyuda, vista: 'ayuda', etiqueta: 'Ayuda', Icono: BookOpen, color: 'blue' }
@@ -31166,7 +31732,7 @@ function obtenerCategoriaProducto(producto) {
 
   // --- RENDER PRINCIPAL ---
   return (
-    <div onClickCapture={protegerDobleClick} onSubmitCapture={protegerDobleEnvio} className={`sf-app-shell sf-enterprise-shell sf-screen-${perfilPantalla.tipo} sf-density-${perfilPantalla.densidad} min-h-screen bg-slate-50 font-sans pb-28 md:pb-8 print:bg-white print:pb-0`}>
+    <div onClickCapture={protegerDobleClick} onSubmitCapture={protegerDobleEnvio} className={`sf-app-shell sf-enterprise-shell sf-screen-${perfilPantalla.tipo} sf-density-${perfilPantalla.densidad} ${menuLateralCompacto ? 'sf-menu-compacto' : ''} min-h-screen bg-slate-50 font-sans pb-28 md:pb-8 print:bg-white print:pb-0`}>
       {estadoConexion === 'sin_internet' && (
         <div className={`fixed right-3 bottom-3 z-[80] rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-wide shadow-sm ${estadoConexion === 'sin_internet' ? 'bg-amber-100 text-amber-800 border border-amber-200' : estadoConexion === 'conectando' ? 'bg-slate-100 text-slate-600 border border-slate-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'}`}>
           {`Sin internet · ${isDBReady ? 'datos locales listos' : 'sin datos locales'}`}
@@ -31206,7 +31772,7 @@ function obtenerCategoriaProducto(producto) {
           border: 1px solid transparent;
           border-radius: .75rem;
           padding: .65rem 1rem;
-          font-size: .875rem;
+          font-size: 14px;
           line-height: 1.25rem;
           cursor: pointer;
           user-select: none;
@@ -31214,7 +31780,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-app-shell .btn-sm {
           min-height: 36px;
           padding: .5rem .75rem;
-          font-size: .75rem;
+          font-size: 12px;
         }
         .sf-app-shell .btn-primary {
           background: #4f46e5;
@@ -31236,7 +31802,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-app-shell .label {
           display: block;
           color: #475569;
-          font-size: .7rem;
+          font-size: 12px;
           font-weight: 900;
           line-height: 1.1;
           text-transform: uppercase;
@@ -31249,7 +31815,7 @@ function obtenerCategoriaProducto(producto) {
           background: #fff;
           color: #0f172a;
           padding: .65rem .75rem;
-          font-size: .875rem;
+          font-size: 14px;
           font-weight: 700;
           outline: none;
         }
@@ -31269,7 +31835,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .card { border-color:var(--sf-border); border-radius:1rem; box-shadow:0 2px 8px rgba(15,34,67,.045); }
         .sf-enterprise-shell .card:hover { box-shadow:0 6px 18px rgba(15,34,67,.08); }
         .sf-enterprise-shell table thead { background:#f7f9fc; }
-        .sf-enterprise-shell table thead th { color:#61708a; font-size:.68rem; letter-spacing:.055em; text-transform:uppercase; border-bottom:1px solid var(--sf-border); }
+        .sf-enterprise-shell table thead th { color:#61708a; font-size:12px; letter-spacing:.055em; text-transform:uppercase; border-bottom:1px solid var(--sf-border); }
         .sf-enterprise-shell table tbody tr { border-color:#edf1f6; }
         .sf-enterprise-shell table tbody tr:hover { background:#f7fbff; }
         .sf-enterprise-shell .btn-primary { background:var(--sf-green); border-color:var(--sf-green); box-shadow:0 4px 10px rgba(7,150,105,.16); }
@@ -31319,11 +31885,11 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-main .shadow-sm { box-shadow:0 2px 8px rgba(15,34,67,.05); }
         .sf-enterprise-shell .sf-main .shadow-md, .sf-enterprise-shell .sf-main .shadow-lg { box-shadow:0 8px 22px rgba(15,34,67,.09); }
         .sf-enterprise-shell .sf-stat-card { min-height:112px; border-color:#e0e8f2; box-shadow:0 3px 12px rgba(15,34,67,.055); }
-        .sf-enterprise-shell .sf-stat-card p:first-child { color:#687991; font-size:.7rem; font-weight:900; text-transform:uppercase; letter-spacing:.055em; }
-        .sf-enterprise-shell .sf-stat-card h3 { color:#142441; font-size:1.55rem; letter-spacing:-.035em; }
+        .sf-enterprise-shell .sf-stat-card p:first-child { color:#687991; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.055em; }
+        .sf-enterprise-shell .sf-stat-card h3 { color:#142441; font-size:28px; letter-spacing:-.035em; }
         .sf-enterprise-shell .sf-module-page > div:first-child { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.06); }
         .sf-enterprise-shell .sf-module-sales > div:first-child, .sf-enterprise-shell .sf-module-inventory > div:first-child { background:linear-gradient(135deg,#fff 0%,#f7fbff 100%); border-left:4px solid #1769d5; padding-left:16px; }
-        .sf-enterprise-shell .sf-module-sales > div:first-child h2, .sf-enterprise-shell .sf-module-inventory > div:first-child h2 { font-size:1.25rem; font-weight:900; }
+        .sf-enterprise-shell .sf-module-sales > div:first-child h2, .sf-enterprise-shell .sf-module-inventory > div:first-child h2 { font-size:20px; font-weight:900; }
         .sf-enterprise-shell .sf-module-sales > div:nth-child(3), .sf-enterprise-shell .sf-module-inventory > div:nth-child(2) { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.045); }
         .sf-enterprise-shell .sf-module-sales table tbody td, .sf-enterprise-shell .sf-module-inventory table tbody td { color:#3d4f68; }
         .sf-enterprise-shell .sf-sales-hero { background:linear-gradient(135deg,#ffffff 0%,#f3fbf8 100%); border:1px solid #d8ece5; border-left:4px solid #079669; }
@@ -31380,7 +31946,7 @@ function obtenerCategoriaProducto(producto) {
           .sf-enterprise-shell .sf-sales-data-table td:last-child button { padding:.375rem !important; }
         }
         @media (max-width:1279px) {
-          .sf-enterprise-shell .sf-sales-data-table { font-size:.75rem; }
+          .sf-enterprise-shell .sf-sales-data-table { font-size:12px; }
           .sf-enterprise-shell .sf-sales-data-table th,
           .sf-enterprise-shell .sf-sales-data-table td { padding-left:.55rem !important; padding-right:.55rem !important; }
           .sf-enterprise-shell .sf-sales-data-table td:first-child { white-space:normal !important; line-height:1.25; }
@@ -31493,7 +32059,7 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-sidebar .sf-sidebar-label {
           color:#94a3b8;
-          font-size:.62rem;
+          font-size:12px;
           font-weight:700;
           letter-spacing:.08em;
         }
@@ -31514,7 +32080,7 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-breadcrumb {
           color:var(--sf-text-secondary);
-          font-size:.8125rem;
+          font-size:14px;
           font-weight:500;
         }
         .sf-enterprise-shell .sf-breadcrumb-current {
@@ -31523,7 +32089,7 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-user-menu {
           color:#334155;
-          font-size:.8125rem;
+          font-size:14px;
           font-weight:600;
         }
         .sf-enterprise-shell .sf-user-avatar {
@@ -31546,7 +32112,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-main .rounded-xl { border-radius:8px; }
         .sf-enterprise-shell .sf-main .font-black { font-weight:700; }
         .sf-enterprise-shell .sf-main .font-extrabold { font-weight:700; }
-        .sf-enterprise-shell .sf-main h1 { font-size:1.625rem; font-weight:700; letter-spacing:-.025em; }
+        .sf-enterprise-shell .sf-main h1 { font-size:28px; font-weight:700; letter-spacing:-.025em; }
         .sf-enterprise-shell .sf-main h2 { font-weight:700; letter-spacing:-.018em; }
         .sf-enterprise-shell .sf-main h3 { font-weight:650; }
         .sf-enterprise-shell .sf-main .text-gray-500,
@@ -31572,7 +32138,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-module-inventory table thead th {
           color:#64748b;
           border-color:var(--sf-border-subtle);
-          font-size:.66rem;
+          font-size:12px;
           font-weight:700;
           letter-spacing:.035em;
         }
@@ -31623,13 +32189,13 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-cash-header .sf-cash-kicker {
           color:#0f766e;
-          font-size:.68rem;
+          font-size:12px;
           font-weight:700;
           letter-spacing:.06em;
           text-transform:uppercase;
         }
-        .sf-enterprise-shell .sf-cash-header h1 { margin-top:2px; font-size:1.5rem; }
-        .sf-enterprise-shell .sf-cash-header p:last-child { color:var(--sf-text-secondary); font-size:.8125rem; }
+        .sf-enterprise-shell .sf-cash-header h1 { margin-top:2px; font-size:20px; }
+        .sf-enterprise-shell .sf-cash-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
         .sf-enterprise-shell .sf-cash-kpis { gap:12px; }
         .sf-enterprise-shell .sf-cash-kpi,
         .sf-enterprise-shell .sf-cash-kpis .sf-stat-card {
@@ -31655,7 +32221,7 @@ function obtenerCategoriaProducto(producto) {
           padding:0 12px;
           border-radius:6px;
           box-shadow:none;
-          font-size:.75rem;
+          font-size:12px;
           font-weight:600;
           letter-spacing:0;
           text-transform:none;
@@ -31678,7 +32244,7 @@ function obtenerCategoriaProducto(producto) {
           border-bottom-color:var(--sf-border-subtle);
         }
         .sf-enterprise-shell .sf-cash-list-header h3 {
-          font-size:.875rem;
+          font-size:14px;
           font-weight:700;
           letter-spacing:0;
           text-transform:none;
@@ -31689,7 +32255,7 @@ function obtenerCategoriaProducto(producto) {
           gap:12px;
         }
         .sf-enterprise-shell .sf-cash-row:hover { background:#f8fcfc; }
-        .sf-enterprise-shell .sf-cash-row .sf-cash-amount { font-size:1rem; font-weight:700; }
+        .sf-enterprise-shell .sf-cash-row .sf-cash-amount { font-size:16px; font-weight:700; }
         /* Ventas · panel comercial */
         .sf-enterprise-shell .sf-sales-header {
           background:transparent;
@@ -31700,19 +32266,19 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-sales-header .sf-sales-kicker {
           color:#0f766e;
-          font-size:.68rem;
+          font-size:12px;
           font-weight:700;
           letter-spacing:.06em;
           text-transform:uppercase;
         }
-        .sf-enterprise-shell .sf-sales-header h1 { margin-top:2px; font-size:1.5rem; }
-        .sf-enterprise-shell .sf-sales-header p:last-child { color:var(--sf-text-secondary); font-size:.8125rem; }
+        .sf-enterprise-shell .sf-sales-header h1 { margin-top:2px; font-size:20px; }
+        .sf-enterprise-shell .sf-sales-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
         .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions { display:flex; gap:8px; flex-wrap:wrap; }
         .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions button {
           min-height:38px;
           border-radius:6px;
           padding:0 12px;
-          font-size:.75rem;
+          font-size:12px;
           font-weight:600;
           letter-spacing:0;
           text-transform:none;
@@ -31734,7 +32300,7 @@ function obtenerCategoriaProducto(producto) {
         }
         .sf-enterprise-shell .sf-sales-filter { padding:14px 16px; }
         .sf-enterprise-shell .sf-sales-filter h3 {
-          font-size:.875rem;
+          font-size:14px;
           font-weight:700;
           text-transform:none;
           letter-spacing:0;
@@ -31809,7 +32375,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-module-inventory table thead th {
           color:#356461 !important;
           border-color:#d7ece9 !important;
-          font-size:.67rem;
+          font-size:12px;
         }
         .sf-enterprise-shell .sf-module-inventory table thead button { color:#356461; }
         .sf-enterprise-shell .sf-module-inventory table thead button:hover { color:#0f766e; }
@@ -31850,7 +32416,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-modal-panel form > .grid > label > span:first-child,
         .sf-enterprise-shell .sf-modal-panel form > label > span:first-child {
           color:#52627a;
-          font-size:.68rem;
+          font-size:12px;
           font-weight:700;
           letter-spacing:.055em;
           text-transform:uppercase;
@@ -31885,7 +32451,7 @@ function obtenerCategoriaProducto(producto) {
           min-height:32px;
           border-radius:6px;
           box-shadow:none;
-          font-size:.69rem;
+          font-size:12px;
           letter-spacing:.025em;
         }
         .sf-enterprise-shell .sf-pv-context,
@@ -31914,14 +32480,14 @@ function obtenerCategoriaProducto(producto) {
           border:1px solid #dbe7e6;
           border-radius:8px;
         }
-        .sf-enterprise-shell .sf-pv-document label { color:#52627a; font-size:.67rem; letter-spacing:.055em; }
+        .sf-enterprise-shell .sf-pv-document label { color:#52627a; font-size:12px; letter-spacing:.055em; }
         .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items {
           height:auto;
           min-height:180px;
           padding:12px;
           border-radius:8px;
         }
-        .sf-enterprise-shell .sf-pv-items h3 { font-size:1rem; font-weight:700; }
+        .sf-enterprise-shell .sf-pv-items h3 { font-size:16px; font-weight:700; }
         .sf-enterprise-shell .sf-pv-items-scroll { border-color:#dfe8e7; border-radius:6px; scrollbar-width:thin; scrollbar-color:#aaccc8 transparent; }
         .sf-enterprise-shell .sf-pv-items-scroll table thead { background:#edf8f7; }
         .sf-enterprise-shell .sf-pv-items-scroll table thead th { color:#48716e; border-color:#d7ece9; }
@@ -31935,7 +32501,7 @@ function obtenerCategoriaProducto(producto) {
           border-left:3px solid #0f8d87;
           background:#f4fbfa;
         }
-        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { color:#087c76; font-size:1.65rem !important; font-weight:800; }
+        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { color:#087c76; font-size:28px !important; font-weight:800; }
         .sf-enterprise-shell .sf-pv-actions {
           margin-top:0;
           padding:12px 0 0;
@@ -31953,10 +32519,10 @@ function obtenerCategoriaProducto(producto) {
         /* Ajustes · centro de configuración unificado */
         .sf-enterprise-shell .sf-settings-page { width:100%; max-width:1400px; margin:0 auto; }
         .sf-enterprise-shell .sf-settings-page-header { padding:2px 0 4px; }
-        .sf-enterprise-shell .sf-settings-breadcrumb { color:#72829a; font-size:.72rem; font-weight:600; }
+        .sf-enterprise-shell .sf-settings-breadcrumb { color:#72829a; font-size:12px; font-weight:600; }
         .sf-enterprise-shell .sf-settings-breadcrumb span { color:#a1afc1; padding:0 .42rem; }
-        .sf-enterprise-shell .sf-settings-page-header h1 { margin-top:6px; font-size:1.55rem; font-weight:700; color:#17233c; }
-        .sf-enterprise-shell .sf-settings-page-header > p:last-child { color:#66778e; font-size:.82rem; margin-top:2px; }
+        .sf-enterprise-shell .sf-settings-page-header h1 { margin-top:6px; font-size:28px; font-weight:700; color:#17233c; }
+        .sf-enterprise-shell .sf-settings-page-header > p:last-child { color:#66778e; font-size:14px; margin-top:2px; }
         .sf-enterprise-shell .sf-settings-nav {
           position:relative;
           top:auto;
@@ -31967,7 +32533,7 @@ function obtenerCategoriaProducto(producto) {
           box-shadow:none;
           padding:14px 16px;
         }
-        .sf-enterprise-shell .sf-settings-nav > p { color:#52627a; padding:0 0 10px; font-size:.68rem; letter-spacing:.06em; }
+        .sf-enterprise-shell .sf-settings-nav > p { color:#52627a; padding:0 0 10px; font-size:12px; letter-spacing:.06em; }
         .sf-enterprise-shell .sf-settings-nav > div { gap:8px; }
         .sf-enterprise-shell .sf-settings-nav button {
           min-height:72px;
@@ -31976,7 +32542,7 @@ function obtenerCategoriaProducto(producto) {
           border:1px solid #e0e8ee !important;
           border-radius:6px !important;
           box-shadow:none !important;
-          font-size:.67rem;
+          font-size:12px;
           letter-spacing:.025em;
         }
         .sf-enterprise-shell .sf-settings-nav button:hover { background:#f5faf9 !important; color:#0f766e !important; border-color:#b9dcd8 !important; }
@@ -32045,8 +32611,8 @@ function obtenerCategoriaProducto(producto) {
           color:#24364e;
         }
         .sf-enterprise-shell .sf-product-workspace > div { margin-top:14px; }
-        .sf-enterprise-shell .sf-product-workspace h3 { color:#253952; font-size:.73rem; font-weight:700; letter-spacing:.06em; margin-bottom:9px; }
-        .sf-enterprise-shell .sf-product-workspace label { color:#5d6e84; font-size:.66rem; letter-spacing:.045em; }
+        .sf-enterprise-shell .sf-product-workspace h3 { color:#253952; font-size:12px; font-weight:700; letter-spacing:.06em; margin-bottom:9px; }
+        .sf-enterprise-shell .sf-product-workspace label { color:#5d6e84; font-size:12px; letter-spacing:.045em; }
         .sf-enterprise-shell .sf-product-workspace input,
         .sf-enterprise-shell .sf-product-workspace select,
         .sf-enterprise-shell .sf-product-workspace textarea { border-color:#d5e1e0; border-radius:6px; box-shadow:none; }
@@ -32097,12 +32663,12 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-product-providers { border-color:#cfe4e1; border-radius:8px; background:#fff; }
         .sf-enterprise-shell .sf-product-providers > div:first-child { padding:10px 14px; border-bottom-color:#dcebe9; background:#f1faf8; }
         .sf-enterprise-shell .sf-product-providers table thead { background:#f5faf9; }
-        .sf-enterprise-shell .sf-product-providers table thead th { color:#58716f; border-color:#dbeae8; font-size:.62rem; }
+        .sf-enterprise-shell .sf-product-providers table thead th { color:#58716f; border-color:#dbeae8; font-size:12px; }
         .sf-enterprise-shell .sf-product-providers table td { padding-top:.35rem; padding-bottom:.35rem; }
         .sf-enterprise-shell .sf-product-providers table input,
         .sf-enterprise-shell .sf-product-providers table select { min-height:30px; }
         .sf-enterprise-shell .sf-product-final-price { background:#fff; border:1px solid #cfe4e1; border-radius:8px; padding:10px 14px; }
-        .sf-enterprise-shell .sf-product-final-price input { min-height:42px; border-color:#b9ded9; background:#f4fbfa; color:#087c76; font-size:1.35rem; border-radius:6px; }
+        .sf-enterprise-shell .sf-product-final-price input { min-height:42px; border-color:#b9ded9; background:#f4fbfa; color:#087c76; font-size:20px; border-radius:6px; }
         .sf-enterprise-shell .sf-product-actions {
           position:sticky;
           bottom:-1px;
@@ -32121,12 +32687,12 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-pv-context { gap:10px !important; }
         .sf-enterprise-shell .sf-pv-context .card { padding:10px !important; border-color:#e5e7eb !important; background:#fff !important; }
         .sf-enterprise-shell .sf-pv-payment-methods { display:flex; flex-wrap:wrap; gap:6px; }
-        .sf-enterprise-shell .sf-pv-payment-methods button { min-height:30px; padding:0 10px; border:1px solid #d1d5db; border-radius:6px; background:#f8fafc; color:#334155; font-size:11px; font-weight:700; }
-        .sf-enterprise-shell .sf-pv-payment-methods button.is-active { background:#0067c0; border-color:#0067c0; color:#fff; }
+        .sf-enterprise-shell .sf-pv-payment-methods button { min-height:30px; padding:0 10px; border:1px solid #d1d5db; border-radius:6px; background:#f8fafc; color:#334155; font-size:12px; font-weight:700; }
+        .sf-enterprise-shell .sf-pv-payment-methods button.is-active { background:var(--sfw-accent); border-color:var(--sfw-accent); color:#fff; }
         .sf-enterprise-shell .sf-pv-document { gap:8px !important; }
         .sf-enterprise-shell .sf-punto-venta-items { border-color:#e5e7eb !important; background:#fff !important; }
         .sf-enterprise-shell .sf-pv-display-toolbar { min-height:42px; padding:5px 8px; }
-        .sf-enterprise-shell .sf-pv-display-toolbar button { min-height:28px; padding:.28rem .55rem; font-size:.64rem; }
+        .sf-enterprise-shell .sf-pv-display-toolbar button { min-height:28px; padding:.28rem .55rem; font-size:12px; }
         .sf-enterprise-shell .sf-pv-context { gap:8px; }
         .sf-enterprise-shell .sf-pv-context .card { padding:9px 12px; }
         .sf-enterprise-shell .sf-pv-context .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:.45rem; }
@@ -32141,7 +32707,7 @@ function obtenerCategoriaProducto(producto) {
           flex:1 1 260px;
           padding:9px 12px;
         }
-        .sf-enterprise-shell .sf-pv-items h3 { margin:0; font-size:.9rem; }
+        .sf-enterprise-shell .sf-pv-items h3 { margin:0; font-size:14px; }
         .sf-enterprise-shell .sf-pv-items-scroll table thead th { padding-top:.42rem; padding-bottom:.42rem; }
         .sf-enterprise-shell .sf-pv-items-scroll table tbody tr { height:36px; }
         .sf-enterprise-shell .sf-pv-items-scroll table td { padding-top:2px; padding-bottom:2px; }
@@ -32152,7 +32718,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-pv-items-scroll select:hover,
         .sf-enterprise-shell .sf-pv-items-scroll select:focus { background:#fff; border-color:#b9dcd8; box-shadow:none; }
         .sf-pv-item-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; gap:8px; white-space:nowrap; }
-        .sf-modal-panel .sf-pv-item-actions button { display:inline-flex !important; flex:0 0 auto; min-height:34px !important; height:34px !important; padding:0 14px !important; border-radius:6px !important; font-size:.8125rem !important; font-weight:600 !important; letter-spacing:0; text-transform:none; white-space:nowrap; color:#fff !important; box-shadow:0 2px 5px rgba(15,23,42,.14); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
+        .sf-modal-panel .sf-pv-item-actions button { display:inline-flex !important; flex:0 0 auto; min-height:34px !important; height:34px !important; padding:0 14px !important; border-radius:6px !important; font-size:14px !important; font-weight:600 !important; letter-spacing:0; text-transform:none; white-space:nowrap; color:#fff !important; box-shadow:0 2px 5px rgba(15,23,42,.14); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
         .sf-modal-panel .sf-pv-item-actions button:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 5px 12px rgba(15,23,42,.16) !important; }
         .sf-modal-panel .sf-pv-item-actions button:active:not(:disabled) { transform:translateY(0); }
         .sf-modal-panel .sf-pv-item-actions .sf-pv-add-product { width:104px !important; min-width:104px !important; border:1px solid #16a34a !important; background:#16a34a !important; }
@@ -32162,7 +32728,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-purchase-item-header { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:space-between !important; gap:8px 12px !important; width:100%; min-width:0; min-height:48px !important; height:auto !important; padding:8px 14px !important; box-sizing:border-box !important; overflow:visible !important; }
         .sf-purchase-item-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .sf-purchase-actions-grid { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:flex-end !important; gap:6px !important; width:auto !important; min-width:0 !important; max-width:100% !important; overflow:visible !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action { appearance:none !important; display:inline-flex !important; position:static !important; inset:auto !important; transform:none !important; margin:0 !important; box-sizing:border-box !important; width:auto !important; min-width:78px !important; flex:0 0 auto !important; height:34px !important; min-height:34px !important; padding:0 12px !important; align-items:center !important; justify-content:center !important; gap:6px !important; border-radius:7px !important; font-size:11px !important; line-height:1 !important; font-weight:800 !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap !important; overflow:hidden !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action { appearance:none !important; display:inline-flex !important; position:static !important; inset:auto !important; transform:none !important; margin:0 !important; box-sizing:border-box !important; width:auto !important; min-width:78px !important; flex:0 0 auto !important; height:34px !important; min-height:34px !important; padding:0 12px !important; align-items:center !important; justify-content:center !important; gap:6px !important; border-radius:7px !important; font-size:12px !important; line-height:1 !important; font-weight:800 !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap !important; overflow:hidden !important; }
         .sf-enterprise-shell .sf-purchase-actions-grid > .sf-purchase-action-add { width:auto !important; min-width:78px !important; height:34px !important; min-height:34px !important; padding:0 12px !important; border:1px solid #16a34a !important; background:#16a34a !important; color:#fff !important; }
         .sf-purchase-actions-grid > .sf-purchase-action-manual { border:1px solid #2563eb !important; background:#2563eb !important; color:#fff !important; }
         .sf-purchase-actions-grid > .sf-purchase-action-clear { border:1px solid #dbe3ee !important; background:#fff !important; color:#475569 !important; }
@@ -32183,7 +32749,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-pv-summary > div { padding:8px 10px; }
         .sf-enterprise-shell .sf-pv-summary textarea { min-height:32px; max-height:42px; margin-top:4px; }
         .sf-enterprise-shell .sf-pv-summary > div > p:last-child { margin-top:0; }
-        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { font-size:1.35rem !important; }
+        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { font-size:20px !important; }
         .sf-enterprise-shell .sf-pv-actions { padding-top:8px; gap:8px; }
         .sf-enterprise-shell .sf-pv-actions .btn { min-height:34px; }
         /* Selector de inventario: sólo se desplaza la lista; búsqueda y acciones quedan visibles. */
@@ -32198,8 +32764,8 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-inventory-selector-row input[type="checkbox"] { accent-color:#0f8d87; }
         .sf-enterprise-shell .sf-inventory-selector-row .h-10,
         .sf-enterprise-shell .sf-inventory-selector-row .w-10 { height:36px; width:36px; }
-        .sf-enterprise-shell .sf-inventory-selector-row .text-base { font-size:.82rem; }
-        .sf-enterprise-shell .sf-inventory-selector-row > span:last-child { color:#087c76; font-size:.82rem; }
+        .sf-enterprise-shell .sf-inventory-selector-row .text-base { font-size:14px; }
+        .sf-enterprise-shell .sf-inventory-selector-row > span:last-child { color:#087c76; font-size:14px; }
         .sf-enterprise-shell .sf-inventory-selector-actions { flex:0 0 auto; min-height:48px; padding:8px 0 0; border-top:1px solid #dce8e7; }
         .sf-enterprise-shell .sf-inventory-selector-actions button { min-height:34px; border-radius:6px; box-shadow:none; padding:.45rem .8rem; }
         .sf-enterprise-shell .sf-inventory-selector-actions button.bg-indigo-600 { background:#0f8d87; }
@@ -32207,8 +32773,8 @@ function obtenerCategoriaProducto(producto) {
         /* Cuentas corrientes: grilla financiera compacta, sin acciones ni datos repetidos. */
         .sf-enterprise-shell .sf-clients-hero { background:linear-gradient(135deg,#fff 0%,#f4fbfa 100%); border-color:#d5ebe7; border-left:4px solid #0f8d87; }
         .sf-enterprise-shell .sf-clients-kpis .sf-stat-card { min-height:70px; padding:.65rem .85rem; border-radius:8px; box-shadow:none; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card h3 { font-size:1.25rem; line-height:1.1; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card p:first-child { font-size:.62rem; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card h3 { font-size:20px; line-height:1.1; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card p:first-child { font-size:12px; }
         .sf-enterprise-shell .sf-clients-kpis .sf-stat-card svg { width:20px; height:20px; }
         .sf-enterprise-shell .sf-clients-table-panel { border-color:#dfe8ee; }
         .sf-enterprise-shell .sf-clients-toolbar { background:#fbfcfd; }
@@ -32218,13 +32784,13 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-clients-export-button:active:not(:disabled) { transform:translateY(0); }
         .sf-enterprise-shell .sf-clients-export-button svg { width:18px !important; height:18px !important; stroke-width:2 !important; }
         .sf-enterprise-shell .sf-clients-table thead { background:#edf8f7 !important; }
-        .sf-enterprise-shell .sf-clients-table th { height:34px; padding:0 .8rem; border-bottom:1px solid #d7ece9; color:#356461; font-size:.65rem; font-weight:900; letter-spacing:.055em; text-transform:uppercase; white-space:nowrap; }
+        .sf-enterprise-shell .sf-clients-table th { height:34px; padding:0 .8rem; border-bottom:1px solid #d7ece9; color:#356461; font-size:12px; font-weight:900; letter-spacing:.055em; text-transform:uppercase; white-space:nowrap; }
         .sf-enterprise-shell .sf-clients-table td { height:52px; padding:.35rem .8rem; border-bottom:1px solid #edf1f4; vertical-align:middle; }
         .sf-enterprise-shell .sf-clients-table tbody tr:hover { background:#f6fbfa; }
-        .sf-enterprise-shell .sf-client-avatar { display:grid; place-items:center; flex:0 0 auto; width:29px; height:29px; border-radius:50%; background:#e4f4f2; color:#087c76; font-size:.64rem; font-weight:900; }
-        .sf-enterprise-shell .sf-client-status { display:inline-flex; align-items:center; min-height:21px; padding:0 .46rem; border-radius:999px; font-size:.63rem; font-weight:900; letter-spacing:.035em; text-transform:uppercase; white-space:nowrap; }
+        .sf-enterprise-shell .sf-client-avatar { display:grid; place-items:center; flex:0 0 auto; width:29px; height:29px; border-radius:50%; background:#e4f4f2; color:#087c76; font-size:12px; font-weight:900; }
+        .sf-enterprise-shell .sf-client-status { display:inline-flex; align-items:center; min-height:21px; padding:0 .46rem; border-radius:999px; font-size:12px; font-weight:900; letter-spacing:.035em; text-transform:uppercase; white-space:nowrap; }
         .sf-enterprise-shell .sf-client-status-ok { color:#13805c; background:#e9f8ef; }
-        .sf-enterprise-shell .sf-client-recargo { display:inline-flex; align-items:center; min-height:20px; padding:0 .4rem; border-radius:999px; color:#a85a10; background:#fff4df; font-size:.62rem; font-weight:900; }
+        .sf-enterprise-shell .sf-client-recargo { display:inline-flex; align-items:center; min-height:20px; padding:0 .4rem; border-radius:999px; color:#a85a10; background:#fff4df; font-size:12px; font-weight:900; }
         .sf-enterprise-shell .sf-client-icon-action { display:grid; place-items:center; width:31px; height:31px; border:1px solid #dce7ec; border-radius:6px; background:#fff; color:#49617a; font-weight:900; line-height:1; }
         .sf-enterprise-shell .sf-client-icon-action:hover { color:#087c76; border-color:#a8d7d0; background:#f1fbfa; box-shadow:none; }
         /* Sistema global de acciones: lineal, semántico y sin cajas permanentes. */
@@ -32297,17 +32863,17 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-icon-action-secondary { color:#7c3aed !important; }
         .sf-enterprise-shell table td:has(button[title]:not(.sf-has-text):has(> svg:only-child)) > div.flex { gap:3px !important; }
         .sf-enterprise-shell .sf-client-more { position:relative; }
-        .sf-enterprise-shell .sf-client-more > summary { list-style:none; cursor:pointer; font-size:18px; }
+        .sf-enterprise-shell .sf-client-more > summary { list-style:none; cursor:pointer; font-size:20px; }
         .sf-enterprise-shell .sf-client-more > summary::-webkit-details-marker { display:none; }
         .sf-enterprise-shell .sf-client-more-menu { position:absolute; z-index:25; right:0; top:36px; display:none; width:190px; padding:5px; border:1px solid #dce7ec; border-radius:8px; background:#fff; box-shadow:0 12px 24px rgba(15,34,67,.14); }
         .sf-enterprise-shell .sf-client-more[open] .sf-client-more-menu { display:block; }
-        .sf-enterprise-shell .sf-client-more-menu button { display:flex; align-items:center; width:100%; gap:.5rem; padding:.48rem .55rem; border-radius:5px; color:#40516b; font-size:.7rem; font-weight:800; text-align:left; }
+        .sf-enterprise-shell .sf-client-more-menu button { display:flex; align-items:center; width:100%; gap:.5rem; padding:.48rem .55rem; border-radius:5px; color:#40516b; font-size:12px; font-weight:800; text-align:left; }
         .sf-enterprise-shell .sf-client-more-menu button:hover { background:#f1f7f7; box-shadow:none; }
         .sf-enterprise-shell .sf-client-more-menu button:disabled { opacity:.45; cursor:not-allowed; }
         .sf-enterprise-shell .sf-client-more-menu .sf-client-more-danger { color:#c53535; }
         /* Paginación administrativa unificada: las listas grandes no usan scroll infinito. */
         .sf-enterprise-shell .sf-pagination { background:#fff; }
-        .sf-enterprise-shell .sf-pagination button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 .45rem; border:1px solid #e1e8ee; border-radius:5px; background:#fff; color:#52647b; font-size:.7rem; font-weight:800; line-height:1; box-shadow:none; }
+        .sf-enterprise-shell .sf-pagination button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 .45rem; border:1px solid #e1e8ee; border-radius:5px; background:#fff; color:#52647b; font-size:12px; font-weight:800; line-height:1; box-shadow:none; }
         .sf-enterprise-shell .sf-pagination button:hover:not(:disabled) { border-color:#99d1c9; background:#f1fbfa; color:#087c76; }
         .sf-enterprise-shell .sf-pagination button:disabled { opacity:.4; cursor:not-allowed; }
         .sf-enterprise-shell .sf-pagination .sf-pagination-active { border-color:#0f8d87; background:#0f8d87; color:#fff; }
@@ -32316,25 +32882,25 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-sidebar-nav { scrollbar-width:thin; scrollbar-color:rgba(203,216,235,.45) transparent; }
         .sf-enterprise-shell .sf-sidebar-group { margin-bottom:3px; }
         .sf-enterprise-shell .sf-sidebar-group-trigger,
-        .sf-enterprise-shell .sf-sidebar-entry { display:flex; align-items:center; width:100%; min-height:40px; gap:.7rem; padding:0 .7rem; border-radius:6px; color:#cbd8eb; font-size:.78rem; font-weight:800; text-align:left; }
+        .sf-enterprise-shell .sf-sidebar-entry { display:flex; align-items:center; width:100%; min-height:40px; gap:.7rem; padding:0 .7rem; border-radius:6px; color:#cbd8eb; font-size:12px; font-weight:800; text-align:left; }
         .sf-enterprise-shell .sf-sidebar-group-trigger:hover,
         .sf-enterprise-shell .sf-sidebar-entry:hover { background:rgba(255,255,255,.08); color:#fff; box-shadow:none; }
         .sf-enterprise-shell .sf-sidebar-group-active { color:#fff; background:rgba(35,105,190,.34); }
         .sf-enterprise-shell .sf-sidebar-children { display:grid; gap:1px; margin:.15rem 0 .35rem 1.05rem; padding-left:.7rem; border-left:1px solid rgba(203,216,235,.22); }
-        .sf-enterprise-shell .sf-sidebar-child { position:relative; display:flex; align-items:center; min-height:33px; padding:0 .65rem; border-radius:5px; color:#aebed6; font-size:.72rem; font-weight:700; text-align:left; }
+        .sf-enterprise-shell .sf-sidebar-child { position:relative; display:flex; align-items:center; min-height:33px; padding:0 .65rem; border-radius:5px; color:#aebed6; font-size:12px; font-weight:700; text-align:left; }
         .sf-enterprise-shell .sf-sidebar-child:hover { color:#fff; background:rgba(255,255,255,.07); box-shadow:none; }
         .sf-enterprise-shell .sf-sidebar-child-active { color:#fff; background:rgba(67,198,160,.13); font-weight:900; }
         .sf-enterprise-shell .sf-sidebar-child-active::before { position:absolute; left:-.76rem; width:2px; height:18px; border-radius:2px; background:#43c6a0; content:''; }
         .sf-enterprise-shell .sf-sidebar-section { margin-top:.7rem; padding-top:.65rem; border-top:1px solid rgba(226,232,240,.14); }
-        .sf-enterprise-shell .sf-sidebar-section > p { margin:0 0 .22rem; padding:0 .7rem; color:#8095b5; font-size:.59rem; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
-        .sf-enterprise-shell .sf-sidebar-count { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; border-radius:999px; background:#e84b4b; padding:0 .3rem; color:#fff; font-size:.6rem; font-weight:900; }
+        .sf-enterprise-shell .sf-sidebar-section > p { margin:0 0 .22rem; padding:0 .7rem; color:#8095b5; font-size:12px; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
+        .sf-enterprise-shell .sf-sidebar-count { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; border-radius:999px; background:#e84b4b; padding:0 .3rem; color:#fff; font-size:12px; font-weight:900; }
         /* Arquitectura global de ventanas: los workspaces ocupan la altura útil y sólo su body puede desplazarse. */
         .sf-enterprise-shell .sf-modal-overlay { isolation:isolate; }
         .sf-enterprise-shell .sf-modal-panel { max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 2rem); min-height:0; }
         /* Avisos y confirmaciones: un único patrón para todo SeniorFlow. */
         .sf-enterprise-shell .sf-modal-panel.sf-system-dialog { width:min(480px,calc(calc(100*var(--sf-1vw,1vw)) - 2rem)); border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.08); }
         .sf-enterprise-shell .sf-system-dialog > .sf-modal-header { min-height:108px; padding:20px 18px 20px 34px; border-bottom:1px solid #e5e7eb; }
-        .sf-enterprise-shell .sf-system-dialog .sf-modal-header h2 { color:#182642; font-size:1.05rem; font-weight:800; }
+        .sf-enterprise-shell .sf-system-dialog .sf-modal-header h2 { color:#182642; font-size:16px; font-weight:800; }
         .sf-enterprise-shell .sf-system-dialog .sf-modal-header-icon { background:#eef5ff; color:#2563eb; }
         .sf-enterprise-shell .sf-system-dialog-warning .sf-modal-header-icon { background:#fff6df; color:#c96a00; }
         .sf-enterprise-shell .sf-system-dialog-error .sf-modal-header-icon { background:#fff0f0; color:#dc2626; }
@@ -32406,12 +32972,12 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-account-expand { display:inline-grid; width:24px; height:24px; place-items:center; border:1px solid #dce7ec; border-radius:5px; background:#fff; color:#547088; }
         .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > :nth-child(n+3),
         .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > :nth-child(n+3) { display:none; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > p { margin-top:0; font-size:.78rem; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > p { margin-top:0; font-size:12px; }
         .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:first-child { display:none; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:nth-child(2) { font-variant-numeric:tabular-nums; font-size:.82rem; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:nth-child(2) { font-variant-numeric:tabular-nums; font-size:14px; }
         .sf-enterprise-shell .sf-client-account-row.is-expanded { background:#fbfdfd; padding-top:12px; padding-bottom:12px; }
         /* Lenguaje visual Windows 11: una jerarquía tranquila, superficies neutras y un solo acento. */
-        .sf-enterprise-shell { --sf-win-accent:#0067c0; --sf-win-accent-hover:#005da6; --sf-win-surface:#ffffff; --sf-win-canvas:#f5f6f8; --sf-win-border:#d1d5db; font-family:Manrope,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-weight:500; }
+        .sf-enterprise-shell { --sf-win-accent:var(--sfw-accent); --sf-win-accent-hover:var(--sfw-accent-hover); --sf-win-surface:#ffffff; --sf-win-canvas:#f5f6f8; --sf-win-border:#d1d5db; font-family:Manrope,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-weight:500; }
         .sf-enterprise-shell .font-black { font-weight:600 !important; }
         .sf-enterprise-shell .font-bold { font-weight:500 !important; }
         .sf-enterprise-shell h1, .sf-enterprise-shell h2, .sf-enterprise-shell h3, .sf-enterprise-shell .sf-modal-header h2 { font-weight:600 !important; }
@@ -32419,7 +32985,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-modal-overlay { background:rgba(29,35,46,.42) !important; backdrop-filter:blur(10px) saturate(1.04); }
         .sf-enterprise-shell .sf-modal-panel { border:1px solid rgba(255,255,255,.72); border-radius:10px; box-shadow:0 24px 64px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.12); }
         .sf-enterprise-shell .sf-modal-panel > .sf-modal-header { min-height:56px; padding:0 14px 0 18px; border-bottom:1px solid #e5e7eb; background:rgba(255,255,255,.96) !important; }
-        .sf-enterprise-shell .sf-modal-header h2 { font-size:15px; font-weight:600; letter-spacing:0; }
+        .sf-enterprise-shell .sf-modal-header h2 { font-size:14px; font-weight:600; letter-spacing:0; }
         .sf-enterprise-shell .sf-modal-header > button { display:grid; width:32px; height:32px; place-items:center; padding:0; border-radius:5px; color:#526070; }
         .sf-enterprise-shell .sf-modal-header > button:hover { background:#c42b1c; color:#fff; }
         .sf-enterprise-shell .sf-modal-body { background:var(--sf-win-canvas); }
@@ -32428,7 +32994,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-modal-panel textarea { border-color:#cfd4dc !important; border-radius:5px !important; background:#fff; box-shadow:inset 0 0 0 1px rgba(15,23,42,.015); }
         .sf-enterprise-shell .sf-modal-panel input:not([type="checkbox"]):not([type="radio"]):focus,
         .sf-enterprise-shell .sf-modal-panel select:focus,
-        .sf-enterprise-shell .sf-modal-panel textarea:focus { border-color:var(--sf-win-accent) !important; box-shadow:0 0 0 2px rgba(0,103,192,.18) !important; }
+        .sf-enterprise-shell .sf-modal-panel textarea:focus { border-color:var(--sf-win-accent) !important; box-shadow:0 0 0 2px rgba(var(--sfw-accent-rgb), .18) !important; }
         .sf-enterprise-shell .sf-modal-panel button.bg-blue-600,
         .sf-enterprise-shell .sf-modal-panel button.bg-indigo-600 { background:var(--sf-win-accent) !important; border-radius:5px !important; box-shadow:none !important; }
         .sf-enterprise-shell .sf-modal-panel button.bg-blue-600:hover,
@@ -32455,7 +33021,7 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { min-height:58px !important; padding:0 20px !important; background:#fff !important; border-bottom-color:#e5e7eb !important; }
         .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal .sf-modal-header h2,
         .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal .sf-modal-header h2,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal .sf-modal-header h2 { color:#1f2937 !important; font-size:21px !important; font-weight:700 !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal .sf-modal-header h2 { color:#1f2937 !important; font-size:20px !important; font-weight:700 !important; }
         .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-body,
         .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-body,
         .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-body { padding:0 !important; background:#f3f3f3 !important; overflow-y:auto !important; }
@@ -32463,30 +33029,30 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-product-workspace > div { margin-top:10px !important; }
         .sf-enterprise-shell .sf-product-notice { order:0; min-height:38px; padding:8px 11px !important; background:#fff8e8 !important; border-color:#f1c97d !important; }
         .sf-enterprise-shell .sf-product-notice svg { width:17px; height:17px; }
-        .sf-enterprise-shell .sf-product-notice p:first-child { font-size:10px !important; }
-        .sf-enterprise-shell .sf-product-notice p:last-child { font-size:10px !important; }
+        .sf-enterprise-shell .sf-product-notice p:first-child { font-size:12px !important; }
+        .sf-enterprise-shell .sf-product-notice p:last-child { font-size:12px !important; }
         .sf-enterprise-shell .sf-product-general { order:1; grid-template-columns:minmax(0,1.45fr) minmax(220px,.65fr) minmax(220px,.65fr) !important; gap:9px !important; padding:12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-general > h3 { color:#334155 !important; font-size:11px !important; margin-bottom:0 !important; }
+        .sf-enterprise-shell .sf-product-general > h3 { color:#334155 !important; font-size:12px !important; margin-bottom:0 !important; }
         .sf-enterprise-shell .sf-product-general textarea { min-height:40px !important; }
         .sf-enterprise-shell .sf-product-stock { order:2; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-stock h3 { margin-bottom:8px !important; font-size:11px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-stock h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
         .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1.15fr 1.35fr .7fr .7fr !important; gap:9px !important; }
         .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:1 / -1 !important; }
         .sf-enterprise-shell .sf-product-stock label.inline-flex { padding:6px 8px !important; background:#f8fafc !important; border-color:#dbe3ec !important; color:#334155 !important; }
         .sf-enterprise-shell .sf-product-images { order:3; padding:10px 12px 11px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-images h3 { margin-bottom:7px !important; font-size:11px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-images h3 { margin-bottom:7px !important; font-size:12px !important; color:#334155 !important; }
         .sf-enterprise-shell .sf-product-images > .grid { grid-template-columns:1.45fr .9fr !important; gap:10px !important; }
         .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:82px !important; padding:8px !important; background:#fafafa !important; border-color:#d8dee6 !important; }
         .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .min-h-\[126px\] { min-height:62px !important; }
         .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:6px !important; }
         .sf-enterprise-shell .sf-product-pricing { order:4; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-pricing h3 { margin-bottom:8px !important; font-size:11px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-pricing h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
         .sf-enterprise-shell .sf-product-cost-hint { order:5; min-height:0 !important; padding:0 4px; }
         .sf-enterprise-shell .sf-product-providers { order:6; background:#fff !important; border-color:#dce3ea !important; }
         .sf-enterprise-shell .sf-product-providers > div:first-child { min-height:48px; padding:8px 11px !important; background:#f8fafc !important; }
         .sf-enterprise-shell .sf-product-average-cost { order:7; padding:8px 11px !important; background:#f8fafc !important; border-color:#dbe3ec !important; }
         .sf-enterprise-shell .sf-product-final-price { order:8; padding:10px 12px !important; background:#fff !important; border-color:#b9d7ee !important; }
-        .sf-enterprise-shell .sf-product-final-price input { min-height:38px !important; font-size:1.2rem !important; background:#f5f9ff !important; border-color:#9fc8ef !important; color:#075aa5 !important; }
+        .sf-enterprise-shell .sf-product-final-price input { min-height:38px !important; font-size:20px !important; background:#f5f9ff !important; border-color:#9fc8ef !important; color:#075aa5 !important; }
         .sf-enterprise-shell .sf-product-final-price > .mt-2 { margin-top:7px !important; padding:6px 8px !important; }
         .sf-enterprise-shell .sf-product-actions { order:9; position:sticky; bottom:-12px; z-index:12; margin:10px -16px -12px !important; padding:10px 16px !important; background:rgba(255,255,255,.97) !important; border-top:1px solid #dbe3ec !important; box-shadow:0 -7px 16px rgba(15,23,42,.08); }
         .sf-enterprise-shell .sf-product-actions .btn { min-height:38px !important; border-radius:6px !important; }
@@ -32566,23 +33132,23 @@ function obtenerCategoriaProducto(producto) {
         .sf-enterprise-shell .sf-purchase-modal > .sf-modal-body { padding:20px 24px 18px !important; background:#f3f3f3 !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace { gap:16px !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 { padding:16px !important; border:1px solid #e6e6e6 !important; border-radius:8px !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal label { color:#605e5c !important; font-size:11px !important; font-weight:600 !important; letter-spacing:.5px !important; }
-        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]), .sf-enterprise-shell .sf-purchase-modal select { min-height:36px !important; height:36px !important; border-color:#d1d1d1 !important; border-radius:6px !important; color:#1f1f1f !important; font-size:13px !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-purchase-modal label { color:#605e5c !important; font-size:12px !important; font-weight:600 !important; letter-spacing:.5px !important; }
+        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]), .sf-enterprise-shell .sf-purchase-modal select { min-height:36px !important; height:36px !important; border-color:#d1d1d1 !important; border-radius:6px !important; color:#1f1f1f !important; font-size:14px !important; box-shadow:none !important; }
         .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):hover, .sf-enterprise-shell .sf-purchase-modal select:hover { border-color:#8a8886 !important; }
-        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):focus, .sf-enterprise-shell .sf-purchase-modal select:focus { border-color:#0078d4 !important; box-shadow:0 0 0 1px #0078d4 !important; }
-        .sf-enterprise-shell .sf-purchase-modal input[type="checkbox"] { width:18px !important; height:18px !important; accent-color:#0067c0; }
+        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):focus, .sf-enterprise-shell .sf-purchase-modal select:focus { border-color:var(--sfw-accent) !important; box-shadow:0 0 0 1px var(--sfw-accent) !important; }
+        .sf-enterprise-shell .sf-purchase-modal input[type="checkbox"] { width:18px !important; height:18px !important; accent-color:var(--sfw-accent); }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-header { min-height:48px !important; padding:10px 16px !important; background:#fff !important; border-bottom:1px solid #edebe9 !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-title { color:#1f1f1f !important; font-size:14px !important; font-weight:700 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action { height:32px !important; min-height:32px !important; border:1px solid #d1d1d1 !important; border-radius:6px !important; background:#f3f3f3 !important; color:#1f1f1f !important; font-size:13px !important; font-weight:600 !important; box-shadow:none !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:#0067c0 !important; border-color:#0067c0 !important; color:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add:hover { background:#005a9e !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { display:grid !important; min-height:220px !important; place-items:center !important; border:1.5px dashed #c8c6c4 !important; border-radius:8px !important; background:#fafafa !important; color:#605e5c !important; font-size:13px !important; font-weight:500 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action { height:32px !important; min-height:32px !important; border:1px solid #d1d1d1 !important; border-radius:6px !important; background:#f3f3f3 !important; color:#1f1f1f !important; font-size:14px !important; font-weight:600 !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:var(--sfw-accent) !important; border-color:var(--sfw-accent) !important; color:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add:hover { background:var(--sfw-accent-hover) !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { display:grid !important; min-height:220px !important; place-items:center !important; border:1.5px dashed #c8c6c4 !important; border-radius:8px !important; background:#fafafa !important; color:#605e5c !important; font-size:14px !important; font-weight:500 !important; }
         .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid { border:0 !important; border-top:1px solid #edebe9 !important; border-radius:0 !important; background:#fff !important; padding:16px 0 0 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button { min-height:36px !important; border-radius:6px !important; background:#0067c0 !important; box-shadow:none !important; font-size:13px !important; font-weight:600 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button:hover:not(:disabled) { background:#005a9e !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button { min-height:36px !important; border-radius:6px !important; background:var(--sfw-accent) !important; box-shadow:none !important; font-size:14px !important; font-weight:600 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button:hover:not(:disabled) { background:var(--sfw-accent-hover) !important; }
         /* Ajuste de densidad: la tabla es el área central del modal, nunca una franja comprimida. */
         .sf-enterprise-shell .sf-modal-panel.sf-purchase-modal { width:min(1160px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:1160px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { font-size:32px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { font-size:28px !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace,
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace:has(.sf-purchase-empty) { height:auto !important; min-height:0 !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-panel { flex:0 0 auto !important; }
@@ -32603,7 +33169,7 @@ function obtenerCategoriaProducto(producto) {
         /* Compra directa: opciones compactas, sin tarjetas menta ni secciones duplicadas. */
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 > .bg-emerald-50 { background:#f9fafb !important; border-color:#e5e7eb !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:9px 2px 2px; border-top:1px solid #e5e7eb; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options > label { display:inline-flex; align-items:center; gap:7px; color:#374151 !important; font-size:11px !important; font-weight:600 !important; letter-spacing:0 !important; white-space:nowrap; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options > label { display:inline-flex; align-items:center; gap:7px; color:#374151 !important; font-size:12px !important; font-weight:600 !important; letter-spacing:0 !important; white-space:nowrap; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options input[type="checkbox"] { width:16px !important; height:16px !important; margin:0 !important; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode { display:grid !important; grid-template-columns:auto minmax(180px,1fr); align-items:center; min-width:320px; margin-left:auto; white-space:normal; }
         .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode span { color:#605e5c; }
@@ -32655,8 +33221,8 @@ function obtenerCategoriaProducto(producto) {
         @media (min-width:768px) {
           .sf-enterprise-shell { height:calc(100*var(--sf-1vh,1vh)); min-height:calc(100*var(--sf-1vh,1vh)); overflow:hidden; padding-bottom:0 !important; }
           .sf-enterprise-shell .sf-topbar { height:70px; min-height:70px; }
-          .sf-enterprise-shell .sf-main { margin-left:248px; width:calc(100% - 248px); height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); min-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); max-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); box-sizing:border-box; }
-          .sf-enterprise-shell .sf-topbar { margin-left:248px; }
+          .sf-enterprise-shell .sf-main { margin-left:var(--sf-menu-ancho,248px); width:calc(100% - var(--sf-menu-ancho,248px)); height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); min-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); max-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); box-sizing:border-box; }
+          .sf-enterprise-shell .sf-topbar { margin-left:var(--sf-menu-ancho,248px); }
           .sf-enterprise-shell .sf-mobile-nav { display:none; }
         }
         @media (min-width:768px) and (max-height:820px) {
@@ -32673,33 +33239,36 @@ function obtenerCategoriaProducto(producto) {
       
       {/* NAVEGACIÓN EMPRESARIAL */}
 <aside className="sf-sidebar fixed left-0 top-0 bottom-0 z-[55] hidden w-[248px] flex-col print:hidden md:flex">
-        <div className="flex h-[70px] items-center gap-3 px-5">
-          <div className="flex w-[62px] shrink-0 items-center justify-center" aria-label="SeniorFlow">
-            <img src="./assets/sf-mark.png" alt="SeniorFlow" className="sf-brand-mark sf-brand-mark-white h-12 w-[62px] object-contain" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[17px] font-bold tracking-tight text-slate-800">{configuracion.nombre || 'Empresa'}</p>
-          </div>
+        <div className="sf-lat-cab flex h-[70px] items-center gap-3 px-5">
+          <img src="./assets/sf-mark.png" alt="" className="sf-brand-mark sf-brand-mark-white sf-lat-logo object-contain" />
+          <p className="sf-lat-nombre" title={configuracion.nombre || 'Empresa'}>{configuracion.nombre || 'Empresa'}</p>
+          <button type="button" className="sf-lat-boton" onClick={alternarMenuLateral} aria-expanded={!menuLateralCompacto} title={menuLateralCompacto ? 'Mostrar el menú completo' : 'Achicar el menú'} aria-label={menuLateralCompacto ? 'Mostrar el menú completo' : 'Achicar el menú'}><IconoMenuLateral size={18} /></button>
         </div>
         <div className="flex-1 min-h-0 overflow-hidden px-3 py-4 flex flex-col">
-          <p className="sf-sidebar-label shrink-0 px-3 pb-2 uppercase">Módulos</p>
           <nav className="sf-sidebar-nav min-h-0 flex-1 overflow-y-auto pr-1" aria-label="Módulos del sistema">
             {gruposSidebar.map((grupo) => {
               const activoEnGrupo = grupo.hijos.some((hijo) => hijo.vista === vista);
-              const abierto = activoEnGrupo || gruposSidebarAbiertos[grupo.id];
+              const abierto = !menuLateralCompacto && Boolean(gruposSidebarAbiertos[grupo.id]);
               const IconoGrupo = grupo.Icono;
               return <div key={grupo.id} className="sf-sidebar-group">
-                <button type="button" onClick={() => setGruposSidebarAbiertos((prev) => ({ ...prev, [grupo.id]: !abierto }))} className={`sf-sidebar-group-trigger ${activoEnGrupo ? 'sf-sidebar-group-active' : ''}`}><IconoGrupo size={17} strokeWidth={2.1} /><span>{grupo.etiqueta}</span><ChevronDown size={15} className={`ml-auto transition-transform duration-200 ${abierto ? 'rotate-0' : '-rotate-90'}`} /></button>
+                <button type="button" aria-expanded={menuLateralCompacto ? grupoFlotanteMenu?.id === grupo.id : abierto} aria-haspopup={menuLateralCompacto ? 'menu' : undefined} title={menuLateralCompacto ? grupo.etiqueta : undefined} onClick={(e) => {
+                  if (!menuLateralCompacto) { abrirGrupoSidebar(grupo.id, !abierto); return; }
+                  const b = e.currentTarget.getBoundingClientRect();
+                  setGrupoFlotanteMenu({ id: grupo.id, lugar: { left: b.right + 8, top: b.top, maxHeight: window.innerHeight - b.top - 16 } });
+                }} className={`sf-sidebar-group-trigger ${activoEnGrupo && !abierto ? 'sf-nav-active' : ''} ${activoEnGrupo ? 'sf-sidebar-group-active' : ''}`}><IconoGrupo size={17} strokeWidth={2.1} /><span>{grupo.etiqueta}</span><ChevronDown size={15} className={`ml-auto transition-transform duration-200 ${abierto ? 'rotate-0' : '-rotate-90'}`} /></button>
                 {abierto && <div className="sf-sidebar-children">{grupo.hijos.map(({ vista: vistaOpcion, etiqueta }) => <button key={`side-${vistaOpcion}`} type="button" onClick={() => setVista(vistaOpcion)} className={`sf-sidebar-child ${vista === vistaOpcion ? 'sf-sidebar-child-active' : ''}`}>{etiqueta}</button>)}</div>}
+                {menuLateralCompacto && grupoFlotanteMenu?.id === grupo.id && <ListaMenuSF lugar={grupoFlotanteMenu.lugar} etiqueta={grupo.etiqueta} onCerrar={() => setGrupoFlotanteMenu(null)}>{grupo.hijos.map(({ vista: vistaOpcion, etiqueta, Icono }) => <button key={`flot-${vistaOpcion}`} type="button" role="menuitem" className={vista === vistaOpcion ? 'is-actual' : ''} onClick={() => setVista(vistaOpcion)}><Icono size={16} /> {etiqueta}</button>)}</ListaMenuSF>}
               </div>;
             })}
-            {entradasSidebarGestion.length > 0 && <div className="sf-sidebar-section"><p>Gestión</p>{entradasSidebarGestion.map(({ vista: vistaOpcion, etiqueta, Icono }) => <button key={`side-${vistaOpcion}`} type="button" onClick={() => setVista(vistaOpcion)} className={`sf-sidebar-entry ${vista === vistaOpcion ? 'sf-nav-active' : ''}`}><Icono size={17} strokeWidth={2.1} /><span>{etiqueta}</span>{vistaOpcion === 'notificaciones' && notificacionesNoLeidas.length > 0 && <span className="ml-auto sf-sidebar-count">{notificacionesNoLeidas.length > 99 ? '99+' : notificacionesNoLeidas.length}</span>}</button>)}</div>}
-            {entradasSidebarSistema.length > 0 && <div className="sf-sidebar-section"><p>Sistema</p>{entradasSidebarSistema.map(({ vista: vistaOpcion, etiqueta, Icono }) => <button key={`side-${vistaOpcion}`} type="button" onClick={() => setVista(vistaOpcion)} className={`sf-sidebar-entry ${vista === vistaOpcion || (vistaOpcion === 'ajustes' && ['usuarios', 'configuracion'].includes(vista)) ? 'sf-nav-active' : ''}`}><Icono size={17} strokeWidth={2.1} /><span>{etiqueta}</span></button>)}</div>}
+            {entradasSidebarGestion.length > 0 && <div className="sf-sidebar-section"><p>Gestión</p>{entradasSidebarGestion.map(({ vista: vistaOpcion, etiqueta, Icono }) => <button key={`side-${vistaOpcion}`} type="button" title={menuLateralCompacto ? etiqueta : undefined} onClick={() => setVista(vistaOpcion)} className={`sf-sidebar-entry ${vista === vistaOpcion ? 'sf-nav-active' : ''}`}><Icono size={17} strokeWidth={2.1} /><span>{etiqueta}</span>{vistaOpcion === 'notificaciones' && notificacionesNoLeidas.length > 0 && <span className="ml-auto sf-sidebar-count">{notificacionesNoLeidas.length > 99 ? '99+' : notificacionesNoLeidas.length}</span>}</button>)}</div>}
+            {entradasSidebarSistema.length > 0 && <div className="sf-sidebar-section"><p>Sistema</p>{entradasSidebarSistema.map(({ vista: vistaOpcion, etiqueta, Icono }) => <button key={`side-${vistaOpcion}`} type="button" title={menuLateralCompacto ? etiqueta : undefined} onClick={() => setVista(vistaOpcion)} className={`sf-sidebar-entry ${vista === vistaOpcion || (vistaOpcion === 'ajustes' && ['usuarios', 'configuracion'].includes(vista)) ? 'sf-nav-active' : ''}`}><Icono size={17} strokeWidth={2.1} /><span>{etiqueta}</span></button>)}</div>}
           </nav>
         </div>
-        <div className="border-t border-white/10 p-3">
-          <div className="mb-2 flex items-center gap-3 rounded-lg bg-white/5 px-3 py-2.5"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-black text-white">{(usuarioActualSeguro.nombre || 'U').slice(0,1).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-xs font-black text-white">{usuarioActualSeguro.nombre || 'Usuario'}</p><p className="text-[10px] font-bold uppercase text-slate-400">{usuarioActualSeguro.rol || 'Usuario'}</p></div></div>
-          <button onClick={cerrarSesion} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-black text-red-300 hover:bg-red-500/10 hover:text-red-200"><LogOut size={16} /> Cerrar sesión</button>
+        <div className="sf-lat-pie">
+          <span className="sf-lat-avatar" title={usuarioActualSeguro.nombre || 'Usuario'}>{(usuarioActualSeguro.nombre || 'U').slice(0,1).toUpperCase()}</span>
+          <span className="sf-lat-usuario"><b>{usuarioActualSeguro.nombre || 'Usuario'}</b><small>{usuarioActualSeguro.rol || 'Usuario'}</small></span>
+          <button type="button" className="sf-lat-boton" onClick={() => setAparienciaAbierta(true)} title="Apariencia: tema, colores y filas" aria-label="Apariencia"><Palette size={16} /></button>
+          <button type="button" className="sf-lat-boton" onClick={cerrarSesion} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={16} /></button>
         </div>
       </aside>
 <header className="sf-topbar sticky top-0 z-50 print:hidden">
@@ -32750,6 +33319,7 @@ function obtenerCategoriaProducto(producto) {
                         </button>
                       ))}
                     </div>
+                    <button type="button" className="sf-bottom-sheet-logout sf-bottom-sheet-apariencia" onClick={() => { setMenuMovilAbierto(false); setAparienciaAbierta(true); }}><Palette size={16} /> Apariencia</button>
                     <button type="button" className="sf-bottom-sheet-logout" onClick={cerrarSesion}><LogOut size={16} /> Cerrar sesión</button>
                   </div>
                 </div>
@@ -32973,7 +33543,7 @@ function obtenerCategoriaProducto(producto) {
           </div>
         )}
 
-        {cajaSegura.estado === 'cerrada' && vista !== 'caja' && usuarioActualSeguro.rol === 'admin' && vista !== 'ajustes' && (
+        {cajaSegura.estado === 'cerrada' && vista !== 'caja' && usuarioActualSeguro.rol === 'admin' && !['ajustes', 'clientes'].includes(vista) && (
            <div className="sf-status-bar print:hidden">
              <span className="sf-status-chip">Caja cerrada</span>
              <span className="sf-status-text">Podés consultar y editar, pero no se registran movimientos hasta abrirla.</span>
@@ -33170,21 +33740,21 @@ function obtenerCategoriaProducto(producto) {
                         const claveMetodo = claveMetodoVentaResumen(mov.metodoPago);
                         return (
                           <tr id={`venta-${mov.id}`} key={`pv-mov-${mov.id}`} className="sf-sales-row">
-                            <td className="px-3 py-2 whitespace-nowrap">{formatearFecha(mov.fecha)} <span className="sf-sales-muted">{formatearHora(mov.fecha)}</span></td>
+                            <td className="px-3 py-2 whitespace-nowrap">{formatearFecha(mov.fecha)} <span className="sf-sales-muted" title={formatearHora(mov.fecha)}>{new Date(mov.fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span></td>
                             <td className="px-3 py-2 whitespace-nowrap"><span className="font-semibold text-gray-900">{tipoComp}</span> <span className="sf-sales-muted">{textoSeguroTrim(detalles?.numeroComprobante, 'Sin número')}</span></td>
                             <td className="px-3 py-2 sf-sales-col-flex"><span className="sf-sales-truncate" title={textoSeguroTrim(detalles?.cliente, '-')}>{textoSeguroTrim(detalles?.cliente, '-')}</span></td>
                             {puedeVerVendedores && <td className="px-3 py-2 whitespace-nowrap">
                               {detalles?.vendedorId
                                 ? <span title={`Comisión ${formatearCantidad(detalles?.comisionPorcentaje)}% · ${formatearDinero(Number(detalles?.comisionMonto || 0))}`}>{textoSeguroTrim(detalles?.vendedorNombre, 'Vendedor')} <span className="sf-sales-muted">{formatearCantidad(detalles?.comisionPorcentaje)}%</span></span>
-                                : <span className="sf-sales-muted">Sin asignar</span>}
+                                : <span className="sf-sales-muted" title="Sin vendedor asignado">—</span>}
                             </td>}
                             <td className="px-3 py-2 whitespace-nowrap">
-                              <span className={`sf-pay-chip sf-pay--${claveMetodo}`}>
+                              <span className={`sf-pay-chip sf-pay--${claveMetodo}`} title={obtenerEtiquetaMetodoPago(mov.metodoPago)}>
                                 <i className="sf-pay-dot" aria-hidden="true" />
-                                {obtenerEtiquetaMetodoPago(mov.metodoPago)}
+                                {obtenerEtiquetaMetodoPago(mov.metodoPago).replace(/^cuenta corriente$/i, 'Cta. cte.')}
                               </span>
                             </td>
-                            <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap ${esNotaCredito ? 'text-red-600' : 'text-gray-900'}`}>{esNotaCredito ? '-' : ''}{formatearDinero(Number(mov.monto || 0))}</td>
+                            <td className={`sf-dato px-3 py-2 text-right font-semibold whitespace-nowrap ${esNotaCredito ? 'text-red-600' : 'text-gray-900'}`}>{esNotaCredito ? '-' : ''}{formatearDinero(Number(mov.monto || 0))}</td>
                             <td className="px-3 py-2 text-right whitespace-nowrap">
                               <div className="sf-sales-actions">
                                 <button
@@ -33333,142 +33903,82 @@ function obtenerCategoriaProducto(producto) {
 
         {/* --- VISTA: CLIENTES --- */}
         {puedeVerClientes && vista === 'clientes' && (
-          <div className="sf-module-page sf-module-clients h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
-            <div className="sf-screen-header sf-clients-hero shrink-0 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 rounded-2xl border p-4 shadow-sm">
-              <div className="flex items-center gap-3"><div className="rounded-lg bg-teal-600 p-2.5 text-white shadow-sm"><CreditCard size={19} /></div><h2 className="text-xl font-black text-slate-900">Cuentas corrientes</h2></div>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex items-center rounded-xl border border-gray-200 bg-gray-100 p-1">
-                  <button type="button" onClick={() => setSeccionCuentasCorrientes('cuentas')} className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${seccionCuentasCorrientes === 'cuentas' ? 'bg-white text-teal-700 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>Cuentas</button>
-                  <button type="button" onClick={() => setSeccionCuentasCorrientes('recordatorios')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${seccionCuentasCorrientes === 'recordatorios' ? 'bg-white text-teal-700 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>
-                    Recordatorios
-                    {recordatoriosPendientesHoy.length > 0 && (
-                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-black text-white">{recordatoriosPendientesHoy.length}</span>
-                    )}
-                  </button>
-                </div>
-                <button type="button" onClick={() => { setVista('clientes_directorio'); setSeccionClientesDirectorio('ranking'); }} className="sf-clients-ranking-link inline-flex h-10 items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 text-xs font-black uppercase tracking-wider text-teal-700" title="Ver quién es tu mejor cliente, más rentable, más frecuente o más moroso"><TrendingUp size={16} /> Ver ranking de clientes</button>
-                <button type="button" onClick={() => { setClienteAEditar(null); setFormCliente(formularioClienteVacio); setModalActivo('cliente_form'); }} className="sf-clients-new inline-flex h-10 items-center gap-2 rounded-lg bg-teal-600 px-4 text-xs font-black uppercase tracking-wider text-white"><Plus size={16} /> Nuevo cliente</button>
-              </div>
-            </div>
+          <div className="sf-w print:hidden">
+            <EncabezadoSF
+              titulo="Cuentas corrientes"
+              pestanas={(
+                <PestanasSF
+                  valor={seccionCuentasCorrientes}
+                  onChange={setSeccionCuentasCorrientes}
+                  opciones={[{ valor: 'cuentas', texto: 'Cuentas' }, { valor: 'recordatorios', texto: 'Recordatorios', cantidad: recordatoriosPendientesHoy.length }]}
+                />
+              )}
+            >
+              <button type="button" className="sf-w-btn" onClick={() => { setVista('clientes_directorio'); setSeccionClientesDirectorio('ranking'); }} title="Ver quién es tu mejor cliente, más rentable, más frecuente o más moroso">Ver ranking</button>
+              <button type="button" className="sf-w-btn is-primary" onClick={() => { setClienteAEditar(null); setFormCliente(formularioClienteVacio); setModalActivo('cliente_form'); }}><Plus size={16} /> Nuevo cliente</button>
+            </EncabezadoSF>
             {seccionCuentasCorrientes === 'cuentas' ? (
               <>
-            {usuarioPuedeVerResumenes() && <div className="sf-clients-kpis shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-              <WidgetCard titulo="Saldo pendiente total" monto={resumenDeudaGeneralClientes.total} icono={CreditCard} colorClase="text-red-600" subtitulo="Total de cuentas corrientes" />
-              <WidgetCard titulo="Clientes con deuda" monto={resumenDeudaGeneralClientes.clientesConDeuda} icono={Users} colorClase="text-amber-600" formato="numero" />
-              <WidgetCard titulo="Clientes registrados" monto={clientes.length} icono={Users} colorClase="text-blue-600" formato="numero" />
-              <WidgetCard titulo="Al día" monto={Math.max(0, clientes.length - (resumenDeudaGeneralClientes.clientesConDeuda || 0))} icono={CheckCircle} colorClase="text-emerald-600" formato="numero" />
-            </div>}
-            <div className="sf-clients-table-panel flex flex-1 min-h-0 flex-col bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="sf-clients-toolbar shrink-0 p-3 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center gap-2">
-                <div className="w-full lg:max-w-xl h-10 flex items-center gap-2 px-3 bg-white border border-gray-200 rounded-lg">
-                    <Search size={16} className="text-gray-400 shrink-0" />
-                    <input 
-                      type="text" placeholder="Buscar por nombre, teléfono, documento o email..." value={busquedaDirectorio} onChange={(e) => setBusquedaDirectorio(e.target.value)}
-                      className="w-full bg-transparent text-sm font-bold text-gray-700 placeholder:text-gray-400 outline-none"
-                    />
-                </div>
-                <div className="sf-clients-toolbar-actions flex flex-wrap items-center gap-2 lg:ml-auto">
-                  <span className="h-10 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-bold text-teal-700 bg-teal-50 border border-teal-100 whitespace-nowrap" title="Esta pantalla muestra sólo clientes con saldo pendiente. Para ver el listado completo, andá a 'Clientes'.">
-                    <CreditCard size={14} /> Sólo con saldo pendiente
-                  </span>
-                  <button
-                    type="button"
-                    onClick={descargarPdfPendientesClientes}
-                    className="sf-clients-export-button"
-                    aria-label="Descargar PDF de clientes con saldo pendiente" title="Descargar PDF de clientes con saldo pendiente"
-                  >
-                    <Download size={18} />
-                  </button>
-                </div>
-              </div>
-              <div className="sf-clients-list flex-1 min-h-0 overflow-y-auto">
-                {clientesVisiblesSegunAcceso.length === 0 ? (
-                   <div className="p-16 text-center text-gray-400 flex flex-col items-center bg-gray-50/30">
-                    <Users size={48} className="mb-4 opacity-30 text-gray-500" />
-                    <p className="font-bold text-lg text-gray-500">
-                      {clientes.length === 0
-                        ? 'No hay clientes cargados todavía.'
-                        : 'No tienes permisos para ver clientes especiales.'}
-                    </p>
-                   </div>
-                ) : clientesVisualizadosCuentaCorriente.length === 0 ? (
-                   <div className="p-10 text-center text-gray-400 flex flex-col items-center bg-gray-50/30">
-                    <Search size={32} className="mb-3 opacity-30 text-gray-500" />
-                    <p className="font-bold text-base text-gray-500">
-                      {busquedaDirectorio
-                        ? `No se encontraron clientes con "${busquedaDirectorio}".`
-                        : 'No hay clientes con saldo pendiente para mostrar.'}
-                    </p>
-                   </div>
-                ) : (
-                  <table className="sf-clients-table w-full border-collapse text-sm">
-                    <thead className="sticky top-0 z-10">
-                      <tr>
-                        <th className="text-left">Cliente</th>
-                        <th className="text-left">Estado</th>
-                        <th className="text-right">Saldo pendiente</th>
-                        <th className="text-right">Vencimiento más antiguo</th>
-                        <th className="w-[110px] text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                    {clientesPaginadosCuentaCorriente.items.map((cliente) => (
-                      (() => {
-                        const estado = estadoCuentaClientes[cliente.id] || {};
-                        const semaforo = obtenerSemaforoEstadoCuenta(estado);
-                        const saldoClass = semaforo.saldoClass;
-                        const estadoTexto = semaforo.estadoTexto;
-                        const estadoClass = semaforo.badgeClass;
-                        const saldoPendiente = Math.max(0, Number(estado.saldoPendiente ?? cliente.saldo ?? 0));
-                        const mostrarIndicadoresDeudaCliente = Boolean(estado.tieneDeuda && saldoPendiente > 0.009);
-                        const recordatorios = Number(cliente.recordatoriosWhatsappEnviados || 0);
-                        const recargosAplicados = mostrarIndicadoresDeudaCliente ? Math.max(0, Number(estado.recargosAplicados || 0)) : 0;
-                        const diasDeudaCliente = Number.isFinite(Number(estado?.diasDeuda)) ? Number(estado.diasDeuda) : null;
-                        const ultimaFechaRecargoCliente = estado?.ultimaFechaRecargo ? new Date(estado.ultimaFechaRecargo) : null;
-                        const ultimaFechaRecargoValida = ultimaFechaRecargoCliente && !Number.isNaN(ultimaFechaRecargoCliente.getTime());
-                        const esAdmin = (usuarioActual?.rol || '').toLowerCase() === 'admin';
-                        return (
-                          <tr key={cliente.id} onClick={() => abrirDetalleCliente(cliente)} className="cursor-pointer">
-                            <td>
-                              <div className="flex items-center gap-3 min-w-0">
-                                <span className="sf-client-avatar">{(cliente.nombre || '?').trim().slice(0, 2).toUpperCase()}</span>
-                                <div className="min-w-0">
-                                  <p className="font-bold text-slate-900 truncate">{cliente.nombre}</p>
-                                  <p className="mt-0.5 text-[11px] font-medium text-slate-500 truncate">{obtenerNumeroClienteTexto(cliente)}{cliente.whatsapp ? ` · ${cliente.whatsapp}` : ''}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="flex items-center gap-2">
-                                <span className={`sf-client-status ${estado.tieneDeuda ? estadoClass : 'sf-client-status-ok'}`}>{estado.tieneDeuda ? estadoTexto : 'Al día'}</span>
-                                {recargosAplicados > 0 && <span className="sf-client-recargo" title={ultimaFechaRecargoValida ? `Último recargo: ${formatearFecha(ultimaFechaRecargoCliente)}` : 'Recargos aplicados'}>R{recargosAplicados}</span>}
-                                {recordatorios > 0 && <span className="text-[10px] font-bold text-slate-400">{recordatorios} REC.</span>}
-                              </div>
-                            </td>
-                            <td className={`text-right font-black tabular-nums ${estado.tieneDeuda ? saldoClass : 'text-slate-400'}`}>{estado.tieneDeuda ? formatearDinero(saldoPendiente) : '—'}</td>
-                            <td className={`text-right text-xs font-bold ${diasDeudaCliente !== null && diasDeudaCliente > 30 ? 'text-amber-700' : 'text-slate-500'}`}>{estado.tieneDeuda && diasDeudaCliente !== null ? `${diasDeudaCliente} días` : '—'}</td>
-                            <td onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1">
-                                <button type="button" onClick={() => abrirDetalleCliente(cliente)} className="sf-client-icon-action" title="Ver cuenta corriente" aria-label="Ver cuenta corriente"><ArrowRight size={16} /></button>
-                                <details className="sf-client-more">
-                                  <summary className="sf-client-icon-action" title="Más acciones" aria-label="Más acciones">⋮</summary>
-                                  <div className="sf-client-more-menu">
-                                    <button type="button" onClick={() => abrirCobroCliente(cliente)}><ArrowRight size={14} /> Registrar cobro</button>
-                                    <button type="button" disabled={!estado.tieneDeuda} onClick={() => enviarRecordatorioCliente(cliente, estado)}><Send size={14} /> Enviar recordatorio</button>
-                                    <button type="button" onClick={() => abrirFormularioCliente(cliente)}><Edit2 size={14} /> Editar cliente</button>
-                                    {esAdmin && <><button type="button" onClick={() => limpiarCuentaCliente(cliente)}><XCircle size={14} /> Limpiar cuenta</button><button type="button" className="sf-client-more-danger" onClick={() => eliminarClienteDirectorio(cliente)}><Trash2 size={14} /> Eliminar cliente</button></>}
-                                  </div>
-                                </details>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })()
-                    ))}
-                    </tbody>
-                  </table>
+                {usuarioPuedeVerResumenes() && (
+                  <TotalesSF items={[
+                    { etiqueta: 'Saldo pendiente', valor: formatearDinero(resumenDeudaGeneralClientes.total) },
+                    { etiqueta: 'Clientes con deuda', valor: resumenDeudaGeneralClientes.clientesConDeuda },
+                    { etiqueta: 'Clientes al día', valor: Math.max(0, clientes.length - (resumenDeudaGeneralClientes.clientesConDeuda || 0)) },
+                    { etiqueta: 'Clientes registrados', valor: clientes.length }
+                  ]} />
                 )}
-              </div>
+                <section className="sf-w-panel is-lista">
+                  <div className="sf-w-barra">
+                    <label className="sf-w-buscar">
+                      <Search size={16} />
+                      <input type="text" placeholder="Buscar por nombre, teléfono, documento o email" aria-label="Buscar cliente" value={busquedaDirectorio} onChange={(e) => setBusquedaDirectorio(e.target.value)} />
+                    </label>
+                    <span className="sf-w-nota">Solo clientes con saldo pendiente</span>
+                    <button type="button" className="sf-w-btn" onClick={descargarPdfPendientesClientes}><Download size={16} /> Descargar PDF</button>
+                  </div>
+                  <div className="sf-w-scroll">
+                    {clientesVisualizadosCuentaCorriente.length === 0 ? (
+                      <p className="sf-w-vacio">
+                        {clientes.length === 0 ? 'No hay clientes cargados todavía.'
+                          : clientesVisiblesSegunAcceso.length === 0 ? 'No tenés permiso para ver estos clientes.'
+                          : busquedaDirectorio ? `No hay clientes con «${busquedaDirectorio}».` : 'Ningún cliente debe.'}
+                      </p>
+                    ) : (
+                      <table key="cuentas" className="sf-w-tabla">
+                        <thead><tr><th>Cliente</th><th>Atraso</th><th>Avisos y recargos</th><th className="is-num">Saldo pendiente</th><th aria-label="Acciones" /></tr></thead>
+                        <tbody>
+                          {clientesPaginadosCuentaCorriente.items.map((cliente) => {
+                            const estado = estadoCuentaClientes[cliente.id] || {};
+                            const saldo = Math.max(0, Number(estado.saldoPendiente ?? cliente.saldo ?? 0));
+                            const debe = Boolean(estado.tieneDeuda && saldo > 0.009);
+                            const recargos = debe ? Math.max(0, Number(estado.recargosAplicados || 0)) : 0;
+                            const avisos = Number(cliente.recordatoriosWhatsappEnviados || 0);
+                            const dias = debe && Number.isFinite(estado?.diasDeuda) ? estado.diasDeuda : null;
+                            const extras = [avisos > 0 ? `${avisos} ${avisos === 1 ? 'aviso' : 'avisos'}` : '', recargos > 0 ? `${recargos} ${recargos === 1 ? 'recargo' : 'recargos'}` : ''].filter(Boolean).join(' · ');
+                            const esAdmin = (usuarioActual?.rol || '').toLowerCase() === 'admin';
+                            return (
+                              <tr key={cliente.id} onClick={() => abrirDetalleCliente(cliente)}>
+                                <td><button type="button" className="sf-w-nombre" onClick={(e) => { e.stopPropagation(); abrirDetalleCliente(cliente); }}>{cliente.nombre}</button><small>{obtenerNumeroClienteTexto(cliente)}{cliente.whatsapp ? ` · ${cliente.whatsapp}` : ''}</small></td>
+                                <td>{dias === null ? <span className="sf-w-nota">Sin atraso</span> : <span className={`sf-w-tag ${dias > 60 ? 'is-rojo' : dias > 30 ? 'is-ambar' : ''}`}>{formatearTextoDias(dias)}</span>}</td>
+                                <td className="sf-w-nota" title={recargos > 0 && estado?.ultimaFechaRecargo ? `Último recargo: ${formatearFecha(estado.ultimaFechaRecargo)}` : undefined}>{extras || '—'}</td>
+                                <td className="is-num"><b>{formatearDinero(saldo)}</b></td>
+                                <td className="is-acc" onClick={(e) => e.stopPropagation()}>
+                                  <button type="button" className="sf-w-btn is-fila" onClick={() => abrirCobroCliente(cliente)}>Cobrar</button>
+                                  <MenuFilaSF>
+                                    <button type="button" role="menuitem" onClick={() => abrirDetalleCliente(cliente)}><ArrowRight size={16} /> Ver cuenta</button>
+                                    <button type="button" role="menuitem" disabled={!estado.tieneDeuda} onClick={() => enviarRecordatorioCliente(cliente, estado)}><Send size={16} /> Enviar recordatorio</button>
+                                    <button type="button" role="menuitem" onClick={() => abrirFormularioCliente(cliente)}><Edit2 size={16} /> Editar cliente</button>
+                                    {esAdmin && <button type="button" role="menuitem" onClick={() => limpiarCuentaCliente(cliente)}><XCircle size={16} /> Limpiar cuenta</button>}
+                                    {esAdmin && <button type="button" role="menuitem" className="is-peligro" onClick={() => eliminarClienteDirectorio(cliente)}><Trash2 size={16} /> Eliminar cliente</button>}
+                                  </MenuFilaSF>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
               {clientesVisualizadosCuentaCorriente.length > 0 && <SFPagination
                 pagina={clientesPaginadosCuentaCorriente.pagina}
                 porPagina={paginacionListados.clientes.porPagina}
@@ -33477,32 +33987,20 @@ function obtenerCategoriaProducto(producto) {
                 onPaginaChange={(pagina) => setPaginacionListados((prev) => ({ ...prev, clientes: { ...prev.clientes, pagina } }))}
                 onPorPaginaChange={(porPagina) => setPaginacionListados((prev) => ({ ...prev, clientes: { pagina: 1, porPagina } }))}
               />}
-            </div>
+                </section>
               </>
             ) : (
-              <div className="sf-rem-wrap flex-1 min-h-0 overflow-y-auto space-y-4">
-                <div className="sf-rem-regla rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-xl bg-teal-600 p-2 shadow-sm"><Bell size={18} className="text-white" /></div>
-                      <div>
-                        <p className="text-sm font-black text-gray-900">Recordatorios de pago por WhatsApp</p>
-                        <p className="text-xs font-bold uppercase tracking-wider text-gray-500">El mensaje se abre escrito y lo enviás vos</p>
-                      </div>
-                    </div>
-                    <label className="inline-flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-teal-600"
-                        checked={configRecordatorios.habilitado}
-                        onChange={(e) => guardarReglaRecordatorios({ habilitado: e.target.checked })}
-                      />
-                      <span className="text-xs font-black uppercase tracking-wider text-gray-700">Avisarme todos los días</span>
-                    </label>
-                  </div>
-
-                  <div className="sf-rem-campos mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <label className="sf-rem-campo">
+              <>
+                <details className="sf-w-panel sf-w-regla">
+                  <summary>
+                    <span>
+                      <b>{configRecordatorios.modo === 'mes' ? `Una vez por mes, desde el día ${configRecordatorios.diaMes}` : `Cada ${formatearTextoDias(configRecordatorios.cadaDias)} por cliente`}</b>
+                      <small>{[`Deuda desde ${formatearDinero(configRecordatorios.deudaMinima)}`, `${formatearTextoDias(configRecordatorios.diasAtrasoMinimo)} de atraso o más`, configRecordatorios.maxAvisos > 0 ? `hasta ${configRecordatorios.maxAvisos} avisos` : 'sin tope de avisos', configRecordatorios.habilitado ? `aviso a las ${configRecordatorios.horaAviso}` : 'aviso diario apagado'].join(' · ')}</small>
+                    </span>
+                    <span className="sf-w-btn">Cambiar regla</span>
+                  </summary>
+                  <div className="sf-w-campos">
+                    <label className="sf-w-campo">
                       <span>Cuándo le toca a cada cliente</span>
                       <select
                         value={configRecordatorios.modo}
@@ -33513,7 +34011,7 @@ function obtenerCategoriaProducto(producto) {
                       </select>
                     </label>
                     {configRecordatorios.modo === 'dias' ? (
-                      <label className="sf-rem-campo">
+                      <label className="sf-w-campo">
                         <span>Cada cuántos días</span>
                         <input
                           type="number"
@@ -33526,7 +34024,7 @@ function obtenerCategoriaProducto(producto) {
                         />
                       </label>
                     ) : (
-                      <label className="sf-rem-campo">
+                      <label className="sf-w-campo">
                         <span>Día del mes</span>
                         <input
                           type="number"
@@ -33539,7 +34037,7 @@ function obtenerCategoriaProducto(producto) {
                         />
                       </label>
                     )}
-                    <label className="sf-rem-campo">
+                    <label className="sf-w-campo">
                       <span>Hora del aviso</span>
                       <input
                         type="time"
@@ -33547,7 +34045,7 @@ function obtenerCategoriaProducto(producto) {
                         onChange={(e) => guardarReglaRecordatorios({ horaAviso: e.target.value })}
                       />
                     </label>
-                    <label className="sf-rem-campo">
+                    <label className="sf-w-campo">
                       <span>Deuda mínima para avisar</span>
                       <input
                         type="number"
@@ -33559,7 +34057,7 @@ function obtenerCategoriaProducto(producto) {
                         onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.deudaMinima; else if (Number(e.target.value) !== configRecordatorios.deudaMinima) guardarReglaRecordatorios({ deudaMinima: e.target.value }); }}
                       />
                     </label>
-                    <label className="sf-rem-campo">
+                    <label className="sf-w-campo">
                       <span>Días de atraso antes del primer aviso</span>
                       <input
                         type="number"
@@ -33571,7 +34069,7 @@ function obtenerCategoriaProducto(producto) {
                         onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.diasAtrasoMinimo; else if (Number(e.target.value) !== configRecordatorios.diasAtrasoMinimo) guardarReglaRecordatorios({ diasAtrasoMinimo: e.target.value }); }}
                       />
                     </label>
-                    <label className="sf-rem-campo">
+                    <label className="sf-w-campo">
                       <span>Tope de avisos por cliente (0 = sin tope)</span>
                       <input
                         type="number"
@@ -33584,140 +34082,54 @@ function obtenerCategoriaProducto(producto) {
                       />
                     </label>
                   </div>
-                  <p className="sf-rem-ayuda">
-                    {configRecordatorios.modo === 'mes'
-                      ? `Todos juntos: desde el día ${configRecordatorios.diaMes} de cada mes aparecen los clientes que todavía no recibieron aviso ese mes. El que ya lo recibió no vuelve hasta el mes siguiente.`
-                      : `Cada cliente tiene su propio reloj: vuelve a aparecer ${formatearTextoDias(configRecordatorios.cadaDias)} después de su último aviso. Si a uno le avisaste el lunes y a otro el jueves, no te caen el mismo día.`}
-                  </p>
-                  {(() => {
-                    const estado = estadoAvisoRecordatorios();
-                    return (
-                      <div className={`sf-aviso-estado is-${estado.tono}`}>
-                        <span>{estado.texto}</span>
-                        <button
-                          type="button"
-                          onClick={() => setAvisoRecordatoriosVisible(true)}
-                          disabled={avisoRecordatoriosVisible || !recordatoriosPendientesHoy.length}
-                        >
-                          {avisoRecordatoriosVisible ? 'Aviso en pantalla' : 'Probar aviso ahora'}
-                        </button>
-                      </div>
-                    );
-                  })()}
-                  <p className="mt-2 text-[11px] font-semibold text-gray-400">
-                    {guardandoReglaRecordatorios
-                      ? 'Guardando…'
-                      : 'Los cambios se guardan solos y valen para todas las computadoras. El contador es el mismo que el del botón «Recordatorio» de la cuenta corriente: avises desde donde avises, el cliente sale de la lista de hoy.'}
-                  </p>
-                </div>
-
-                <div className="sf-rem-panel flex flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4">
-                    <div>
-                      <p className="text-sm font-black text-gray-900">
-                        {recordatoriosPendientesHoy.length > 0
-                          ? `Hoy le toca a ${recordatoriosPendientesHoy.length} ${recordatoriosPendientesHoy.length === 1 ? 'cliente' : 'clientes'}`
-                          : 'Hoy no hay recordatorios pendientes'}
-                      </p>
-                      <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                        {recordatoriosCandidatos.length} {recordatoriosCandidatos.length === 1 ? 'cliente con deuda' : 'clientes con deuda'} en total
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={ordenRecordatorios}
-                        onChange={(e) => setOrdenRecordatorios(e.target.value)}
-                        className="sf-rem-orden h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700"
-                      >
-                        <option value="deuda">Ordenar por deuda</option>
-                        <option value="atraso">Ordenar por atraso</option>
-                        <option value="nombre">Ordenar por nombre</option>
-                      </select>
-                      <button
-                        type="button"
-                        disabled={!recordatoriosPendientesHoy.length}
-                        onClick={() => {
-                          const primero = recordatoriosPendientesHoy[0];
-                          if (primero) enviarRecordatorioCliente(primero.cliente, primero.estado);
-                        }}
-                        className="sf-rem-empezar"
-                      >
-                        <Send size={15} /> {recordatoriosPendientesHoy.length > 1 ? 'Empezar' : 'Enviar'}
-                      </button>
-                    </div>
+                  <div className="sf-w-regla-pie">
+                    <label className="sf-w-tilde"><input type="checkbox" checked={configRecordatorios.habilitado} onChange={(e) => guardarReglaRecordatorios({ habilitado: e.target.checked })} /> Avisarme todos los días</label>
+                    <span className="sf-w-nota">{guardandoReglaRecordatorios ? 'Guardando…' : `${estadoAvisoRecordatorios().texto} Los cambios se guardan solos.`}</span>
+                    <button type="button" className="sf-w-btn" onClick={() => setAvisoRecordatoriosVisible(true)} disabled={avisoRecordatoriosVisible || !recordatoriosPendientesHoy.length}>Probar aviso</button>
                   </div>
-
-                  {!recordatoriosCandidatos.length ? (
-                    <div className="p-10 text-center">
-                      <CheckCircle size={30} className="mx-auto text-emerald-500" />
-                      <p className="mt-2 text-sm font-black text-gray-700">No hay clientes con saldo pendiente.</p>
-                    </div>
-                  ) : (
-                    <div className="sf-rem-lista divide-y divide-gray-100">
-                      {recordatoriosOrdenados.map((fila) => {
-                        const activo = fila.pendiente && !fila.salteado;
-                        const esSiguiente = activo && recordatoriosPendientesHoy[0]?.cliente?.id === fila.cliente.id;
-                        return (
-                          <div
-                            key={fila.cliente.id}
-                            className={`sf-rem-fila ${activo ? '' : 'is-off'} ${esSiguiente ? 'is-next' : ''}`}
-                          >
-                            <span className={`sf-rem-punto ${activo ? 'is-on' : ''}`} aria-hidden="true" />
-                            <div className="sf-rem-datos">
-                              <p className="sf-rem-nombre">{textoSeguroTrim(fila.cliente?.nombre, 'Cliente')}</p>
-                              <p className="sf-rem-detalle">
-                                {fila.dias > 0 ? `${formatearTextoDias(fila.dias)} de atraso` : 'Sin atraso'}
-                                {fila.ultimo ? ` · Último aviso ${formatearFecha(fila.ultimo)}` : ' · Nunca se le avisó'}
-                                {fila.avisos > 0 ? ` · ${fila.avisos} ${fila.avisos === 1 ? 'aviso' : 'avisos'}` : ''}
-                              </p>
-                            </div>
-                            <div className="sf-rem-monto">
-                              <p className="sf-rem-saldo">{formatearDinero(fila.saldo)}</p>
-                              {!activo && <p className="sf-rem-motivo">{fila.salteado ? 'Salteado por hoy' : fila.motivo}</p>}
-                            </div>
-                            <div className="sf-rem-acciones">
-                              <button
-                                type="button"
-                                title={fila.cliente?.noMolestarWhatsapp ? 'Volver a avisarle' : 'No molestar a este cliente'}
-                                onClick={() => alternarNoMolestarCliente(fila.cliente)}
-                                className={`sf-rem-silencio ${fila.cliente?.noMolestarWhatsapp ? 'is-on' : ''}`}
-                              >
-                                <Bell size={14} />
-                              </button>
-                              {fila.salteado ? (
-                                <button
-                                  type="button"
-                                  onClick={() => devolverRecordatorioALaLista(fila.cliente.id)}
-                                  className="sf-rem-saltear"
-                                >
-                                  Devolver
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={!activo}
-                                  onClick={() => saltearRecordatorioHoy(fila.cliente.id)}
-                                  className="sf-rem-saltear"
-                                >
-                                  Saltear
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                disabled={fila.sinWhatsapp}
-                                onClick={() => enviarRecordatorioCliente(fila.cliente, fila.estado)}
-                                className="sf-rem-enviar"
-                              >
-                                <Send size={14} /> WhatsApp
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
+                </details>
+                <section className="sf-w-panel is-lista">
+                  <div className="sf-w-barra">
+                    <h3>{recordatoriosPendientesHoy.length > 0 ? `Hoy le toca a ${recordatoriosPendientesHoy.length} de ${recordatoriosCandidatos.length} clientes con deuda` : 'Hoy no hay recordatorios pendientes'}</h3>
+                    <select aria-label="Ordenar" value={ordenRecordatorios} onChange={(e) => setOrdenRecordatorios(e.target.value)}>
+                      <option value="deuda">Ordenar por deuda</option>
+                      <option value="atraso">Ordenar por atraso</option>
+                      <option value="nombre">Ordenar por nombre</option>
+                    </select>
+                    <button type="button" className="sf-w-btn is-primary" disabled={!recordatoriosPendientesHoy.length} onClick={() => { const primero = recordatoriosPendientesHoy[0]; if (primero) enviarRecordatorioCliente(primero.cliente, primero.estado); }}><Send size={16} /> Enviar el siguiente</button>
+                  </div>
+                  <div className="sf-w-scroll">
+                    {!recordatoriosCandidatos.length ? <p className="sf-w-vacio">Ningún cliente debe.</p> : (
+                      <table key="recordatorios" className="sf-w-tabla">
+                        <thead><tr><th>Cliente</th><th>Atraso</th><th>Último aviso</th><th>Hoy</th><th className="is-num">Saldo pendiente</th><th aria-label="Acciones" /></tr></thead>
+                        <tbody>
+                          {recordatoriosOrdenados.map((fila) => {
+                            const activo = fila.pendiente && !fila.salteado;
+                            return (
+                              <tr key={fila.cliente.id} className={activo && recordatoriosPendientesHoy[0]?.cliente?.id === fila.cliente.id ? 'is-sig' : ''} onClick={() => abrirDetalleCliente(fila.cliente)}>
+                                <td><button type="button" className="sf-w-nombre" onClick={(e) => { e.stopPropagation(); abrirDetalleCliente(fila.cliente); }}>{textoSeguroTrim(fila.cliente?.nombre, 'Cliente')}</button><small>{obtenerNumeroClienteTexto(fila.cliente)}</small></td>
+                                <td className="is-corta">{fila.dias > 0 ? formatearTextoDias(fila.dias) : 'Sin atraso'}</td>
+                                <td className="is-corta">{[fila.ultimo ? formatearFecha(fila.ultimo) : '', fila.avisos > 0 ? `${fila.avisos} ${fila.avisos === 1 ? 'aviso' : 'avisos'}` : ''].filter(Boolean).join(' · ') || 'Sin avisos'}</td>
+                                <td>{activo ? <span className="sf-w-tag is-ambar">Le toca</span> : <span className="sf-w-nota">{fila.salteado ? 'Salteado por hoy' : fila.motivo}</span>}</td>
+                                <td className="is-num"><b>{formatearDinero(fila.saldo)}</b></td>
+                                <td className="is-acc" onClick={(e) => e.stopPropagation()}>
+                                  <button type="button" className="sf-w-btn is-fila" disabled={fila.sinWhatsapp} onClick={() => enviarRecordatorioCliente(fila.cliente, fila.estado)}>WhatsApp</button>
+                                  <MenuFilaSF>
+                                    {fila.salteado
+                                      ? <button type="button" role="menuitem" onClick={() => devolverRecordatorioALaLista(fila.cliente.id)}><ArrowRight size={16} /> Devolver a la lista</button>
+                                      : <button type="button" role="menuitem" disabled={!activo} onClick={() => saltearRecordatorioHoy(fila.cliente.id)}><Clock size={16} /> Saltear por hoy</button>}
+                                    <button type="button" role="menuitem" onClick={() => alternarNoMolestarCliente(fila.cliente)}><Bell size={16} /> {fila.cliente?.noMolestarWhatsapp ? 'Volver a avisarle' : 'No molestar'}</button>
+                                  </MenuFilaSF>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </section>
+              </>
             )}
           </div>
         )}
@@ -33796,7 +34208,7 @@ function obtenerCategoriaProducto(producto) {
                             <th className="text-left">Cliente</th>
                             <th className="text-left">Estado</th>
                             <th className="text-right">Saldo pendiente</th>
-                            <th className="text-right">Vencimiento más antiguo</th>
+                            <th className="text-right" title="Días desde el vencimiento más antiguo">Atraso</th>
                             <th className="w-[110px] text-right">Acciones</th>
                           </tr>
                         </thead>
@@ -35911,11 +36323,6 @@ function obtenerCategoriaProducto(producto) {
                           key={p.id}
                           onMouseEnter={() => mostrarProductoEnDisplayInventario(p)}
                           onClick={() => mostrarProductoEnDisplayInventario(p)}
-                          onContextMenu={(e) => {
-                            if (!p.esProductoCompuesto) return;
-                            e.preventDefault();
-                            setMenuContextualInventario({ x: e.clientX, y: e.clientY, producto: p });
-                          }}
                           className={`sf-inv-row ${displayInventarioActivo ? 'sf-inv-row-display' : ''}`}
                           title={displayInventarioActivo ? 'Mostrar este producto en el display' : undefined}
                         >
@@ -35976,6 +36383,7 @@ function obtenerCategoriaProducto(producto) {
                           </td>
                           <td className="sf-inv-col-actions">
                             <div className="sf-inv-actions">
+                              {p.esProductoCompuesto && <span hidden className="sf-solo-menu"><button type="button" onClick={() => { setProductoCompuestoDetalle(p); setModalActivo('producto_compuesto_detalle'); }}>Ver detalle del compuesto</button></span>}
                               <button type="button" onClick={() => abrirHistorialVentasProducto(p)} className="sf-icon-btn" title="Últimas ventas" aria-label="Últimas ventas"><History size={16} strokeWidth={1.8} /></button>
                               <button type="button" onClick={() => { setComparadorContextoPedidoCompra(false); setProductoComparador(p); }} className="sf-icon-btn" title="Comparar proveedores" aria-label="Comparar proveedores"><BarChart2 size={16} strokeWidth={1.8} /></button>
                               <button type="button" onClick={() => { setCampoPrecioProductoPreferido('precio'); setBusquedaComponenteCompuesto(''); setModoFormularioProducto('edicion'); setProductoAEditar(p); setFormProducto(crearFormularioProducto({ ...p, generarCodigoAutomatico: false })); limpiarEdicionTaxonomias(); setModalActivo('nuevo_producto'); }} className="sf-icon-btn" title="Editar" aria-label="Editar"><Edit2 size={16} strokeWidth={1.8} /></button>
@@ -36047,10 +36455,6 @@ function obtenerCategoriaProducto(producto) {
                           <tr
                             key={`pendiente-entrega-${presupuesto.id}`}
                             className="sf-trk-row"
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              setMenuContextualPresupuesto({ x: e.clientX, y: e.clientY, presupuesto });
-                            }}
                           >
                             <td className="sf-nowrap sf-muted">{obtenerNumeroPresupuestoTexto(presupuesto)}</td>
                             <td className="sf-trk-main"><span title={presupuesto.clienteNombre}>{presupuesto.clienteNombre}</span></td>
@@ -36068,6 +36472,7 @@ function obtenerCategoriaProducto(producto) {
                             </td>
                             <td className="sf-r sf-bud-actions">
 <div className="sf-row-actions">
+                              <span hidden className="sf-solo-menu"><button type="button" onClick={() => { setPresupuestoSeleccionado(presupuesto); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}>Ver opciones</button><button type="button" onClick={() => abrirPedidoCompraDesdePresupuesto(presupuesto)}>Convertir en pedido</button><button type="button" onClick={() => abrirRemitoRDesdePresupuesto(presupuesto, presupuesto?.estado === 'pendiente_entrega')}>Generar Remito R</button></span>
                               <button type="button" className="sf-icon-btn" onClick={() => setPendienteEntregaPreview({ presupuesto, entrega })} title="Ver faltante"><Eye size={15} /></button>
                               <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfEntregaParcialPresupuesto(presupuesto, entrega))} title="Descargar PDF de entrega parcial"><Download size={15} /></button>
                               <button
@@ -36145,10 +36550,6 @@ function obtenerCategoriaProducto(producto) {
                                 key={p.id}
                                 className="sf-trk-row"
                                 onClick={() => { setPresupuestoSeleccionado(p); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  setMenuContextualPresupuesto({ x: e.clientX, y: e.clientY, presupuesto: p });
-                                }}
                               >
                                 <td className="sf-nowrap sf-muted">{obtenerNumeroPresupuestoTexto(p)}</td>
                                 <td className="sf-trk-main"><span title={p.clienteNombre}>{p.clienteNombre}</span></td>
@@ -36175,7 +36576,8 @@ function obtenerCategoriaProducto(producto) {
                                 )}
                                 <td className="sf-r sf-bud-actions" onClick={(e) => e.stopPropagation()}>
 <div className="sf-row-actions">
-                                  <button type="button" className="sf-icon-btn" onClick={() => abrirEdicionPresupuesto(p)} title="Editar presupuesto"><Edit2 size={15} /></button>
+                                  <span hidden className="sf-solo-menu"><button type="button" onClick={() => { setPresupuestoSeleccionado(p); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}>Ver opciones</button><button type="button" onClick={() => abrirPedidoCompraDesdePresupuesto(p)}>Convertir en pedido</button><button type="button" onClick={() => abrirRemitoRDesdePresupuesto(p, p?.estado === 'pendiente_entrega')}>Generar Remito R</button></span>
+                              <button type="button" className="sf-icon-btn" onClick={() => abrirEdicionPresupuesto(p)} title="Editar presupuesto"><Edit2 size={15} /></button>
                                   <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => abrirPdfPresupuesto(p))} title="Ver PDF"><Printer size={15} /></button>
                                   <button type="button" className="sf-icon-btn sf-icon-btn-danger" onClick={() => eliminarPresupuesto(p.id)} title="Eliminar presupuesto"><Trash2 size={15} /></button>
                                 </div>
@@ -36311,7 +36713,7 @@ function obtenerCategoriaProducto(producto) {
                           const resumenGanancia = resumenGananciaCombosMap[combo.id] || { ganancia: 0, margen: 0 };
                           const visible = Boolean(combosGananciaVisible[combo.id]);
                           return (
-                            <tr key={combo.id} className="sf-trk-row" onClick={() => abrirComboGuardadoEnEditor(combo)} onContextMenu={(e) => { e.preventDefault(); setMenuContextualPresupuesto({ x: e.clientX, y: e.clientY, combo }); }}>
+                            <tr key={combo.id} className="sf-trk-row" onClick={() => abrirComboGuardadoEnEditor(combo)}>
                               <td className="sf-trk-main"><span title={combo.titulo}>{combo.titulo || 'Combo Especial'}</span></td>
                               <td className="sf-nowrap sf-muted">{formatearFecha(combo.fechaActualizacion || combo.fechaCreacion || Date.now())}</td>
                               <td className="sf-r sf-muted">{Array.isArray(combo.items) ? combo.items.length : 0}</td>
@@ -36332,6 +36734,7 @@ function obtenerCategoriaProducto(producto) {
                               )}
                               <td className="sf-r sf-bud-actions" onClick={(e) => e.stopPropagation()}>
 <div className="sf-row-actions">
+                                <span hidden className="sf-solo-menu"><button type="button" onClick={() => abrirVentaDesdeCombo(combo)}>Convertir en venta</button></span>
                                 <button type="button" className="sf-icon-btn" onClick={() => abrirComboGuardadoEnEditor(combo)} title="Editar combo"><Edit2 size={15} /></button>
                                 <button type="button" className="sf-icon-btn" onClick={() => duplicarCombo(combo)} title="Duplicar combo"><Copy size={15} /></button>
                                 <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => abrirComboGuardadoParaPdf(combo))} title="Ver PDF"><Printer size={15} /></button>
@@ -38409,49 +38812,53 @@ function obtenerCategoriaProducto(producto) {
         </div>
       )}
 
-      {menuContextualInventario && posicionMenuContextualInventario && (
-        <div
-          className="fixed z-[120] w-[190px] bg-white border border-fuchsia-200 rounded-xl shadow-xl p-1.5"
-          style={{ left: `${posicionMenuContextualInventario.left}px`, top: `${posicionMenuContextualInventario.top}px` }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-black text-fuchsia-800 hover:bg-fuchsia-50 flex items-center gap-2"
-            onClick={() => {
-              setProductoCompuestoDetalle(menuContextualInventario.producto);
-              setMenuContextualInventario(null);
-              setModalActivo('producto_compuesto_detalle');
-            }}
-          >
-            <Eye size={16} /> Ver detalle
-          </button>
-        </div>
-      )}
-
-      {modalActivo === 'historial_ventas_producto' && productoHistorialVentas && (
-        <Modal
-          titulo="Últimas ventas del producto"
-          customWidth="max-w-6xl"
-          onClose={() => { setModalActivo(null); setProductoHistorialVentas(null); }}
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 md:grid-cols-[1fr_210px]">
-              <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-wider text-violet-700">Historial comercial</p><p className="mt-1 truncate text-lg font-black text-violet-950">{productoHistorialVentas.descripcion || 'Producto'}</p><p className="mt-1 text-xs font-bold text-violet-700">Código: {productoHistorialVentas.codigo || productoHistorialVentas.codigoInterno || productoHistorialVentas.codigoBarras || 'sin código'} · Cada fila corresponde a una venta que contiene este artículo.</p></div>
-              <div className="rounded-xl border border-violet-200 bg-white p-3 text-right"><p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ventas encontradas</p><p className="mt-1 text-2xl font-black text-violet-900">{ventasProductoHistorial.length}</p><p className="text-[10px] font-bold text-slate-500">Última: {ventasProductoHistorial[0]?.fecha ? formatearFecha(ventasProductoHistorial[0].fecha) : 'Sin registros'}</p></div>
+      {modalActivo === 'historial_ventas_producto' && productoHistorialVentas && (() => {
+        const cerrar = () => { setModalActivo(null); setProductoHistorialVentas(null); };
+        const ventas = ventasProductoHistorial.filter((v) => !v.esDevolucion);
+        const neto = (campo) => ventasProductoHistorial.reduce((acc, v) => acc + (v.esDevolucion ? -1 : 1) * v[campo], 0);
+        const codigo = textoSeguroTrim(productoHistorialVentas.codigo || productoHistorialVentas.codigoInterno || productoHistorialVentas.codigoBarras, '');
+        return (
+          <Modal titulo="Últimas ventas del producto" customWidth="max-w-6xl" extraClases="sf-w-modal" onClose={cerrar}>
+            <div className="sf-w sf-w-historial">
+              <div>
+                <h3>{productoHistorialVentas.descripcion || 'Producto'}</h3>
+                <p className="sf-w-nota">{codigo ? `Código ${codigo}` : 'Sin código'}</p>
+              </div>
+              <TotalesSF items={[
+                { etiqueta: 'Ventas', valor: ventas.length },
+                { etiqueta: 'Unidades vendidas', valor: formatearCantidad(neto('cantidad')) },
+                { etiqueta: 'Importe vendido', valor: formatearDinero(neto('importe')) },
+                { etiqueta: 'Última venta', valor: ventas[0]?.fecha ? formatearFecha(ventas[0].fecha) : '—' }
+              ]} />
+              <section className="sf-w-panel">
+                {ventasProductoHistorial.length === 0 ? <p className="sf-w-vacio">Todavía no hay ventas de este producto.</p> : (
+                  <table className="sf-w-tabla">
+                    <thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Pago</th><th className="is-num">Cantidad</th><th className="is-num">Precio</th><th className="is-num">Importe</th><th aria-label="Acciones" /></tr></thead>
+                    <tbody>
+                      {ventasProductoHistorial.map((venta) => {
+                        const resta = venta.esCuentaCorriente && !venta.esDevolucion ? restaPorRemitoHistorial.get(venta.movimiento?.id) : undefined;
+                        const signo = venta.esDevolucion ? '− ' : '';
+                        return (
+                          <tr key={venta.id} onClick={() => irAVentaDesdeHistorialProducto(venta)}>
+                            <td>{venta.tipoComprobante}<small>{venta.comprobante}</small></td>
+                            <td className="is-corta">{venta.fecha ? formatearFecha(venta.fecha) : '—'}<small>{venta.fecha ? formatearHora(venta.fecha) : ''}</small></td>
+                            <td>{venta.cliente}</td>
+                            <td className="is-corta">{venta.metodoPago}{resta !== undefined && <small className={resta > 0.009 ? 'is-debe' : ''}>{resta > 0.009 ? `Resta ${formatearDinero(resta)} del remito` : 'Remito pagado'}</small>}</td>
+                            <td className="is-num">{signo}{formatearCantidad(venta.cantidad)}</td>
+                            <td className="is-num">{formatearDinero(venta.precio)}</td>
+                            <td className="is-num"><b>{signo}{formatearDinero(venta.importe)}</b></td>
+                            <td className="is-acc" onClick={(e) => e.stopPropagation()}><button type="button" className="sf-w-btn is-fila" title="Ver en ventas" onClick={() => irAVentaDesdeHistorialProducto(venta)}>Ver</button></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </section>
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full min-w-[900px] text-left text-xs text-slate-600">
-                <thead className="bg-slate-900 text-[10px] font-black uppercase tracking-wider text-white"><tr><th className="px-3 py-3">Fecha</th><th className="px-3 py-3">Comprobante / remito</th><th className="px-3 py-3">Quién llevó</th><th className="px-3 py-3">Pago</th><th className="px-3 py-3 text-right">Cantidad</th><th className="px-3 py-3 text-right">Precio</th><th className="px-3 py-3 text-right">Importe</th><th className="px-3 py-3 text-right">Acción</th></tr></thead>
-                <tbody className="divide-y divide-slate-100 font-bold">
-                  {ventasProductoHistorial.map((venta) => <tr key={venta.id} className="hover:bg-violet-50/50"><td className="whitespace-nowrap px-3 py-3">{venta.fecha ? `${formatearFecha(venta.fecha)} ${formatearHora(venta.fecha)}` : '-'}</td><td className="px-3 py-3"><p className="font-black text-slate-900">{venta.tipoComprobante}</p><p className="text-[10px] font-black text-violet-700">{venta.comprobante}</p></td><td className="px-3 py-3 font-black text-slate-800">{venta.cliente}</td><td className="px-3 py-3"><span className={`rounded-md border px-2 py-1 text-[9px] font-black uppercase ${venta.esCuentaCorriente ? 'border-purple-200 bg-purple-50 text-purple-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{venta.metodoPago}</span>{venta.esCuentaCorriente && <p className="mt-1 text-[10px] font-black text-purple-700">{venta.pendiente > 0 ? `Pendiente ${formatearDinero(venta.pendiente)}` : 'Cuenta saldada'}</p>}</td><td className="whitespace-nowrap px-3 py-3 text-right">{formatearCantidad(venta.cantidad)}</td><td className="whitespace-nowrap px-3 py-3 text-right">{formatearDinero(venta.precio)}</td><td className="whitespace-nowrap px-3 py-3 text-right font-black text-emerald-700">{formatearDinero(venta.importe)}</td><td className="px-3 py-3 text-right"><button type="button" onClick={() => irAVentaDesdeHistorialProducto(venta)} className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-violet-700 hover:bg-violet-100"><ArrowRight size={13} /> Ver en ventas</button></td></tr>)}
-                  {!ventasProductoHistorial.length && <tr><td colSpan="8" className="px-4 py-12 text-center font-black text-slate-400">No hay ventas registradas para este producto.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {modalActivo === 'producto_compuesto_detalle' && resumenProductoCompuesto && (
         <Modal
@@ -38510,57 +38917,6 @@ function obtenerCategoriaProducto(producto) {
             </div>
           </div>
         </Modal>
-      )}
-
-      {menuContextualPresupuesto && posicionMenuContextualPresupuesto && (
-        <div
-          className="fixed z-[120] w-[230px] bg-white border border-gray-200 rounded-xl shadow-xl p-1.5"
-          style={{ left: `${posicionMenuContextualPresupuesto.left}px`, top: `${posicionMenuContextualPresupuesto.top}px` }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            className="w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-100"
-            onClick={() => {
-              if (menuContextualPresupuesto?.combo) {
-                abrirVentaDesdeCombo(menuContextualPresupuesto.combo);
-                setMenuContextualPresupuesto(null);
-                return;
-              }
-              if (!menuContextualPresupuesto?.presupuesto) return;
-              setMenuContextualPresupuesto(null);
-              setPresupuestoSeleccionado(menuContextualPresupuesto.presupuesto);
-              setIncluirImagenesPdf(false);
-              setIncluirLogoMarcaPresupuestoPdf(true);
-              setSoloPreciosPorItemPresupuestoPdf(false);
-              setModalActivo('opciones_presupuesto');
-            }}
-          >
-            {menuContextualPresupuesto?.combo ? 'Convertir en venta' : 'Ver opciones'}
-          </button>
-          <button
-            type="button"
-            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-emerald-700 hover:bg-emerald-50 ${menuContextualPresupuesto?.combo ? 'hidden' : ''}`}
-            onClick={() => {
-              if (!menuContextualPresupuesto?.presupuesto) return;
-              abrirPedidoCompraDesdePresupuesto(menuContextualPresupuesto.presupuesto);
-              setMenuContextualPresupuesto(null);
-            }}
-          >
-            Convertir en pedido
-          </button>
-          <button
-            type="button"
-            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-amber-700 hover:bg-amber-50 ${menuContextualPresupuesto?.combo ? 'hidden' : ''}`}
-            onClick={() => {
-              if (!menuContextualPresupuesto?.presupuesto) return;
-              abrirRemitoRDesdePresupuesto(menuContextualPresupuesto.presupuesto, menuContextualPresupuesto.presupuesto?.estado === 'pendiente_entrega');
-              setMenuContextualPresupuesto(null);
-            }}
-          >
-            Generar Remito R
-          </button>
-        </div>
       )}
 
       {avisoArchivoVisible && !exportacionArchivo?.activo && (
@@ -39401,9 +39757,9 @@ function obtenerCategoriaProducto(producto) {
               </div>
             </div>
 
-            <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl text-sm uppercase tracking-wider">
-              Confirmar Apertura
-            </button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="submit" className="sf-bud-new">Confirmar apertura</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -39465,9 +39821,9 @@ function obtenerCategoriaProducto(producto) {
               )}
             </div>
 
-            <button type="submit" className="w-full bg-slate-800 hover:bg-black text-white font-bold py-3 rounded-xl text-sm uppercase tracking-wider">
-              Guardar Cambios
-            </button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="submit" className="sf-bud-new">Guardar cambios</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -39556,9 +39912,9 @@ function obtenerCategoriaProducto(producto) {
               </div>
             )}
 
-            <button type="button" onClick={generarExportacionInventario} disabled={configExportInventario.alcance === 'categoria' && !configExportInventario.categoria} className="sf-imp-btn is-primary w-full">
-              {configExportInventario.tipo === 'catalogo_pdf' ? 'Generar Catálogo PDF' : 'Descargar Lista Excel'}
-            </button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="button" onClick={generarExportacionInventario} disabled={configExportInventario.alcance === 'categoria' && !configExportInventario.categoria} className="sf-bud-new">{configExportInventario.tipo === 'catalogo_pdf' ? 'Generar catálogo PDF' : 'Descargar lista Excel'}</button>
+            </PieVentanaSF>
           </div>
         </Modal>
       )}
@@ -40108,10 +40464,10 @@ function obtenerCategoriaProducto(producto) {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <button type="button" onClick={analizarActualizacionCostosProveedor} disabled={importandoCostosProveedor || !configCostosProveedor.proveedor || !filasCostosProveedor.length || !configCostosProveedor.columnaCodigo || !configCostosProveedor.columnaCosto} className="sm:w-2/5 border border-rose-200 bg-white hover:bg-rose-50 disabled:bg-gray-100 disabled:text-gray-400 text-rose-700 font-black py-3.5 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors">{importandoCostosProveedor && !vistaPreviaCostosProveedor ? 'Analizando...' : (vistaPreviaCostosProveedor ? 'Volver a analizar' : 'Analizar coincidencias')}</button>
-              <button type="button" onClick={aplicarActualizacionCostosProveedor} disabled={importandoCostosProveedor || !(vistaPreviaCostosProveedor?.filas || []).some((fila) => fila.estado === 'listo' && fila.seleccionado)} className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 text-white font-black py-3.5 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors">{importandoCostosProveedor && vistaPreviaCostosProveedor ? 'Actualizando...' : `Confirmar y actualizar ${(vistaPreviaCostosProveedor?.filas || []).filter((fila) => fila.estado === 'listo' && fila.seleccionado).length} costo(s)`}</button>
-            </div>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="button" onClick={analizarActualizacionCostosProveedor} disabled={importandoCostosProveedor || !configCostosProveedor.proveedor || !filasCostosProveedor.length || !configCostosProveedor.columnaCodigo || !configCostosProveedor.columnaCosto} className="sf-bud-btn">{importandoCostosProveedor && !vistaPreviaCostosProveedor ? 'Analizando...' : (vistaPreviaCostosProveedor ? 'Volver a analizar' : 'Analizar coincidencias')}</button>
+              <button type="button" onClick={aplicarActualizacionCostosProveedor} disabled={importandoCostosProveedor || !(vistaPreviaCostosProveedor?.filas || []).some((fila) => fila.estado === 'listo' && fila.seleccionado)} className="sf-bud-new">{importandoCostosProveedor && vistaPreviaCostosProveedor ? 'Actualizando...' : `Confirmar y actualizar ${(vistaPreviaCostosProveedor?.filas || []).filter((fila) => fila.estado === 'listo' && fila.seleccionado).length} costo(s)`}</button>
+            </PieVentanaSF>
           </div>
         </Modal>
       )}
@@ -40542,9 +40898,9 @@ function obtenerCategoriaProducto(producto) {
                 <p className="text-sm font-bold text-slate-500">Ingresá un código para detectar el producto. Si elegís proveedor, se toma estrictamente el código de ese proveedor.</p>
               )}
             </div>
-            <button type="submit" disabled={guardandoStockRapido || !productoStockRapidoDetectado} className="w-full h-12 rounded-xl bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-black uppercase tracking-wider transition-colors">
-              {guardandoStockRapido ? 'Actualizando...' : 'Sumar stock'}
-            </button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="submit" disabled={guardandoStockRapido || !productoStockRapidoDetectado} className="sf-bud-new">{guardandoStockRapido ? 'Actualizando...' : 'Sumar stock'}</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -40667,6 +41023,11 @@ function obtenerCategoriaProducto(producto) {
           onClose={() => { setCompraDirectaActiva(false); setSelectorInventarioPedidoCompraAbierto(false); setLibroImportacionCompra(null); setAnticiposVincularCompra([]); setPedidoOrigenRecepcion(null); setGananciaNuevosMapaConfirmado(null); setVistaPreviaGananciaNuevos(null); setGananciaNuevosParaTodos(''); setCompraDirectaSinIva(false); setModalActivo(null); }}
           customWidth="max-w-7xl"
           modalVariant="sf-purchase-modal"
+          footer={compraDirectaActiva ? null : (
+            <PieVentanaSF>
+              <button type="button" onClick={() => guardarPedidoCompra()} disabled={!itemsPedidoCompra.length || guardandoPedidoCompra} className="sf-bud-new">{guardandoPedidoCompra ? 'Guardando…' : 'Guardar pedido'}</button>
+            </PieVentanaSF>
+          )}
         >
           <div className="sf-purchase-workspace space-y-3 min-h-0 overflow-visible flex flex-col min-w-0">
             <div className="sf-purchase-details sf-pu">
@@ -40857,11 +41218,6 @@ function obtenerCategoriaProducto(producto) {
                     )}
                   </div>
                 )}
-                {!compraDirectaActiva && <div className="sf-pu-save">
-                  <button type="button" onClick={() => guardarPedidoCompra()} disabled={!itemsPedidoCompra.length || guardandoPedidoCompra} className="w-full sm:w-auto sm:min-w-[260px] bg-slate-800 hover:bg-black disabled:bg-slate-300 text-white font-black py-2 rounded-lg text-[10px] uppercase tracking-wider">
-                    Guardar pedido
-                  </button>
-                </div>}
               </div>
             </div>
 
@@ -40870,6 +41226,11 @@ function obtenerCategoriaProducto(producto) {
                 <div className="sf-purchase-item-header px-3 py-1.5 border-b border-slate-100 bg-slate-50">
                   <p className="sf-purchase-item-title text-[11px] font-black text-slate-700 uppercase tracking-wider" style={{ minWidth: 0, margin: 0 }}>{compraDirectaActiva ? 'Items de la compra' : 'Items del pedido'} ({itemsPedidoCompra.length})</p>
                   <div className="sf-purchase-actions-grid">
+                    <label className="sf-pu-desc-gral" title="Completa el descuento de todos los productos. Después podés cambiar uno en particular.">
+                      <span>Desc. gral.</span>
+                      <input type="text" inputMode="decimal" value={descGralCompra} placeholder="0" onChange={(e) => cambiarDescGralCompra(e.target.value)} aria-label="Descuento general, en porcentaje" />
+                      <span>%</span>
+                    </label>
                     {compraDirectaActiva && (
                       <div role="radiogroup" aria-label="Forma del IVA de los costos" className="flex items-center gap-1">
                         {[
@@ -42539,7 +42900,7 @@ function obtenerCategoriaProducto(producto) {
               <div className="sf-bq-summary">
                 <div className="sf-bq-sum-lines">
                   <div><span>Subtotal</span><strong>{formatearDinero(resumenPresupuestoActual.subtotalConDescuentos)}</strong></div>
-                  <div><span>Descuento general</span><strong>-{formatearDinero(resumenPresupuestoActual.descuentoGeneralMonto)}</strong></div>
+                  <div title="Descuento general"><span>Desc. general</span><strong>-{formatearDinero(resumenPresupuestoActual.descuentoGeneralMonto)}</strong></div>
                   {esAdminActual && <div className="is-sub"><span>Costo{resumenGananciaPresupuestoActual.fletePctAplicado > 0 ? ` (flete ${resumenGananciaPresupuestoActual.fletePctAplicado}%)` : ''}</span><strong>{formatearDinero(resumenGananciaPresupuestoActual.costoTotalConFlete)}</strong></div>}
                   {esAdminActual && <div className={`is-sub ${resumenGananciaPresupuestoActual.ganancia >= 0 ? 'is-pos' : 'is-neg'}`}><span>Ganancia</span><strong>{formatearDinero(resumenGananciaPresupuestoActual.ganancia)} ({resumenGananciaPresupuestoActual.margen.toFixed(1)}%)</strong></div>}
                 </div>
@@ -42548,8 +42909,8 @@ function obtenerCategoriaProducto(producto) {
             </div>
 
             <div className="sf-bq-footer">
-              <button type="button" className="sf-bud-btn" onClick={cancelarEdicionPresupuesto} disabled={guardandoPresupuesto}>Cancelar</button>
               <span className="sf-bq-hint">Ctrl + Enter para guardar</span>
+              <button type="button" className="sf-bud-btn" onClick={cancelarEdicionPresupuesto} disabled={guardandoPresupuesto}>Cancelar</button>
               <button type="submit" className="sf-bud-new sf-bq-save" disabled={guardandoPresupuesto}>{guardandoPresupuesto ? 'Guardando…' : (formPresupuesto.id ? 'Actualizar presupuesto' : 'Guardar presupuesto')}</button>
             </div>
           </form>
@@ -42895,7 +43256,9 @@ function obtenerCategoriaProducto(producto) {
                 })()}
               </div>
             )}
-            <button type="button" onClick={() => registrarMovimiento(null, modalActivo)} className={`w-full font-bold text-base py-3 px-4 rounded-xl mt-6 text-white shadow-sm transition-transform active:scale-95 uppercase tracking-wide ${modalActivo === 'venta' ? 'bg-green-600 hover:bg-green-700' : (modalActivo === 'ingreso_extra' ? 'bg-teal-600 hover:bg-teal-700' : (modalActivo === 'retiro_caja' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-red-600 hover:bg-red-700'))}`}>GUARDAR OPERACIÓN</button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="button" onClick={() => registrarMovimiento(null, modalActivo)} className="sf-bud-new">Guardar operación</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -42967,7 +43330,9 @@ function obtenerCategoriaProducto(producto) {
                 <p className="text-[10px] font-bold text-orange-700">Puedes ajustar monto y porcentaje según corresponda.</p>
               </div>
             )}
-            <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm py-3 px-4 rounded-xl mt-4 flex justify-center items-center gap-2 uppercase tracking-wide"><Save size={18} /> GUARDAR CORRECCIÓN</button>
+            <PieVentanaSF onCancelar={() => { setModalActivo(null); setMovimientoAEditar(null); }}>
+              <button type="submit" className="sf-bud-new"><Save size={16} /> Guardar corrección</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -42994,7 +43359,9 @@ function obtenerCategoriaProducto(producto) {
                 </div>
               </div>
             )}
-            <button type="submit" className="w-full bg-gray-900 text-white font-bold py-3 px-4 rounded-xl mt-4 flex justify-center items-center gap-2 text-sm uppercase tracking-wide"><Lock size={18} /> FINALIZAR TURNO AHORA</button>
+            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+              <button type="submit" className="sf-bud-new"><Lock size={16} /> Finalizar turno</button>
+            </PieVentanaSF>
           </form>
         </Modal>
       )}
@@ -43164,93 +43531,52 @@ function obtenerCategoriaProducto(producto) {
         </Modal>
       )}
 
-      {modalActivo === 'cliente_detalle' && clienteSeleccionado && puedeVerClienteEnCuentas(clienteSeleccionado) && (
+      {(modalActivo === 'cliente_detalle' || VENTANAS_SOBRE_LA_CUENTA.includes(modalActivo) || (cuentaDeFondoRef.current === clienteSeleccionado?.id && VENTANAS_DESDE_LA_CUENTA.includes(modalActivo))) && clienteSeleccionado && puedeVerClienteEnCuentas(clienteSeleccionado) && (
         <Modal
-          titulo="Cuenta Corriente del Cliente"
+          titulo={clienteSeleccionado.nombre || 'Cuenta corriente'}
           onClose={() => { setReciboCobroSeleccionado(null); setFacturacionCuentaCorriente(null); setFormFacturaCuentaCorriente(crearFormularioFacturaCuentaCorrienteVacio()); setMostrarSeguimientoCuenta(false); setModalActivo(null); setClienteSeleccionado(null); }}
           fullScreen
-          extraClases="sf-client-account-modal"
+          extraClases="sf-w-modal"
         >
-          <div className="sf-client-account-layout space-y-3">
+          <div className="sf-w is-ventana">
             {(() => {
               const estado = estadoCuentaClientes[clienteSeleccionado.id] || {};
-              const semaforo = obtenerSemaforoEstadoCuenta(estado);
-              const saldoClass = semaforo.saldoClass;
-              const estadoTexto = semaforo.estadoTexto;
-              const estadoBadgeClass = semaforo.badgeClass;
-              const puedeAbonar = Boolean(estado.tieneDeuda || Number(estado.saldoPendiente ?? 0) > 0.009 || Number(estado.saldoFavor ?? 0) > 0.009);
               const saldoPendiente = Math.max(0, Number(estado.saldoPendiente ?? saldoPendienteClienteSeleccionado ?? 0));
-              const recordatorios = Number(clienteSeleccionado.recordatoriosWhatsappEnviados || 0);
+              const saldoFavor = Number(estado.saldoFavor || 0);
+              const puedeAbonar = Boolean(estado.tieneDeuda || saldoPendiente > 0.009 || saldoFavor > 0.009);
+              const avisos = Number(clienteSeleccionado.recordatoriosWhatsappEnviados || 0);
+              const limite = Number(clienteSeleccionado.limiteCuentaCorriente || 0);
+              const vencidos = Number(estado.cantidadRemitosVencidos || 0);
+              const plazo = Number(clienteSeleccionado.plazoCuentaCorrienteDias || 0);
+              const aumentos = usuarioTieneRolAdministrador(usuarioActual) ? actualizacionesPrecioPendientesCliente.length : 0;
+              const seguimientos = seguimientosCuentaCorriente.filter((item) => item.clienteId === clienteSeleccionado.id).length;
               return (
-              <>
-            <div className="sf-ca-head">
-              <div className="sf-ca-top">
-                <span className="sf-ca-avatar">{(clienteSeleccionado.nombre || '?').trim().slice(0, 2).toUpperCase()}</span>
-                <div className="sf-ca-ident">
-                  <h3>{clienteSeleccionado.nombre}</h3>
-                  <p>{obtenerNumeroClienteTexto(clienteSeleccionado)} · {clienteSeleccionado.whatsapp || 'Sin WhatsApp registrado'} · Condición fiscal: {textoCondicionFiscalCliente(clienteSeleccionado)}</p>
-                </div>
-                <div className="sf-ca-actions">
-                  <button type="button" onClick={() => abrirCobroCliente(clienteSeleccionado)} className="sf-ca-btn sf-ca-btn-primary"><ArrowRight size={15} /> Registrar cobro</button>
-                  <button type="button" disabled={remitosFacturablesClienteSeleccionado.length === 0} onClick={() => abrirFacturacionVariosCliente(clienteSeleccionado)} className="sf-ca-btn"><FilePlus2 size={15} /> Facturar varios</button>
-                  <button type="button" onClick={() => setModalActivo('facturas_cliente')} className="sf-ca-btn"><FileText size={15} /> Facturas ({facturasClienteSeleccionado.length})</button>
-                  <button type="button" onClick={() => enviarRecordatorioCliente(clienteSeleccionado, estado)} disabled={!estado.tieneDeuda} className="sf-ca-btn"><Send size={15} /> Recordatorio ({recordatorios})</button>
-                  <button
-                    type="button"
-                    onClick={() => alternarNoMolestarCliente(clienteSeleccionado)}
-                    className={`sf-ca-btn ${clienteSeleccionado?.noMolestarWhatsapp ? 'is-silenciado' : ''}`}
-                    title={clienteSeleccionado?.noMolestarWhatsapp
-                      ? 'Hoy no aparece en la lista de recordatorios. Tocá para volver a incluirlo.'
-                      : 'Sacarlo de la lista de recordatorios automáticos'}
-                  >
-                    <Bell size={15} /> {clienteSeleccionado?.noMolestarWhatsapp ? 'No molestar activo' : 'No molestar'}
-                  </button>
-                  <button type="button" onClick={() => setMostrarSeguimientoCuenta((actual) => !actual)} aria-pressed={mostrarSeguimientoCuenta} className={`sf-ca-btn ${mostrarSeguimientoCuenta ? 'is-on' : ''}`}><Bell size={15} /> Seguimiento ({seguimientosCuentaCorriente.filter((item) => item.clienteId === clienteSeleccionado.id).length})</button>
-                  <button type="button" onClick={() => abrirWidgetCuentaCorrienteDisplay(clienteSeleccionado, estado)} disabled={!puedeAbonar} className="sf-ca-btn"><Monitor size={15} /> Display deuda</button>
-                  {(() => {
-                    const actualizacionesPrecio = actualizacionesPrecioPendientesCliente;
-                    const puedeActualizarPrecios = usuarioTieneRolAdministrador(usuarioActual);
-                    const esAdminCuenta = (usuarioActual?.rol || '').toLowerCase() === 'admin';
-                    return (
-                      <details className="sf-client-more sf-ca-more">
-                        <summary className="sf-ca-btn sf-ca-btn-icon" title="Más acciones" aria-label="Más acciones">⋯{puedeActualizarPrecios && actualizacionesPrecio.length > 0 && <span className="sf-ca-dot" aria-hidden="true" />}</summary>
-                        <div className="sf-client-more-menu">
-                          <button type="button" onClick={() => abrirFormularioCliente(clienteSeleccionado)}><Edit2 size={14} /> Editar cliente</button>
-                          <button type="button" onClick={() => ejecutarConCarga('Generando el resumen de cuenta…', () => descargarResumenCuentaClientePdf(clienteSeleccionado))}><Download size={14} /> PDF resumen</button>
-                          {esAdminCuenta && <button type="button" onClick={() => abrirRecargosCliente(clienteSeleccionado)}><AlertCircle size={14} /> Recargos</button>}
-                          <button type="button" disabled={!puedeActualizarPrecios || actualizacionesPrecio.length === 0} onClick={() => aplicarActualizacionPreciosCuentaCliente()} aria-label={actualizacionesPrecio.length ? 'Aplicar los aumentos pendientes de los productos vinculados por código' : 'No hay productos pendientes con aumento de precio'}><RefreshCw size={14} /> Actualizar precios ({actualizacionesPrecio.length})</button>
-                        </div>
-                      </details>
-                    );
-                  })()}
-                </div>
-              </div>
-              <div className="sf-ca-kpis">
-                <div className="sf-ca-kpi sf-ca-kpi-main">
-                  <span>{estado.tieneDeuda ? 'Saldo pendiente' : (Number(estado.saldoFavor || 0) > 0.009 ? 'Saldo a favor' : 'Estado de cuenta')}</span>
-                  {!estado.tieneDeuda && Number(estado.saldoFavor || 0) <= 0.009 ? (
-                    <strong className="sf-ca-ok">Al día sin saldo</strong>
-                  ) : !estado.tieneDeuda ? (
-                    <strong className="sf-ca-ok">{formatearDinero(estado.saldoFavor)}</strong>
-                  ) : (
-                    <strong className={saldoClass}>{formatearDinero(saldoPendiente)} <em className={`sf-ca-chip ${estadoBadgeClass}`}>{estadoTexto}</em></strong>
-                  )}
-                </div>
-                <div className="sf-ca-kpi">
-                  <span>Límite asignado</span>
-                  <strong>{Number(clienteSeleccionado.limiteCuentaCorriente || 0) > 0 ? formatearDinero(clienteSeleccionado.limiteCuentaCorriente) : 'Sin límite'}</strong>
-                </div>
-                <div className="sf-ca-kpi">
-                  <span>Disponible</span>
-                  <strong>{Number(clienteSeleccionado.limiteCuentaCorriente || 0) > 0 ? formatearDinero(Math.max(0, Number(clienteSeleccionado.limiteCuentaCorriente) - saldoPendiente)) : 'Sin límite'}</strong>
-                </div>
-                <div className={`sf-ca-kpi ${Number(estado.cantidadRemitosVencidos || 0) > 0 ? 'is-alert' : ''}`}>
-                  <span>Remitos vencidos</span>
-                  <strong>{Number(estado.cantidadRemitosVencidos || 0)}{Number(clienteSeleccionado.plazoCuentaCorrienteDias || 0) > 0 && <small> · plazo {clienteSeleccionado.plazoCuentaCorrienteDias} días</small>}</strong>
-                </div>
-              </div>
-            </div>
-              </>
+                <>
+                  <div className="sf-w-ident">
+                    <p>{obtenerNumeroClienteTexto(clienteSeleccionado)} · {clienteSeleccionado.whatsapp || 'Sin WhatsApp'} · {textoCondicionFiscalCliente(clienteSeleccionado)}</p>
+                    <div className="sf-w-head-acciones">
+                      <MenuFilaSF texto="Más">
+                        <button type="button" role="menuitem" onClick={() => setMostrarSeguimientoCuenta((actual) => !actual)}><MessageSquare size={16} /> Seguimiento ({seguimientos})</button>
+                        <button type="button" role="menuitem" onClick={() => alternarNoMolestarCliente(clienteSeleccionado)}><Bell size={16} /> {clienteSeleccionado?.noMolestarWhatsapp ? 'Volver a avisarle' : 'No molestar'}</button>
+                        <button type="button" role="menuitem" disabled={!puedeAbonar} onClick={() => abrirWidgetCuentaCorrienteDisplay(clienteSeleccionado, estado)}><Monitor size={16} /> Mostrar deuda en pantalla</button>
+                        <button type="button" role="menuitem" onClick={() => abrirFormularioCliente(clienteSeleccionado)}><Edit2 size={16} /> Editar cliente</button>
+                        {(usuarioActual?.rol || '').toLowerCase() === 'admin' && <button type="button" role="menuitem" onClick={() => abrirRecargosCliente(clienteSeleccionado)}><AlertCircle size={16} /> Recargos</button>}
+                      </MenuFilaSF>
+                      {aumentos > 0 && <button type="button" className="sf-w-btn is-precio" onClick={() => aplicarActualizacionPreciosCuentaCliente()} title="Aplicar los aumentos pendientes de los productos de esta cuenta"><RefreshCw size={16} /> Actualizar precios ({aumentos})</button>}
+                      <button type="button" className="sf-w-btn" disabled={!estado.tieneDeuda} onClick={() => enviarRecordatorioCliente(clienteSeleccionado, estado)}><Send size={16} /> Recordatorio{avisos > 0 ? ` (${avisos})` : ''}</button>
+                      <button type="button" className="sf-w-btn" onClick={() => setModalActivo('facturas_cliente')}><FileText size={16} /> Facturas ({facturasClienteSeleccionado.length})</button>
+                      <button type="button" className="sf-w-btn" disabled={remitosFacturablesClienteSeleccionado.length === 0 && conceptosFacturables.length === 0} onClick={() => abrirFacturacionVariosCliente(clienteSeleccionado)}><FilePlus2 size={16} /> Facturar varios</button>
+                      <button type="button" className="sf-w-btn is-primary" onClick={() => abrirCobroCliente(clienteSeleccionado)}>Registrar cobro</button>
+                    </div>
+                  </div>
+                  <TotalesSF items={[
+                    estado.tieneDeuda
+                      ? { etiqueta: 'Saldo pendiente', valor: formatearDinero(saldoPendiente), nota: Number(estado.diasDeuda) > 0 ? `${formatearTextoDias(estado.diasDeuda)} de atraso` : 'Sin atraso' }
+                      : (saldoFavor > 0.009 ? { etiqueta: 'Saldo a favor', valor: formatearDinero(saldoFavor), tono: 'ok' } : { etiqueta: 'Saldo pendiente', valor: formatearDinero(0), nota: 'Al día' }),
+                    { etiqueta: 'Remitos vencidos', valor: vencidos, tono: vencidos > 0 ? 'rojo' : '', nota: plazo > 0 ? `Plazo de ${formatearTextoDias(plazo)}` : 'Sin plazo asignado' },
+                    { etiqueta: 'Límite de cuenta', valor: limite > 0 ? formatearDinero(limite) : 'Sin límite', nota: limite > 0 ? `Disponible ${formatearDinero(Math.max(0, limite - saldoPendiente))}` : '' }
+                  ]} />
+                </>
               );
             })()}
 
@@ -43258,167 +43584,83 @@ function obtenerCategoriaProducto(producto) {
               const seguimientosCliente = seguimientosCuentaCorriente.filter((item) => item.clienteId === clienteSeleccionado.id);
               const estadoLabel = (valor = '') => ({ promesa_pago: 'Prometió pagar', requiere_seguimiento: 'Volver a contactar', sin_respuesta: 'Sin respuesta', desacuerdo: 'Reclamo o desacuerdo', pago_informado: 'Informó un pago', enviado: 'Recordatorio enviado' }[valor] || 'Seguimiento');
               return (
-                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-indigo-200 bg-indigo-100/70 flex flex-col md:flex-row md:items-center justify-between gap-2">
-                    <div><h4 className="text-sm font-black uppercase tracking-wider text-indigo-950">Notificaciones y seguimiento</h4><p className="text-[11px] font-bold text-indigo-700">Registro de recordatorios, respuestas, promesas de pago y próximos contactos.</p></div>
-                    <span className="self-start md:self-auto rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-[10px] font-black uppercase text-indigo-700">{seguimientosCliente.length} registro(s)</span>
-                  </div>
-                  <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] gap-0">
-                    <form onSubmit={guardarRespuestaSeguimientoCuenta} className="p-4 space-y-3 bg-white border-b xl:border-b-0 xl:border-r border-indigo-100">
-                      <div><p className="text-xs font-black uppercase tracking-wider text-slate-800">Registrar respuesta del cliente</p><p className="text-[10px] font-bold text-slate-500 mt-0.5">También sirve para llamadas, visitas o acuerdos presenciales.</p></div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">Canal</label><SelectSF value={formSeguimientoCuenta.canal} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, canal: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="whatsapp">WhatsApp</option><option value="telefono">Teléfono</option><option value="presencial">Presencial</option><option value="email">Correo electrónico</option></SelectSF></div>
-                        <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">Resultado</label><SelectSF value={formSeguimientoCuenta.estado} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, estado: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="promesa_pago">Prometió pagar</option><option value="requiere_seguimiento">Volver a contactar</option><option value="sin_respuesta">Sin respuesta</option><option value="pago_informado">Informó un pago</option><option value="desacuerdo">Reclamo o desacuerdo</option><option value="otro">Otro</option></SelectSF></div>
+                <section className="sf-w-panel sf-w-seg">
+                  <div className="sf-w-barra"><h3>Seguimiento</h3><span className="sf-w-nota">{seguimientosCliente.length} {seguimientosCliente.length === 1 ? 'registro' : 'registros'}</span><button type="button" className="sf-w-btn" onClick={() => setMostrarSeguimientoCuenta(false)}>Cerrar</button></div>
+                  <div className="sf-w-seg-cols">
+                    <form onSubmit={guardarRespuestaSeguimientoCuenta}>
+                      <div className="sf-w-dos">
+                        <div className="sf-w-campo"><span>Canal</span><SelectSF value={formSeguimientoCuenta.canal} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, canal: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="whatsapp">WhatsApp</option><option value="telefono">Teléfono</option><option value="presencial">Presencial</option><option value="email">Correo electrónico</option></SelectSF></div>
+                        <div className="sf-w-campo"><span>Resultado</span><SelectSF value={formSeguimientoCuenta.estado} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, estado: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="promesa_pago">Prometió pagar</option><option value="requiere_seguimiento">Volver a contactar</option><option value="sin_respuesta">Sin respuesta</option><option value="pago_informado">Informó un pago</option><option value="desacuerdo">Reclamo o desacuerdo</option><option value="otro">Otro</option></SelectSF></div>
                       </div>
-                      <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">¿Qué respondió o qué acordaron?</label><textarea value={formSeguimientoCuenta.respuesta} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, respuesta: e.target.value }))} rows={3} placeholder="Ej.: La semana que viene paso a cancelar el saldo." className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">Compromiso de pago</label><input type="date" value={formSeguimientoCuenta.compromisoFecha} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, compromisoFecha: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-                        <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">Próximo seguimiento</label><input type="date" value={formSeguimientoCuenta.proximoSeguimiento} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, proximoSeguimiento: e.target.value }))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" /></div>
+                      <div className="sf-w-campo"><span>¿Qué respondió o qué acordaron?</span><textarea value={formSeguimientoCuenta.respuesta} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, respuesta: e.target.value }))} rows={3} placeholder="Ej.: La semana que viene paso a cancelar el saldo." /></div>
+                      <div className="sf-w-dos">
+                        <div className="sf-w-campo"><span>Compromiso de pago</span><input type="date" value={formSeguimientoCuenta.compromisoFecha} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, compromisoFecha: e.target.value }))} /></div>
+                        <div className="sf-w-campo"><span>Próximo seguimiento</span><input type="date" value={formSeguimientoCuenta.proximoSeguimiento} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, proximoSeguimiento: e.target.value }))} /></div>
                       </div>
-                      <div><label className="block text-[9px] font-black uppercase tracking-wider text-slate-500 mb-1">Observaciones internas</label><input value={formSeguimientoCuenta.observaciones} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, observaciones: e.target.value }))} placeholder="Dato interno opcional" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-                      <button type="submit" disabled={guardandoSeguimientoCuenta || !textoSeguroTrim(formSeguimientoCuenta.respuesta, '')} className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 px-4 py-3 text-xs font-black uppercase tracking-wider text-white">{guardandoSeguimientoCuenta ? 'Guardando...' : 'Guardar respuesta y compromiso'}</button>
+                      <div className="sf-w-campo"><span>Observaciones internas</span><input value={formSeguimientoCuenta.observaciones} onChange={(e) => setFormSeguimientoCuenta((prev) => ({ ...prev, observaciones: e.target.value }))} placeholder="Dato interno opcional" /></div>
+                      <button type="submit" disabled={guardandoSeguimientoCuenta || !textoSeguroTrim(formSeguimientoCuenta.respuesta, '')} className="sf-w-btn is-primary">{guardandoSeguimientoCuenta ? 'Guardando...' : 'Guardar respuesta y compromiso'}</button>
                     </form>
-                    <div className="max-h-[430px] overflow-y-auto custom-scrollbar divide-y divide-indigo-100">
+                    <ul>
                       {seguimientosCliente.length ? seguimientosCliente.map((item) => {
                         const esEnvio = item.tipo === 'recordatorio_enviado';
-                        const fechaSeguimiento = item.fecha ? new Date(item.fecha) : null;
-                        const fechaValida = fechaSeguimiento && !Number.isNaN(fechaSeguimiento.getTime());
-                        return <div key={item.id} className="p-4 bg-white hover:bg-indigo-50/30">
-                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2"><div className="flex items-center gap-2 flex-wrap"><span className={`rounded-full px-2 py-1 text-[9px] font-black uppercase ${esEnvio ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}`}>{esEnvio ? 'Mensaje enviado' : 'Respuesta registrada'}</span><span className="text-[10px] font-black uppercase text-slate-500">{estadoLabel(item.estado)} · {item.canal || 'WhatsApp'}</span></div><span className="text-[10px] font-bold text-slate-500 whitespace-nowrap">{fechaValida ? `${fechaSeguimiento.toLocaleDateString('es-AR')} ${fechaSeguimiento.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : '-'}</span></div>
-                          {esEnvio ? <p className="mt-2 whitespace-pre-line rounded-xl bg-slate-50 border border-slate-100 p-3 text-[11px] font-medium text-slate-700 max-h-32 overflow-y-auto">{item.mensaje || 'Recordatorio de saldo enviado.'}</p> : <p className="mt-2 text-sm font-bold text-slate-900">“{item.respuesta}”</p>}
-                          <div className="mt-2 flex flex-wrap gap-2 text-[10px] font-bold"><span className="rounded-lg bg-slate-100 px-2 py-1 text-slate-600">Saldo: {formatearDinero(item.saldoAlMomento || 0)}</span>{item.compromisoFecha && <span className="rounded-lg bg-emerald-100 px-2 py-1 text-emerald-800">Pagaría: {formatearFecha(`${item.compromisoFecha}T12:00:00`)}</span>}{item.proximoSeguimiento && <span className="rounded-lg bg-amber-100 px-2 py-1 text-amber-800">Contactar: {formatearFecha(`${item.proximoSeguimiento}T12:00:00`)}</span>}</div>
-                          {(item.observaciones || item.usuarioNombre) && <p className="mt-2 text-[10px] font-bold text-slate-500">{item.observaciones ? `${item.observaciones} · ` : ''}Registrado por {item.usuarioNombre || 'Sistema'}</p>}
-                        </div>;
-                      }) : <div className="p-10 text-center text-slate-400"><Bell size={30} className="mx-auto mb-2 opacity-40"/><p className="text-sm font-black text-slate-600">Todavía no hay seguimientos.</p><p className="mt-1 text-[11px] font-bold">Al enviar el próximo recordatorio quedará guardado acá.</p></div>}
-                    </div>
+                        const datos = [estadoLabel(item.estado), item.canal || 'WhatsApp', `Saldo ${formatearDinero(item.saldoAlMomento || 0)}`, item.compromisoFecha ? `Pagaría el ${formatearFecha(`${item.compromisoFecha}T12:00:00`)}` : '', item.proximoSeguimiento ? `Contactar el ${formatearFecha(`${item.proximoSeguimiento}T12:00:00`)}` : '', item.observaciones, `Registró ${item.usuarioNombre || 'Sistema'}`].filter(Boolean).join(' · ');
+                        return (
+                          <li key={item.id}>
+                            <b>{esEnvio ? 'Mensaje enviado' : 'Respuesta del cliente'}</b> <span className="sf-w-nota">{item.fecha ? `${formatearFecha(item.fecha)} · ${formatearHora(item.fecha)}` : ''}</span>
+                            <p>{esEnvio ? (item.mensaje || 'Recordatorio de saldo enviado.') : `«${item.respuesta}»`}</p>
+                            <span className="sf-w-nota">{datos}</span>
+                          </li>
+                        );
+                      }) : <li className="sf-w-vacio">Todavía no hay seguimientos.</li>}
+                    </ul>
                   </div>
-                </div>
+                </section>
               );
             })()}
 
-            {false && (() => {
-              const estado = estadoCuentaClientes[clienteSeleccionado.id] || {};
-              const remitosCuenta = (estado.cargosProcesados || []).filter((cargo) => cargo?.tipo !== 'actualizacion_precio_cc' && !esRecargoMoraMovimiento(cargo));
-              const pagosCuenta = (movimientosClienteSeleccionadoVisibles || []).filter((mov) => mov.tipo === 'cobro');
-              return (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50/40 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-amber-200"><h4 className="text-sm font-black uppercase tracking-wider text-amber-900">Remitos y facturas</h4><p className="text-[11px] font-bold text-amber-700">Cada comprobante, su saldo y la factura B relacionada.</p></div>
-                    <div className="max-h-72 overflow-y-auto divide-y divide-amber-100">{remitosCuenta.length ? remitosCuenta.map((cargo) => { const factura = facturasClienteSeleccionado.find((item) => item.id === cargo?.detallesPago?.facturaId || (Array.isArray(item?.remitoIds) && item.remitoIds.includes(cargo.id))); const aplicaciones = Array.isArray(cargo.pagosAplicados) ? cargo.pagosAplicados : []; return <div key={`cc-remito-resumen-${cargo.id}`} className="px-4 py-3 bg-white"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-black text-slate-900">{cargo.detallesPago?.tipoComprobante === 'factura_b' ? 'Factura B' : (cargo.detallesPago?.tipoComprobante === 'remito_r' ? 'Remito R' : 'Remito X')} · {cargo.detallesPago?.numeroComprobante || cargo.descripcion || '-'}</p><p className="text-[10px] font-bold text-slate-500">{cargo.fecha ? formatearFecha(cargo.fecha) : '-'} · Total {formatearDinero(cargo.monto || 0)}</p></div><span className={`rounded-full px-2 py-1 text-[9px] font-black uppercase ${Number(cargo.pendiente || 0) > 0.009 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{Number(cargo.pendiente || 0) > 0.009 ? `Debe ${formatearDinero(cargo.pendiente)}` : 'Saldado'}</span></div>{factura && <p className="mt-1 text-[10px] font-black text-blue-700">Factura B relacionada: {factura.numeroFactura || factura.numero || factura.id}</p>}{aplicaciones.length ? <p className="mt-1 text-[10px] font-bold text-emerald-700">Pagos aplicados: {aplicaciones.map((aplicacion) => `${formatearDinero(aplicacion.monto || 0)} · ${formatearFecha(aplicacion.fecha)}`).join(' | ')}</p> : <p className="mt-1 text-[10px] font-bold text-slate-400">Sin pagos aplicados</p>}</div>; }) : <p className="p-6 text-center text-xs font-bold text-slate-400">No hay remitos o facturas en cuenta corriente.</p>}</div>
+            {presupuestosPendientesClienteSeleccionado.length > 0 && (
+              <section className="sf-w-panel sf-w-entregas">
+                <div className="sf-w-barra"><h3>Entregas pendientes ({presupuestosPendientesClienteSeleccionado.length})</h3></div>
+                {presupuestosPendientesClienteSeleccionado.map(({ presupuesto, entrega }) => (
+                  <div key={`cc-pend-${presupuesto.id}`} className="sf-w-entrega">
+                    <p>{obtenerNumeroPresupuestoTexto(presupuesto)} · {formatearFecha(presupuesto?.fecha)} · Faltan {formatearCantidad(entrega?.totalPendiente || 0)} unidades
+                      <small>{(entrega?.pendientes || []).slice(0, 5).map((item) => `${textoSeguroTrim(item?.descripcion, 'Ítem')}: ${formatearCantidad(item?.pendienteEntrega || 0)} ${textoSeguroTrim(item?.unidad, 'unid')}`).join(' · ')}{(entrega?.pendientes || []).length > 5 ? ` · y ${entrega.pendientes.length - 5} más` : ''}</small>
+                    </p>
+                    <button type="button" className="sf-w-btn" onClick={() => setPendienteEntregaPreview({ presupuesto, entrega })}>Ver faltante</button>
+                    <button type="button" className="sf-w-btn" onClick={() => abrirRemitoRDesdePresupuesto(presupuesto, true)}>Terminar entrega</button>
                   </div>
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-emerald-200"><h4 className="text-sm font-black uppercase tracking-wider text-emerald-900">Pagos recibidos</h4><p className="text-[11px] font-bold text-emerald-700">Cada cobro y a qué remito o factura se aplicó.</p></div>
-                    <div className="max-h-72 overflow-y-auto divide-y divide-emerald-100">{pagosCuenta.length ? pagosCuenta.map((pago) => { const recibo = pago.detallesPago?.recibo || {}; const itemsAplicados = Array.isArray(recibo.itemsAplicados) ? recibo.itemsAplicados : []; const facturaExterna = recibo.facturaExternaNumero || pago.detallesPago?.facturaExternaNumero || ''; return <div key={`cc-pago-resumen-${pago.id}`} className="px-4 py-3 bg-white"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-black text-slate-900">{recibo.numero || 'Recibo'} · {formatearFecha(pago.fecha)}</p><p className="text-[10px] font-bold text-slate-500">{obtenerEtiquetaMetodoPago(pago.metodoPago)}</p></div><span className="text-sm font-black text-emerald-700">{formatearDinero(pago.monto || 0)}</span></div>{itemsAplicados.length ? <p className="mt-1 text-[10px] font-bold text-emerald-700">Aplicado a: {itemsAplicados.map((item) => `${item.numeroRemito || item.descripcion || 'Remito'} (${formatearDinero(item.aplicado || 0)})`).join(' · ')}</p> : <p className="mt-1 text-[10px] font-bold text-amber-700">Pago sin imputación detallada</p>}{facturaExterna && <p className="mt-1 text-[10px] font-black text-blue-700">Factura B informada: {facturaExterna}</p>}</div>; }) : <p className="p-6 text-center text-xs font-bold text-slate-400">No hay pagos recibidos registrados.</p>}</div>
-                  </div>
-                </div>
-              );
-            })()}
+                ))}
+              </section>
+            )}
 
-            <div className="sf-client-account-history-card bg-white border border-gray-200 rounded-2xl overflow-hidden">
-              {presupuestosPendientesClienteSeleccionado.length > 0 && (
-                <div className="border-b border-amber-100 bg-amber-50/50">
-                  <div className="px-4 py-3 border-b border-amber-100 flex items-center justify-between gap-2">
-                    <div>
-                      <h4 className="text-sm font-black text-amber-900 uppercase tracking-wider">Entregas pendientes</h4>
-                      <p className="text-[11px] font-bold text-amber-700">Lo pendiente de este cliente también queda visible acá, dentro de su cuenta.</p>
-                    </div>
-                    <span className="px-2 py-1 rounded-md bg-white border border-amber-200 text-amber-700 text-[10px] font-black uppercase tracking-wider">
-                      {presupuestosPendientesClienteSeleccionado.length}
-                    </span>
-                  </div>
-                  <div className="divide-y divide-amber-100">
-                    {presupuestosPendientesClienteSeleccionado.map(({ presupuesto, entrega }) => (
-                      <div key={`cc-pend-${presupuesto.id}`} className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-200">
-                              Pendiente de entrega
-                            </span>
-                            <span className="text-[10px] font-bold text-gray-500">
-                              {obtenerNumeroPresupuestoTexto(presupuesto)} · {formatearFecha(presupuesto?.fecha)}
-                            </span>
-                          </div>
-                          <p className="text-sm font-black text-gray-900 mt-1">
-                            Faltan {formatearCantidad(entrega?.totalPendiente || 0)} unidad(es)
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {(entrega?.pendientes || []).slice(0, 5).map((item) => (
-                              <span
-                                key={`cc-pend-chip-${presupuesto.id}-${item.id}`}
-                                className="px-2 py-0.5 rounded-md bg-white border border-amber-200 text-amber-800 text-[10px] font-black uppercase tracking-wider"
-                              >
-                                {textoSeguroTrim(item?.descripcion, 'Ítem')}: {formatearCantidad(item?.pendienteEntrega || 0)} {textoSeguroTrim(item?.unidad, 'unid')}
-                              </span>
-                            ))}
-                            {(entrega?.pendientes || []).length > 5 && (
-                              <span className="text-[10px] font-black text-gray-500">+{entrega.pendientes.length - 5}</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-start sm:justify-end gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => setPendienteEntregaPreview({ presupuesto, entrega })}
-                            className="px-2 py-1 rounded-md border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors text-[10px] font-black uppercase tracking-wider"
-                          >
-                            Ver faltante
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => abrirRemitoRDesdePresupuesto(presupuesto, true)}
-                            className="px-2 py-1 rounded-md border border-amber-200 text-amber-800 bg-amber-100 hover:bg-amber-200 transition-colors text-[10px] font-black uppercase tracking-wider"
-                          >
-                            Terminar entrega
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="sf-ca-hist-head">
-                <div className="sf-ca-hist-title">
-                  <h4>Historial de la cuenta</h4>
-                  <span className="sf-ca-hist-count">{movimientosClienteSeleccionadoFiltrados.length} de {filtroMovCuenta === 'ajustes' ? resumenMovCuenta.ajustes : movimientosClienteSeleccionadoVisibles.length - resumenMovCuenta.ajustesOcultos}</span>
-                </div>
-                <div className="sf-ca-sumbar">
-                  <span>Remitos <strong>{formatearDinero(resumenMovCuenta.cargado)}</strong></span>
-                  <span>Cobrado <strong className="sf-ca-pos">{formatearDinero(resumenMovCuenta.cobrado)}</strong></span>
-                  <span>Impagos <strong className={resumenMovCuenta.pendientes ? 'sf-ca-neg' : ''}>{resumenMovCuenta.pendientes}</strong></span>
-                </div>
+            <section className="sf-w-panel is-lista">
+              <PestanasSF
+                etiqueta="Filtrar movimientos"
+                valor={filtroMovCuenta}
+                onChange={setFiltroMovCuenta}
+                opciones={[['todos', 'Todos'], ['pendientes', 'Impagos'], ['remitos', 'Remitos'], ['cobros', 'Cobros'], ...(resumenMovCuenta.ajustes > 0 ? [['ajustes', 'Ajustes de precio']] : []), ...((usuarioActual?.rol || '').toLowerCase() === 'admin' ? [['recargos', 'Recargos']] : [])].map(([valor, texto]) => ({ valor, texto: resumenMovCuenta[valor] ? `${texto} (${resumenMovCuenta[valor]})` : texto }))}
+              />
+              <div className="sf-w-barra">
+                <label className="sf-w-buscar"><Search size={16} /><input type="text" value={busquedaMovCuenta} onChange={(e) => setBusquedaMovCuenta(e.target.value)} placeholder="Buscar remito, producto, importe o fecha" aria-label="Buscar movimiento" /></label>
+                <SelectSF aria-label="Período" value={periodoMovCuenta} onChange={(e) => setPeriodoMovCuenta(e.target.value)}>
+                  <option value="todo">Todo el período</option>
+                  <option value="30">Últimos 30 días</option>
+                  <option value="90">Últimos 90 días</option>
+                  <option value="365">Último año</option>
+                </SelectSF>
+                <span className="sf-w-nota">Remitos {formatearDinero(resumenMovCuenta.cargado)} · Cobrado {formatearDinero(resumenMovCuenta.cobrado)}</span>
+                <MenuFilaSF texto="Descargar" icono={Download}>
+                  <button type="button" role="menuitem" onClick={() => descargarResumenCuentaClientePdf(clienteSeleccionado)}><FileText size={16} /> Resumen en PDF</button>
+                  <button type="button" role="menuitem" disabled={!movimientosClienteSeleccionadoFiltrados.length} onClick={() => descargarCsvSimple(`cuenta_corriente_${(clienteSeleccionado?.nombre || 'cliente').replace(/\s+/g, '_')}.csv`, [['Fecha', 'Tipo', 'Descripción', 'Importe'], ...movimientosClienteSeleccionadoFiltrados.map((m) => [`${formatearFecha(m.fecha)} ${formatearHora(m.fecha)}`, m.tipo === 'cobro' ? 'Cobro' : (esRecargoMoraMovimiento(m) ? 'Recargo' : 'Cargo'), m.descripcion || '', (m.tipo === 'cobro' ? -1 : 1) * Math.abs(Number(m.monto || 0))])])}><Download size={16} /> Planilla para Excel (CSV)</button>
+                </MenuFilaSF>
               </div>
-              <div className="sf-ca-toolbar">
-                <div className="sf-trk-search sf-ca-search">
-                  <Search size={15} />
-                  <input type="text" value={busquedaMovCuenta} onChange={(e) => setBusquedaMovCuenta(e.target.value)} placeholder="Buscar por N° de remito, producto, importe o fecha" />
-                  {busquedaMovCuenta.trim() && <button type="button" className="sf-trk-clear" onClick={() => setBusquedaMovCuenta('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}
-                </div>
-                <div className="sf-rep-tabs">
-                  {[['todos', 'Todos'], ['pendientes', 'Impagos'], ['remitos', 'Remitos'], ['cobros', 'Cobros'], ...(resumenMovCuenta.ajustes > 0 ? [['ajustes', 'Ajustes de precio']] : []), ...((usuarioActual?.rol || '').toLowerCase() === 'admin' ? [['recargos', 'Recargos']] : [])].map(([valor, etiqueta]) => (
-                    <button key={valor} type="button" onClick={() => setFiltroMovCuenta(valor)} className={filtroMovCuenta === valor ? 'bg-white' : ''}>{etiqueta}{resumenMovCuenta[valor] ? ` (${resumenMovCuenta[valor]})` : ''}</button>
-                  ))}
-                </div>
-                <label className="sf-bs-field"><span>Período</span>
-                  <SelectSF value={periodoMovCuenta} onChange={(e) => setPeriodoMovCuenta(e.target.value)}>
-                    <option value="todo">Todo</option>
-                    <option value="30">Últimos 30 días</option>
-                    <option value="90">Últimos 90 días</option>
-                    <option value="365">Último año</option>
-                  </SelectSF>
-                </label>
-                <button type="button" className="sf-ca-btn" onClick={() => setDetallesCuentaCorrienteAbiertos(movimientosClienteSeleccionadoPaginados.items.every((m) => detallesCuentaCorrienteAbiertos[m.id]) ? {} : Object.fromEntries(movimientosClienteSeleccionadoPaginados.items.map((m) => [m.id, true])))} title="Expandir o contraer el detalle de los movimientos de esta página"><ChevronsUpDown size={15} /> Detalle</button>
-                <details className="sf-client-more sf-ca-more sf-ca-export"><summary className="sf-ca-btn"><Download size={15} /> Descargar</summary><div className="sf-client-more-menu"><button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); descargarResumenCuentaClientePdf(clienteSeleccionado); }}><FileText size={14} /> Resumen en PDF</button><button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); (() => descargarCsvSimple(`cuenta_corriente_${(clienteSeleccionado?.nombre || 'cliente').replace(/\s+/g, '_')}.csv`, [['Fecha', 'Tipo', 'Descripción', 'Importe'], ...movimientosClienteSeleccionadoFiltrados.map((m) => [`${formatearFecha(m.fecha)} ${formatearHora(m.fecha)}`, m.tipo === 'cobro' ? 'Cobro' : (esRecargoMoraMovimiento(m) ? 'Recargo' : 'Cargo'), m.descripcion || '', (m.tipo === 'cobro' ? -1 : 1) * Math.abs(Number(m.monto || 0))])]))(); }} disabled={!movimientosClienteSeleccionadoFiltrados.length}><Download size={14} /> Planilla CSV (Excel)</button></div></details>
-              </div>
-              {movimientosClienteSeleccionadoVisibles.length === 0 ? (
-                <div className="p-8 text-center text-gray-400">
-                  <Clock size={30} className="mx-auto mb-2 opacity-40" />
-                  <p className="font-bold text-sm text-gray-500">Este cliente todavía no tiene movimientos en cuenta corriente.</p>
-                </div>
-              ) : (
-                <>
-                <div className="sf-ca-cols" aria-hidden="true"><span /><span>Tipo</span><span>Detalle</span><span>Fecha</span><span>Cargo</span><span>Pago</span><span>Estado</span><span /></div>
-                <div className="sf-client-account-history max-h-[calc(46*var(--sf-1vh,1vh))] overflow-y-auto divide-y divide-gray-100">
-                  {movimientosClienteSeleccionadoFiltrados.length === 0 && <div className="sf-trk-empty"><Search size={28} /><p>No hay movimientos con ese filtro.</p></div>}
+              <div className="sf-w-scroll">
+                {movimientosClienteSeleccionadoFiltrados.length === 0 ? (
+                  <p className="sf-w-vacio">{movimientosClienteSeleccionadoVisibles.length === 0 ? 'Este cliente todavía no tiene movimientos.' : 'No hay movimientos con ese filtro.'}</p>
+                ) : (
+                  <table className="sf-w-tabla sf-w-movs">
+                    <thead><tr><th aria-label="Detalle" /><th>Movimiento</th><th>Fecha</th><th>Estado</th><th className="is-num">Importe</th><th className="is-num">Resta</th><th aria-label="Acciones" /></tr></thead>
+                    <tbody>
                   {movimientosClienteSeleccionadoPaginados.items.map((mov) => {
                     const esCobro = mov.tipo === 'cobro';
                     const esCargo = esMovimientoCargoCuentaCorriente(mov);
@@ -43458,6 +43700,7 @@ function obtenerCategoriaProducto(producto) {
 	                    const pagosAsignadosRemito = Array.isArray(cargoProcesado?.pagosAplicados) ? cargoProcesado.pagosAplicados : [];
                     const remitoSaldado = esCargo && !esRecargo && pendienteTicket <= 0.009;
                     const actualizacionPrecioPendiente = actualizacionesPrecioPorCargo[mov.id] || null;
+                    const montoAumentoPendiente = (actualizacionPrecioPendiente?.items || []).reduce((acc, item) => acc + (Number(item?.diferencia) || 0), 0);
                     const tipoAbonoCobro = esCobro
                       ? (mov.detallesPago?.tipoAbono === 'ticket_multi'
                         ? 'ticket_multi'
@@ -43470,8 +43713,6 @@ function obtenerCategoriaProducto(producto) {
                     const diasDesdeMovimiento = Number.isNaN(fechaMovimiento.getTime())
                       ? null
                       : Math.max(0, Math.floor((Date.now() - fechaMovimiento.getTime()) / MS_POR_DIA));
-                    const semaforoTicket = obtenerSemaforoDiasTicket(diasDesdeMovimiento);
-                    const pendienteClase = pendienteTicket > 0 ? semaforoTicket.textoClass : 'text-green-600';
                     const resumenReciboCobro = esCobro ? construirResumenReciboCobro(mov) : null;
                     const esAdminHistorial = (usuarioActual?.rol || '').toLowerCase() === 'admin';
                     const etiquetaEdicionCargo = esRecargo ? 'Editar recargo' : 'Editar remito';
@@ -43481,408 +43722,113 @@ function obtenerCategoriaProducto(producto) {
                       : null;
                     const yaFacturadoMovimiento = Boolean(mov?.detalleFacturaId || remitosFacturadosIdsClienteSeleccionado.has(mov.id) || facturaRelacionadaMovimiento);
                     const facturaParcialMovimiento = Boolean(mov?.detalleFacturaParcial && !mov?.detalleFacturaId && Number(mov?.facturaParcialMonto || 0) > 0);
-                    const totalItemsComprobanteCuenta = itemsComprobanteCuenta.reduce((acc, item) => {
-                      const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
-                      const precio = Math.max(0, parseNumeroBasico(item?.precio) || 0);
-                      const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
-                      const bruto = cantidad * precio;
-                      return acc + Math.max(0, bruto - (bruto * descuento / 100));
-                    }, 0);
                     const detallesCuentaAbiertos = Boolean(detallesCuentaCorrienteAbiertos[mov.id]);
+                    const esCargoComun = esCargo && !esActualizacionPrecio;
+                    const titulo = esComprobanteVentaCuenta ? `${tipoComprobanteCuenta}${numeroComprobanteCuenta ? ` ${numeroComprobanteCuenta}` : ''}`
+                      : esCobro ? `Cobro${resumenReciboCobro?.numeroRecibo ? ` · Recibo ${resumenReciboCobro.numeroRecibo}` : ''}`
+                      : esNotaCredito ? 'Nota de crédito' : esActualizacionPrecio ? 'Ajuste de precio' : esRecargo ? 'Recargo por mora' : esCargaHistorica ? 'Carga histórica' : (mov.descripcion || 'Cargo en cuenta');
+                    const notas = [
+                      yaFacturadoMovimiento && esComprobanteVentaCuenta ? `Facturado${facturaRelacionadaMovimiento?.numeroFactura ? ` · N° ${facturaRelacionadaMovimiento.numeroFactura}` : ''}` : '',
+                      facturaParcialMovimiento && !yaFacturadoMovimiento ? `Facturado en parte: ${formatearDinero(Number(mov.facturaParcialMonto || 0))}` : '',
+                      Number(cargoProcesado?.actualizacionesPrecioMonto || 0) > 0.009 ? `Incluye aumento de ${formatearDinero(cargoProcesado.actualizacionesPrecioMonto)}` : '',
+                      esCobro ? textoSeguroTrim((mov.metodoPago || '').replace(/_/g, ' '), '') : '',
+                      resumenReciboCobro?.facturaExternaLabel ? `Corresponde a ${resumenReciboCobro.facturaExternaLabel}` : '',
+                      esActualizacionPrecio ? textoSeguroTrim(mov?.detallesPago?.cargoOrigenDescripcion, '') : '',
+                      esRecargo ? `${Number(mov.detallesPago?.porcentaje || 0)}% ${mov.detallesPago?.origenRecargo === 'automatico' ? 'automático' : 'manual'}` : '',
+                      esCargaHistorica || (esNotaCredito && mov.descripcion) ? textoSeguroTrim(mov.descripcion, '') : ''
+                    ].filter(Boolean);
+                    const vencido = cargoProcesado?.fechaVencimiento && cargoProcesado.fechaVencimiento < obtenerFechaInputLocal();
+                    const verComprobante = () => abrirPreviewVentaDocumento(mov, { clienteIdRetorno: clienteSeleccionado?.id || mov?.detallesPago?.clienteId || '' });
                     return (
-                      <div key={mov.id} className={`sf-client-account-row ${detallesCuentaAbiertos ? 'is-expanded' : ''} ${esCobro ? 'is-cobro' : (esRecargo ? 'is-recargo' : (esCargo && !esActualizacionPrecio && pendienteTicket > 0.009 ? 'is-impago' : (esCargo ? 'is-saldado' : '')))} px-4 py-3 flex flex-col lg:flex-row lg:items-start justify-between gap-3`}>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                              <button type="button" onClick={() => toggleDetalleCuentaCorriente(mov.id)} className="sf-account-expand" title={detallesCuentaAbiertos ? 'Contraer movimiento' : 'Expandir movimiento'} aria-label={detallesCuentaAbiertos ? 'Contraer movimiento' : 'Expandir movimiento'}>{detallesCuentaAbiertos ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
-                              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border ${esCobro ? 'bg-purple-50 text-purple-700 border-purple-200' : (esNotaCredito ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (esActualizacionPrecio ? 'bg-blue-50 text-blue-700 border-blue-200' : (esRecargo ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-amber-50 text-amber-700 border-amber-200')))}`}>
-                                {esCobro ? 'Pago recibido' : (esNotaCredito ? 'Nota de crédito' : (esActualizacionPrecio ? 'Ajuste de precios' : (esRecargo ? 'Recargo de mora' : (esCargaHistorica ? 'Carga histórica' : (esComprobanteVentaCuenta ? tipoComprobanteCuenta : (esCargo ? 'Cargo en cuenta corriente' : mov.tipo))))))}
-                              </span>
-                              <span className="text-[10px] font-bold text-gray-500">{formatearFecha(mov.fecha)} · {formatearHora(mov.fecha)}</span>
-                              {esCargo && !esActualizacionPrecio && pendienteTicket > 0.009 && diasDesdeMovimiento !== null && (
-                                <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-md ${semaforoTicket.badgeClass}`}>
-                                  {semaforoTicket.texto}
-                                </span>
-                              )}
-                              {actualizacionPrecioPendiente && (
-                                <span className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-red-800" title={actualizacionPrecioPendiente.items.map((item) => item.descripcion || item.codigo).join(', ')}>
-                                  <span className="h-2 w-2 shrink-0 rounded-full bg-red-600 animate-pulse" aria-hidden="true" />
-                                  <AlertCircle size={12} /> Actualización pendiente
-                                </span>
-                              )}
-                          </div>
-                          <p className="text-sm font-bold text-gray-900 mt-1">
-                            {esComprobanteVentaCuenta
-                              ? `${tipoComprobanteCuenta}${numeroComprobanteCuenta ? ` N° ${numeroComprobanteCuenta}` : ''} - ${textoSeguroTrim(mov?.detallesPago?.cliente, clienteSeleccionado?.nombre || '')}`
-                              : (mov.descripcion || 'Movimiento de cuenta corriente')}
-                          </p>
-                          {esActualizacionPrecio && (
-                            <div className="mt-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
-                              <p className="text-[10px] font-black uppercase tracking-wider text-blue-800">Ajuste vinculado al remito original</p>
-                              <p className="mt-1 text-[11px] font-bold text-blue-700">{textoSeguroTrim(mov?.detallesPago?.cargoOrigenDescripcion, 'Remito original')} · {(mov?.detallesPago?.items || []).length} producto(s). Esta línea no es un remito nuevo.</p>
-                            </div>
-                          )}
-                          {esComprobanteVentaCuenta && yaFacturadoMovimiento && (
-                            <p className="text-[10px] font-black uppercase tracking-wider text-blue-700 mt-0.5">
-                              Facturado{facturaRelacionadaMovimiento?.numeroFactura ? ` · ${obtenerEtiquetaFactura(textoSeguroTrim(facturaRelacionadaMovimiento?.tipoComprobante, 'factura_b'))} N° ${facturaRelacionadaMovimiento.numeroFactura}` : ''}
-                              {facturaRelacionadaMovimiento?.arca?.cae ? ' · ARCA' : ''}
-                              {facturaRelacionadaMovimiento && (
-                                <button type="button" onClick={() => abrirPreviewVentaDocumento(construirMovimientoDesdeFacturaEmitida(facturaRelacionadaMovimiento), { clienteIdRetorno: clienteSeleccionado?.id })} className="ml-2 underline normal-case font-black text-blue-700 hover:text-blue-900">Ver factura</button>
-                              )}
-                            </p>
-                          )}
-                          {esComprobanteVentaCuenta && facturaParcialMovimiento && !yaFacturadoMovimiento && (
-                            <p className="text-[10px] font-black uppercase tracking-wider text-amber-700 mt-0.5">
-                              Factura parcial · {formatearDinero(Number(mov?.facturaParcialMonto || 0))}
-                            </p>
-                          )}
-                          {esComprobanteVentaCuenta && (
-                            <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/40 overflow-hidden">
-                              <div className="px-3 py-2 bg-white/70 border-b border-indigo-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleDetalleCuentaCorriente(mov.id)}
-                                    className="w-6 h-6 rounded-md border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100 flex items-center justify-center shrink-0"
-                                    title={detallesCuentaAbiertos ? 'Ocultar detalle del remito' : 'Ver detalle del remito'}
-                                  >
-                                    {detallesCuentaAbiertos ? <Minus size={12} /> : <Plus size={12} />}
-                                  </button>
-                                  <p className="text-[11px] font-black uppercase tracking-wider text-indigo-800">
-                                    Remito de venta {numeroComprobanteCuenta ? `N° ${numeroComprobanteCuenta}` : ''}
-                                  </p>
-                                </div>
-                                <p className="text-[11px] font-black text-indigo-700">
-                                  {itemsComprobanteCuenta.length ? `${itemsComprobanteCuenta.length} ítem(s)` : 'Sin detalle de ítems'} · Total {formatearDinero(totalItemsComprobanteCuenta || Number(mov.monto || 0))}
-                                </p>
-                              </div>
-                              {detallesCuentaAbiertos && itemsComprobanteCuenta.length > 0 && (
-                                <div className="divide-y divide-indigo-100">
-                                  {itemsComprobanteCuenta.map((item, index) => {
-                                    const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
-                                    const precio = Math.max(0, parseNumeroBasico(item?.precio) || 0);
-                                    const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
-                                    const bruto = cantidad * precio;
-                                    const subtotal = Math.max(0, bruto - (bruto * descuento / 100));
-                                    const codigoItem = normalizarCodigoParaComparar(item?.codigo || item?.codigoProducto || item?.codigoInterno || item?.sku || '');
-                                    const codigoItemNumerico = normalizarCodigoNumericoParaComparar(item?.codigo || item?.codigoProducto || item?.codigoInterno || item?.sku || '');
-                                    const actualizacionItem = actualizacionPrecioPendiente?.items?.find((actual) => {
-                                      const mismoProducto = actual?.productoId && item?.productoId
-                                        && String(actual.productoId) === String(item.productoId);
-                                      const codigoActual = normalizarCodigoParaComparar(actual?.codigo || '');
-                                      const codigoActualNumerico = normalizarCodigoNumericoParaComparar(actual?.codigo || '');
-                                      return mismoProducto
-                                        || (codigoActual && codigoItem && codigoActual === codigoItem)
-                                        || (codigoActualNumerico && codigoItemNumerico && codigoActualNumerico === codigoItemNumerico);
-                                    }) || null;
-                                    const precioAnteriorAumento = Math.max(0, parseNumeroBasico(actualizacionItem?.precioAnterior ?? precio));
-                                    const precioNuevoAumento = Math.max(0, parseNumeroBasico(actualizacionItem?.precioNuevo ?? precio));
-                                    const porcentajeAumento = precioAnteriorAumento > 0
-                                      ? ((precioNuevoAumento - precioAnteriorAumento) / precioAnteriorAumento) * 100
-                                      : 0;
-                                    return (
-                                      <div key={`${mov.id}-cc-item-${item?.id || index}`} className="px-3 py-2 grid grid-cols-12 gap-2 items-start text-[11px]">
-                                        <div className="col-span-12 sm:col-span-2 font-black text-slate-500 truncate">{textoSeguroTrim(item?.codigo, '-')}</div>
-                                        <div className="col-span-12 sm:col-span-5 font-bold text-slate-900 leading-snug">{textoSeguroTrim(item?.descripcion, 'Producto sin detalle')}</div>
-                                        <div className="col-span-4 sm:col-span-1 font-black text-slate-700 whitespace-nowrap text-right">{cantidad} {textoSeguroTrim(item?.unidad, 'unid')}</div>
-                                        <div className="col-span-4 sm:col-span-2 font-bold text-slate-600 whitespace-nowrap text-right">
-                                          <div>{formatearDinero(precio)}</div>
-                                          {actualizacionItem && (
-                                            <div className="mt-1 text-[10px] font-black leading-tight text-red-700">
-                                              +{formatearPorcentaje(porcentajeAumento)}% · Nuevo {formatearDinero(precioNuevoAumento)}
-                                            </div>
-                                          )}
-                                        </div>
-                                        <div className="col-span-4 sm:col-span-2 font-black text-emerald-700 whitespace-nowrap text-right">{formatearDinero(subtotal)}</div>
-                                        {descuento > 0 && (
-                                          <div className="col-span-12 text-[10px] font-black text-orange-700 text-right">Desc. {descuento}%</div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                              {!detallesCuentaAbiertos && (
-                                <div className="px-3 py-2 text-[10px] font-bold text-indigo-600">
-                                  El detalle del remito queda oculto hasta que lo despliegues.
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {esCargaHistorica && (
-                            <p className="text-[11px] font-bold text-amber-700 mt-0.5">
-                              {obtenerEtiquetaTipoComprobanteHistorico(mov.detallesPago?.tipoComprobante)}
-                              {mov.detallesPago?.numeroComprobante ? ` Nº ${mov.detallesPago.numeroComprobante}` : ''} • Origen histórico
-                            </p>
-                          )}
-	                          {esCargo && !esActualizacionPrecio && !esRecargo && recargoTicket > 0 && (
-	                            <p className="text-[11px] font-bold text-orange-700 mt-0.5">
-	                              Recargo por mora aplicado: +{formatearDinero(recargoTicket)}
-	                            </p>
-	                          )}
-	                          {esCargo && !esActualizacionPrecio && !esRecargo && (
-	                            <div className={`mt-2 rounded-xl border ${remitoSaldado ? 'border-emerald-100 bg-emerald-50/50' : 'border-amber-100 bg-amber-50/40'} p-3`}>
-	                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-	                                <div>
-	                                  <p className={`text-[10px] font-black uppercase tracking-wider ${remitoSaldado ? 'text-emerald-700' : 'text-amber-700'}`}>
-	                                    Estado del remito: {remitoSaldado ? 'Saldado' : 'Con saldo pendiente'}
-	                                  </p>
-                                  <p className="text-[11px] font-bold text-slate-600 mt-0.5">
-                                    Importe original: <span className={remitoSaldado ? 'line-through text-slate-400' : 'text-slate-800'}>{formatearDinero(Number(cargoProcesado?.montoOriginalSinActualizaciones ?? cargoProcesado?.montoOriginal ?? mov?.monto ?? 0))}</span>
-                                    {remitoSaldado ? <span className="ml-2 text-emerald-700 font-black">Saldado</span> : <span className="ml-2 text-amber-700 font-black">Resta {formatearDinero(Math.max(0, pendienteTicket))}</span>}
-                                  </p>
-                                  {Number(cargoProcesado?.actualizacionesPrecioMonto || 0) > 0.009 && (
-                                    <details className="sf-ca-ajustes mt-1">
-                                      <summary>
-                                        <span>{cargoProcesado.actualizacionesPrecioAplicadas?.length || 1} ajuste(s) de precio por +{formatearDinero(cargoProcesado.actualizacionesPrecioMonto)} · Total actualizado {formatearDinero(cargoProcesado.montoOriginal)}</span>
-                                        <em>Ver detalle</em>
-                                      </summary>
-                                      <div className="sf-ca-ajustes-list">
-                                        {(cargoProcesado.actualizacionesPrecioAplicadas || []).map((ajuste) => (
-                                          <div key={`ajuste-${ajuste.id}`} className="sf-ca-ajuste">
-                                            <div className="sf-ca-ajuste-head">
-                                              <b>{formatearFecha(ajuste.fecha)}</b>
-                                              <strong>+{formatearDinero(Math.abs(ajuste.monto || 0))}</strong>
-                                              {esAdminHistorial && <button type="button" className="sf-ca-undo" onClick={() => deshacerActualizacionPrecioCuentaCliente(ajuste)}><Undo2 size={12} /> Deshacer</button>}
-                                            </div>
-                                            {(Array.isArray(ajuste?.detallesPago?.items) ? ajuste.detallesPago.items : []).map((it, idx) => (
-                                              <p key={`ajuste-it-${ajuste.id}-${idx}`}>{textoSeguroTrim(it?.descripcion, 'Producto')} · {formatearCantidad(it?.cantidad || 0)} u. · {formatearDinero(it?.precioAnterior || 0)} → {formatearDinero(it?.precioNuevo || 0)}</p>
-                                            ))}
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </details>
-                                  )}
-                                  {cargoProcesado?.fechaVencimiento && (
-                                    <p className={`text-[10px] font-black uppercase tracking-wider mt-1 ${cargoProcesado.fechaVencimiento < obtenerFechaInputLocal() && pendienteTicket > 0.009 ? 'text-red-700' : 'text-slate-500'}`}>
-                                      Vencimiento: {formatearFechaInputLocal(cargoProcesado.fechaVencimiento)}
-                                      {cargoProcesado.fechaVencimiento < obtenerFechaInputLocal() && pendienteTicket > 0.009 ? ' · VENCIDO' : ''}
-                                    </p>
-                                  )}
-                                </div>
-	                                <span className={`inline-flex w-fit px-2 py-1 rounded-md border text-[10px] font-black uppercase tracking-wider ${remitoSaldado ? 'bg-white text-emerald-700 border-emerald-200' : 'bg-white text-amber-700 border-amber-200'}`}>
-	                                  {pagosAsignadosRemito.length ? `${pagosAsignadosRemito.length} pago(s) asignado(s)` : 'Sin pagos asignados'}
-	                                </span>
-	                              </div>
-	                              {pagosAsignadosRemito.length > 0 && (
-	                                <div className="mt-2 space-y-1.5">
-	                                  {pagosAsignadosRemito.map((pago, pagoIndex) => {
-	                                    const pagoCompletaRemito = Number(pago?.pendienteDespues || 0) <= 0.009;
-	                                    const etiquetaPago = pagoCompletaRemito ? 'Pago completo' : 'Pago parcial';
-	                                    const diasTexto = Number.isFinite(Number(pago?.diasDesdeRemito))
-	                                      ? `${Number(pago.diasDesdeRemito)} día(s) después`
-	                                      : 'sin cálculo de días';
-	                                    return (
-	                                      <div key={`${mov.id}-pago-${pago.id || pagoIndex}`} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg bg-white/80 border border-white px-2 py-1.5 text-[11px]">
-	                                        <p className="font-bold text-slate-700">
-	                                          <span className="font-black text-slate-900">{pagoIndex + 1}. {pago.tipo === 'credito' ? 'Crédito aplicado' : etiquetaPago}</span>
-	                                          {' '}· {formatearFecha(pago.fecha)} · {diasTexto}
-	                                        </p>
-	                                        <p className="font-black text-emerald-700 whitespace-nowrap">
-	                                          {formatearDinero(Number(pago?.monto || 0))}
-	                                          <span className="ml-2 text-slate-500 font-bold">saldo {formatearDinero(Number(pago?.pendienteDespues || 0))}</span>
-	                                        </p>
-	                                      </div>
-	                                    );
-	                                  })}
-	                                </div>
-	                              )}
-	                            </div>
-	                          )}
-	                          {esRecargo && (
-	                            <p className="text-[11px] font-bold text-orange-700 mt-0.5">
-	                              {mov.detallesPago?.origenRecargo === 'automatico' ? 'Automático' : 'Manual'} • {Number(mov.detallesPago?.porcentaje || 0)}%
-                            </p>
-                          )}
-                          <p className="text-[11px] font-bold text-gray-500 capitalize mt-0.5">Medio: {(mov.metodoPago || 'sin dato').replace('_', ' ')}</p>
-                          {esCobro && (
-                            <p className="text-[11px] font-bold text-gray-500 mt-0.5">
-                              {tipoAbonoCobro === 'ticket'
-                                ? `Aplicado a ticket: ${ticketRelacionado?.descripcion || formatearFecha(ticketRelacionado?.fecha || mov.fecha)}`
-                                : (tipoAbonoCobro === 'ticket_multi'
-                                  ? `Aplicado a varios remitos seleccionados${Array.isArray(mov.detallesPago?.movimientoRelacionadoIds) && mov.detallesPago.movimientoRelacionadoIds.length ? ` (${mov.detallesPago.movimientoRelacionadoIds.length})` : ''}`
-                                  : 'Aplicado como abono general a la deuda')}
-                            </p>
-                          )}
-                          {esCobro && resumenReciboCobro && (
-                            <div className="mt-2 rounded-xl border border-purple-100 bg-purple-50 p-3">
-                              <p className="text-[11px] font-black text-purple-800">
-                                Ingresó {formatearDinero(resumenReciboCobro.montoCobro)} el {formatearFecha(resumenReciboCobro.fechaPago)} {formatearHora(resumenReciboCobro.fechaPago)} · Recibo {resumenReciboCobro.numeroRecibo}
-                              </p>
-                              {resumenReciboCobro.facturaExternaLabel && (
-                                <p className="mt-1 text-[11px] font-black text-purple-700">
-                                  Corresponde a {resumenReciboCobro.facturaExternaLabel}
-                                </p>
-                              )}
-                              {Array.isArray(resumenReciboCobro.itemsAplicados) && resumenReciboCobro.itemsAplicados.length > 0 && (
-                                <div className="mt-2 space-y-1.5">
-                                  {resumenReciboCobro.itemsAplicados.map((item, index) => (
-                                    <div key={`aplicacion-cobro-${mov.id}-${item.cargoId || index}`} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg bg-white border border-purple-100 px-2 py-1.5">
-                                      <p className="text-[11px] font-bold text-slate-700">
-                                        <span className="font-black text-slate-900">{index + 1}. Remito {item.numeroRemito || '-'}</span>
-                                        {' '}· {item.descripcion || 'Remito pendiente'}
-                                        {Number(item.pendienteDespues || 0) > 0.009 && (
-                                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-black uppercase">Pago parcial</span>
-                                        )}
-                                      </p>
-                                      <p className="text-[11px] font-black text-emerald-700 whitespace-nowrap">
-                                        Abonado {formatearDinero(Number(item.aplicado || 0))}
-                                        <span className="ml-2 text-slate-500 font-bold">saldo {formatearDinero(Number(item.pendienteDespues || 0))}</span>
-                                      </p>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-	                        <div className="text-left lg:text-right shrink-0">
-	                          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{esCobro ? 'Monto cobrado' : (esNotaCredito ? 'Crédito aplicado' : (esActualizacionPrecio ? 'Aumento aplicado' : 'Pendiente de este ticket'))}</p>
-	                          <p className={`sf-ca-amt ${esCobro || esNotaCredito ? 'is-pago' : 'is-cargo'} text-base font-black ${esActualizacionPrecio ? 'text-blue-700' : (esCobro || esNotaCredito ? 'text-green-600' : pendienteClase)}`}>
-	                            {esActualizacionPrecio ? `+${formatearDinero(Math.abs(mov.monto || 0))}` : (esCobro || esNotaCredito ? `-${formatearDinero(Math.abs(mov.monto || 0))}` : (
-	                              remitoSaldado
-	                                ? <><span className="line-through text-slate-400">{formatearDinero(Number(cargoProcesado?.montoOriginal ?? mov?.monto ?? 0))}</span><span className="ml-2 text-emerald-700">{formatearDinero(0)}</span></>
-	                                : formatearDinero(Math.max(0, pendienteTicket))
-                            ))}
-	                          </p>
-                          {esCobro && resumenReciboCobro?.facturaExternaLabel && (
-                            <p className="mt-1 max-w-[220px] text-[10px] font-black uppercase tracking-wide text-purple-700 lg:ml-auto">
-                              Corresponde a {resumenReciboCobro.facturaExternaLabel}
-                            </p>
-                          )}
-                          {esCargo && !esActualizacionPrecio && (
-                            <p className={`sf-ca-state ${pendienteTicket > 0 ? 'is-late' : 'is-ok'} text-[10px] font-black uppercase tracking-wider ${pendienteClase}`}>
-                              {pendienteTicket > 0 ? `Impago (${semaforoTicket.texto})` : 'Saldado'}
-                            </p>
-                          )}
-                          <div className="sf-ca-actions">
-                          {esCobro && (
-                            <>
-                              <div className="sf-account-action-icons">
-                                <button
-                                  type="button"
-                                  onClick={() => abrirReciboCobro(mov)}
-                                  className="sf-client-receipt-open-button sf-ca-btn-primary"
-                                  title="Ver recibo"
-                                >
-                                  <FileText size={13} /> Recibo
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => ejecutarConCarga('Generando la imagen…', () => descargarImagenReciboCobro(mov))}
-                                  className="sf-ca-ic"
-                                  title="Descargar imagen del recibo"
-                                  aria-label="Descargar imagen del recibo"
-                                >
-                                  <ImageIcon size={15} />
-                                </button>
-                              </div>
-                              <details className="sf-ca-rowmore" onToggle={posicionarMenuAccionesFila}>
-                                <summary title="Más acciones" aria-label="Más acciones"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg></summary>
-                                <div className="sf-ca-rowmenu">
-                                  <button type="button" className="sf-ca-item" onClick={() => capturarPantallaReciboCobro(mov)}><Camera size={14} /> Copiar recibo al portapapeles</button>
-                                  {esAdminHistorial && (
-                                    <>
-                                      <button type="button" className="sf-ca-item" onClick={() => iniciarEdicionMovimiento(mov)}><Pencil size={14} /> Editar cobro</button>
-                                      <button type="button" className="sf-ca-item is-danger" onClick={() => confirmarEliminacion(mov.id)}><Trash2 size={14} /> Eliminar cobro</button>
-                                    </>
-                                  )}
-                                </div>
-                              </details>
-                            </>
-                          )}
-                          {esCargo && !esCobro && !esCargaHistorica && !esActualizacionPrecio && (
-                            <>
-                              {esComprobanteVentaCuenta && (
-                                <div className="sf-account-action-icons">
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirPreviewVentaDocumento(mov, { clienteIdRetorno: clienteSeleccionado?.id || mov?.detallesPago?.clienteId || '' })}
-                                    className="sf-ca-ic"
-                                    title="Ver comprobante"
-                                    aria-label="Ver comprobante"
-                                  >
-                                    <Eye size={15} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfVentaDocumentoDesdePreview(mov))}
-                                    disabled={descargandoPdfMovimientoId === mov.id}
-                                    className="sf-ca-ic"
-                                    title="Descargar comprobante PDF"
-                                    aria-label="Descargar comprobante PDF"
-                                  >
-                                    {descargandoPdfMovimientoId === mov.id ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
-                                  </button>
-                                </div>
-                              )}
-                              {!esRecargo && pendienteTicket > 0.009 && (
-                                <button
-                                  type="button"
-                                  onClick={() => abrirCobroClientePorTicket(clienteSeleccionado, mov)}
-                                  className="sf-ca-btn-primary"
-                                >
-                                  <Banknote size={14} /> Cobrar
-                                </button>
-                              )}
-                              {(esAdminHistorial || esComprobanteVentaCuenta || !esRecargo) && (
-                                <details className="sf-ca-rowmore" onToggle={posicionarMenuAccionesFila}>
-                                  <summary title="Más acciones" aria-label="Más acciones"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg></summary>
-                                  <div className="sf-ca-rowmenu">
-                                    {esAdminHistorial && actualizacionPrecioPendiente && !esRecargo && (
-                                      <button type="button" className="sf-ca-item is-danger" onClick={() => aplicarActualizacionPreciosCuentaCliente(mov.id)}><AlertCircle size={14} /> Actualizar este remito</button>
-                                    )}
-                                    {!esRecargo && (
-                                      <button type="button" className="sf-ca-item" disabled={pendienteTicket <= 0.009 || yaFacturadoMovimiento} onClick={() => abrirFacturacionRemitoCliente(clienteSeleccionado, mov)}><Receipt size={14} /> {yaFacturadoMovimiento ? 'Facturado' : 'Facturar'}</button>
-                                    )}
-                                    {esAdminHistorial && !esRecargo && (
-                                      <button type="button" className="sf-ca-item" onClick={() => abrirRecargoClientePorTicket(clienteSeleccionado, mov)}><Plus size={14} /> Agregar recargo</button>
-                                    )}
-                                    {esComprobanteVentaCuenta && esRemitoXCuenta && (
-                                      <button type="button" className="sf-ca-item" onClick={() => abrirRemitoRDesdeComprobanteVenta(mov)}><FileText size={14} /> Abrir Remito R</button>
-                                    )}
-                                    {esComprobanteVentaCuenta && esRemitoXCuenta && !esNotaCredito && (
-                                      <button type="button" className="sf-ca-item" onClick={() => abrirDevolucionDesdeComprobanteVenta(mov)}><Undo2 size={14} /> Registrar devolución</button>
-                                    )}
-                                    {esComprobanteVentaCuenta && esRemitoRCuenta && (
-                                      <button type="button" className="sf-ca-item" disabled={descargandoPdfMovimientoId === mov.id} onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfVentaDocumentoDesdePreview(mov))}><FileText size={14} /> Descargar Remito R en PDF</button>
-                                    )}
-                                    {esComprobanteVentaCuenta && puedeVerVendedores && !esNotaCredito && (
-                                      <button type="button" className="sf-ca-item" onClick={() => abrirAsignacionVendedorVenta(mov)}><UserCog size={14} /> {mov?.detallesPago?.vendedorId ? 'Editar vendedor y comisión' : 'Asignar vendedor y comisión'}</button>
-                                    )}
-                                    {esAdminHistorial && (
-                                      <>
-                                        <button type="button" className="sf-ca-item" onClick={() => (esComprobanteVentaCuenta ? editarComprobantePuntoVenta(mov) : iniciarEdicionMovimiento(mov))}><Pencil size={14} /> {etiquetaEdicionCargo}</button>
-                                        <button type="button" className="sf-ca-item is-danger" onClick={() => (esComprobanteVentaCuenta ? eliminarComprobantePuntoVenta(mov) : confirmarEliminacion(mov.id))}><Trash2 size={14} /> {etiquetaEliminacionCargo}</button>
-                                      </>
-                                    )}
-                                  </div>
-                                </details>
-                              )}
-                            </>
-                          )}
-                          {esActualizacionPrecio && esAdminHistorial && (
-                            <button
-                              type="button"
-                              onClick={() => deshacerActualizacionPrecioCuentaCliente(mov)}
-                              className="sf-ca-btn-danger"
-                            >
-                              <Undo2 size={13} /> Deshacer actualización
-                            </button>
-                          )}
-                          {esCargaHistorica && (
-                            <div className="sf-account-action-icons">
-                              <button type="button" onClick={() => iniciarEdicionMovimiento(mov)} className="sf-ca-ic" title="Editar carga histórica" aria-label="Editar carga histórica"><Pencil size={15} /></button>
-                              <button type="button" onClick={() => confirmarEliminacion(mov.id)} className="sf-ca-ic" title="Eliminar carga histórica" aria-label="Eliminar carga histórica"><Trash2 size={15} /></button>
-                            </div>
-                          )}
-                          </div>
-                        </div>
-                      </div>
+                      <React.Fragment key={mov.id}>
+                        <tr className={`${detallesCuentaAbiertos ? 'is-abierta' : ''} ${movCuentaActivo === mov.id ? 'is-activa' : ''}`} aria-selected={movCuentaActivo === mov.id} onClickCapture={() => setMovCuentaActivo(mov.id)} onContextMenuCapture={() => setMovCuentaActivo(mov.id)} onClick={() => toggleDetalleCuentaCorriente(mov.id)}>
+                          <td className="is-exp"><button type="button" className="sf-w-icono" aria-expanded={detallesCuentaAbiertos} aria-label={detallesCuentaAbiertos ? 'Ocultar detalle' : 'Ver detalle'} onClick={(e) => { e.stopPropagation(); toggleDetalleCuentaCorriente(mov.id); }}>{detallesCuentaAbiertos ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></td>
+                          <td>{actualizacionPrecioPendiente ? <b className="is-precio">{titulo}</b> : titulo}{notas.length > 0 && <small>{notas.join(' · ')}</small>}{actualizacionPrecioPendiente && (esAdminHistorial && !esRecargo
+                            ? <button type="button" className="sf-w-precio" title="Aplicar los precios nuevos a este remito" onClick={(e) => { e.stopPropagation(); aplicarActualizacionPreciosCuentaCliente(mov.id); }}><RefreshCw size={14} /> Actualizar remito: hay precios nuevos (+ {formatearDinero(montoAumentoPendiente)})</button>
+                            : <span className="sf-w-precio">Hay precios nuevos sin aplicar</span>)}</td>
+                          <td className="is-corta">{formatearFecha(mov.fecha)}<small>{formatearHora(mov.fecha)}</small></td>
+                          <td className="is-corta">
+                            {!esCargoComun ? '' : pendienteTicket <= 0.009
+                              ? <span className="sf-w-tag is-verde">Pagado</span>
+                              : <span className={`sf-w-tag ${vencido || (diasDesdeMovimiento || 0) > 60 ? 'is-rojo' : (diasDesdeMovimiento || 0) > 30 ? 'is-ambar' : ''}`}>{vencido ? 'Vencido' : 'Impago'}{diasDesdeMovimiento !== null ? ` · ${formatearTextoDias(diasDesdeMovimiento)}` : ''}</span>}
+                          </td>
+                          <td className="is-num">{esCobro || esNotaCredito ? `− ${formatearDinero(Math.abs(mov.monto || 0))}` : formatearDinero(Number(cargoProcesado?.montoOriginal ?? Math.abs(mov.monto || 0)))}</td>
+                          <td className="is-num">{esCargoComun ? (pendienteTicket > 0.009 ? <b>{formatearDinero(pendienteTicket)}</b> : '—') : ''}</td>
+                          <td className="is-acc" onClick={(e) => e.stopPropagation()}>
+                            {esCobro && <button type="button" className="sf-w-btn is-fila" onClick={() => abrirReciboCobro(mov)}>Recibo</button>}
+                            {esCargoComun && !esCargaHistorica && !esRecargo && (pendienteTicket > 0.009
+                              ? <button type="button" className="sf-w-btn is-fila" onClick={() => abrirCobroClientePorTicket(clienteSeleccionado, mov)}>Cobrar</button>
+                              : esComprobanteVentaCuenta && <button type="button" data-en-menu="" className="sf-w-btn is-fila" onClick={verComprobante}>Ver</button>)}
+                            {(esCobro || esCargaHistorica || (esActualizacionPrecio && esAdminHistorial) || (esCargoComun && (esAdminHistorial || !esRecargo))) && (
+                              <MenuFilaSF>
+                                {esCobro && <button type="button" role="menuitem" onClick={() => ejecutarConCarga('Generando la imagen…', () => descargarImagenReciboCobro(mov))}><ImageIcon size={16} /> Descargar imagen del recibo</button>}
+                                {esCobro && <button type="button" role="menuitem" onClick={() => capturarPantallaReciboCobro(mov)}><Camera size={16} /> Copiar recibo</button>}
+                                {esCobro && esAdminHistorial && <button type="button" role="menuitem" onClick={() => iniciarEdicionMovimiento(mov)}><Pencil size={16} /> Editar cobro</button>}
+                                {esCobro && esAdminHistorial && <button type="button" role="menuitem" className="is-peligro" onClick={() => confirmarEliminacion(mov.id)}><Trash2 size={16} /> Eliminar cobro</button>}
+                                {esComprobanteVentaCuenta && <button type="button" role="menuitem" onClick={verComprobante}><Eye size={16} /> Ver comprobante</button>}
+                                {esComprobanteVentaCuenta && <button type="button" role="menuitem" disabled={descargandoPdfMovimientoId === mov.id} onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfVentaDocumentoDesdePreview(mov))}><FileDown size={16} /> Descargar PDF</button>}
+                                {facturaRelacionadaMovimiento && <button type="button" role="menuitem" onClick={() => abrirPreviewVentaDocumento(construirMovimientoDesdeFacturaEmitida(facturaRelacionadaMovimiento), { clienteIdRetorno: clienteSeleccionado?.id })}><Receipt size={16} /> Ver factura</button>}
+                                {esAdminHistorial && actualizacionPrecioPendiente && !esRecargo && <button type="button" role="menuitem" className="is-precio" onClick={() => aplicarActualizacionPreciosCuentaCliente(mov.id)}><RefreshCw size={16} /> Actualizar a precios nuevos</button>}
+                                {esCargoComun && !esCargaHistorica && !esRecargo && <button type="button" role="menuitem" disabled={(pendienteTicket <= 0.009 && !facturaParcialMovimiento) || yaFacturadoMovimiento} onClick={() => abrirFacturacionRemitoCliente(clienteSeleccionado, mov)}><Receipt size={16} /> {yaFacturadoMovimiento ? 'Ya facturado' : 'Facturar'}</button>}
+                                {esCargoComun && !esCargaHistorica && esAdminHistorial && !esRecargo && <button type="button" role="menuitem" onClick={() => abrirRecargoClientePorTicket(clienteSeleccionado, mov)}><Plus size={16} /> Agregar recargo</button>}
+                                {esRemitoXCuenta && <button type="button" role="menuitem" onClick={() => abrirRemitoRDesdeComprobanteVenta(mov)}><FileText size={16} /> Abrir Remito R</button>}
+                                {esRemitoXCuenta && !esNotaCredito && <button type="button" role="menuitem" onClick={() => abrirDevolucionDesdeComprobanteVenta(mov)}><Undo2 size={16} /> Registrar devolución</button>}
+                                {esComprobanteVentaCuenta && puedeVerVendedores && !esNotaCredito && <button type="button" role="menuitem" onClick={() => abrirAsignacionVendedorVenta(mov)}><UserCog size={16} /> {mov?.detallesPago?.vendedorId ? 'Editar vendedor' : 'Asignar vendedor'}</button>}
+                                {esCargoComun && !esCargaHistorica && esAdminHistorial && <button type="button" role="menuitem" onClick={() => (esComprobanteVentaCuenta ? editarComprobantePuntoVenta(mov) : iniciarEdicionMovimiento(mov))}><Pencil size={16} /> {etiquetaEdicionCargo}</button>}
+                                {esCargoComun && !esCargaHistorica && esAdminHistorial && <button type="button" role="menuitem" className="is-peligro" onClick={() => (esComprobanteVentaCuenta ? eliminarComprobantePuntoVenta(mov) : confirmarEliminacion(mov.id))}><Trash2 size={16} /> {etiquetaEliminacionCargo}</button>}
+                                {esActualizacionPrecio && esAdminHistorial && <button type="button" role="menuitem" onClick={() => deshacerActualizacionPrecioCuentaCliente(mov)}><Undo2 size={16} /> Deshacer ajuste</button>}
+                                {esCargaHistorica && <button type="button" role="menuitem" onClick={() => iniciarEdicionMovimiento(mov)}><Pencil size={16} /> Editar carga histórica</button>}
+                                {esCargaHistorica && <button type="button" role="menuitem" className="is-peligro" onClick={() => confirmarEliminacion(mov.id)}><Trash2 size={16} /> Eliminar carga histórica</button>}
+                              </MenuFilaSF>
+                            )}
+                          </td>
+                        </tr>
+                        {detallesCuentaAbiertos && (
+                          <tr className={`is-detalle ${movCuentaActivo === mov.id ? 'is-activa' : ''}`} onClickCapture={() => setMovCuentaActivo(mov.id)}><td colSpan={7}>
+                            {itemsComprobanteCuenta.length > 0 && (
+                              <table><thead><tr><th>Código</th><th>Producto</th><th className="is-num">Cantidad</th><th className="is-num">Precio</th><th className="is-num">Subtotal</th></tr></thead><tbody>
+                                {itemsComprobanteCuenta.map((item, index) => {
+                                  const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
+                                  const precio = Math.max(0, parseNumeroBasico(item?.precio) || 0);
+                                  const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
+                                  const codigoItem = normalizarCodigoNumericoParaComparar(item?.codigo || '') || normalizarCodigoParaComparar(item?.codigo || '');
+                                  const aumento = actualizacionPrecioPendiente?.items?.find((actual) => (actual?.productoId && item?.productoId && String(actual.productoId) === String(item.productoId))
+                                    || (codigoItem && codigoItem === (normalizarCodigoNumericoParaComparar(actual?.codigo || '') || normalizarCodigoParaComparar(actual?.codigo || ''))));
+                                  return (
+                                    <tr key={`${mov.id}-cc-item-${item?.id || index}-${index}`}>
+                                      <td>{textoSeguroTrim(item?.codigo, '-')}</td>
+                                      <td>{textoSeguroTrim(item?.descripcion, 'Producto sin detalle')}</td>
+                                      <td className="is-num">{formatearCantidad(cantidad)} {textoSeguroTrim(item?.unidad, 'unid')}</td>
+                                      <td className="is-num">{formatearDinero(precio)}{descuento > 0 && <small>Desc. {descuento}%</small>}{aumento && <small className="is-aviso">Nuevo {formatearDinero(parseNumeroBasico(aumento.precioNuevo) || 0)}</small>}</td>
+                                      <td className="is-num">{formatearDinero(cantidad * precio * (1 - descuento / 100))}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody></table>
+                            )}
+                            <dl>
+                              {!esComprobanteVentaCuenta && mov.descripcion && <><dt>Detalle</dt><dd>{mov.descripcion}</dd></>}
+                              {esCargoComun && Number(cargoProcesado?.actualizacionesPrecioMonto || 0) > 0.009 && <><dt>Importe original</dt><dd>{formatearDinero(Number(cargoProcesado?.montoOriginalSinActualizaciones ?? mov.monto ?? 0))}</dd></>}
+                              {(cargoProcesado?.actualizacionesPrecioAplicadas || []).map((ajuste) => (
+                                <React.Fragment key={`ajuste-${ajuste.id}`}><dt>Aumento del {formatearFecha(ajuste.fecha)}</dt><dd>+ {formatearDinero(Math.abs(ajuste.monto || 0))}{esAdminHistorial && <button type="button" className="sf-w-enlace" onClick={() => deshacerActualizacionPrecioCuentaCliente(ajuste)}>Deshacer</button>}
+                                  {(Array.isArray(ajuste?.detallesPago?.items) ? ajuste.detallesPago.items : []).map((it, idx) => <small key={`aj-${idx}`}>{textoSeguroTrim(it?.descripcion, 'Producto')}: de {formatearDinero(it?.precioAnterior || 0)} a {formatearDinero(it?.precioNuevo || 0)}</small>)}</dd></React.Fragment>
+                              ))}
+                              {esActualizacionPrecio && (mov?.detallesPago?.items || []).map((it, idx) => <React.Fragment key={`act-${idx}`}><dt>{textoSeguroTrim(it?.descripcion, it?.codigo || 'Producto')}</dt><dd>De {formatearDinero(it?.precioAnterior || 0)} a {formatearDinero(it?.precioNuevo || 0)}</dd></React.Fragment>)}
+                              {esCargoComun && !esRecargo && recargoTicket > 0 && <><dt>Recargo por mora</dt><dd>+ {formatearDinero(recargoTicket)}</dd></>}
+                              {pagosAsignadosRemito.map((pago, i) => <React.Fragment key={`${mov.id}-pago-${pago.id || i}-${i}`}><dt>{pago.tipo === 'credito' ? 'Crédito' : 'Pago'} del {formatearFecha(pago.fecha)}</dt><dd>− {formatearDinero(Number(pago?.monto || 0))}<small>Restaban {formatearDinero(Number(pago?.pendienteDespues || 0))}{Number.isFinite(Number(pago?.diasDesdeRemito)) ? ` · a los ${formatearTextoDias(Number(pago.diasDesdeRemito))}` : ''}</small></dd></React.Fragment>)}
+                              {esCargoComun && <><dt>Resta</dt><dd><b>{formatearDinero(Math.max(0, pendienteTicket))}</b></dd></>}
+                              {cargoProcesado?.fechaVencimiento && <><dt>Vencimiento</dt><dd>{formatearFechaInputLocal(cargoProcesado.fechaVencimiento)}</dd></>}
+                              {esCobro && <><dt>Aplicado a</dt><dd>{(resumenReciboCobro?.itemsAplicados || []).length ? resumenReciboCobro.itemsAplicados.map((item, i) => <small key={`ap-${i}`}>Remito {item.numeroRemito || '-'}: {formatearDinero(Number(item.aplicado || 0))}{Number(item.pendienteDespues || 0) > 0.009 ? ` (pago parcial, restan ${formatearDinero(Number(item.pendienteDespues))})` : ''}</small>) : (tipoAbonoCobro === 'ticket' ? (ticketRelacionado?.descripcion || 'Un remito') : tipoAbonoCobro === 'ticket_multi' ? 'Varios remitos' : 'Pago general a la deuda')}</dd></>}
+                            </dl>
+                          </td></tr>
+                        )}
+                      </React.Fragment>
                     );
                   })}
-                </div>
-                </>
-              )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
               {movimientosClienteSeleccionadoFiltrados.length > 0 && <SFPagination
                 pagina={movimientosClienteSeleccionadoPaginados.pagina}
                 porPagina={paginacionCuentaCliente.porPagina}
@@ -43891,7 +43837,7 @@ function obtenerCategoriaProducto(producto) {
                 onPaginaChange={(pagina) => setPaginacionCuentaCliente((prev) => ({ ...prev, pagina }))}
                 onPorPaginaChange={(porPagina) => setPaginacionCuentaCliente({ pagina: 1, porPagina })}
               />}
-            </div>
+            </section>
           </div>
         </Modal>
       )}
@@ -43929,45 +43875,45 @@ function obtenerCategoriaProducto(producto) {
       })()}
 
       {modalActivo === 'facturas_cliente' && clienteSeleccionado && (
-        <Modal titulo={`Facturas de ${clienteSeleccionado.nombre || 'Cliente'}`} onClose={() => setModalActivo('cliente_detalle')} customWidth="max-w-4xl">
-          <div className="space-y-3">
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-800">
-              Las facturas son el comprobante fiscal de los remitos: no suman deuda. El saldo de la cuenta baja cuando se registra el cobro (recibo) de los remitos.
-            </div>
-            {facturasClienteSeleccionado.length === 0 ? (
-              <div className="p-8 text-center text-gray-400"><FileText size={30} className="mx-auto mb-2 opacity-40" /><p className="font-bold text-sm">Este cliente todavía no tiene facturas emitidas.</p></div>
-            ) : (
-              <div className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white overflow-hidden">
-                {[...facturasClienteSeleccionado]
-                  .sort((a, b) => new Date(b?.fechaFactura || b?.fechaCreacion || 0) - new Date(a?.fechaFactura || a?.fechaCreacion || 0))
-                  .map((factura) => {
-                    const remitosTexto = (factura?.remitos || []).map((r) => textoSeguroTrim(r?.numero, '') || 'S/N').join(', ');
-                    const estado = factura?.estadoPago === 'pagado' ? 'Cobrada' : (factura?.estadoPago === 'pagado_parcial' ? 'Cobro parcial' : 'Sin cobro registrado');
-                    return (
-                      <div key={`fact-cli-${factura.id}`} className="px-4 py-3 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-black text-slate-900">
-                            {obtenerEtiquetaFactura(textoSeguroTrim(factura?.tipoComprobante, 'factura_b'))} N° {factura?.numeroFactura || '-'}
-                            {factura?.arca?.cae ? <span className="ml-2 text-[10px] font-black uppercase px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">ARCA · CAE</span> : null}
-                            {factura?.anulada ? <span className="ml-2 text-[10px] font-black uppercase px-2 py-0.5 rounded-md border bg-red-50 text-red-700 border-red-200">Anulada · NC {factura.notaCreditoNumero || ''}</span> : null}
-                            {factura?.esNotaCredito ? <span className="ml-2 text-[10px] font-black uppercase px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">Anula {factura.facturaOrigenNumero || ''}</span> : null}
-                          </p>
-                          <p className="text-[11px] font-bold text-slate-500 mt-0.5">{formatearFecha(factura?.fechaFactura || factura?.fechaCreacion)}{factura?.esNotaCredito ? '' : ` · ${estado}`}{factura?.formaPagoPrevista ? ` · Forma de pago prevista: ${obtenerEtiquetaMetodoPago(factura.formaPagoPrevista)}` : ''}</p>
-                          {remitosTexto && <p className="text-[11px] font-bold text-slate-500 mt-0.5">Remitos: {remitosTexto}</p>}
-                          {factura?.anulada && <p className="text-[11px] font-bold text-red-600 mt-0.5">Anulada: sus remitos pueden facturarse de nuevo.</p>}
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-sm font-black text-slate-900">{formatearDinero(Number(factura?.total || 0))}</p>
-                          <button type="button" onClick={() => abrirPreviewVentaDocumento(construirMovimientoDesdeFacturaEmitida(factura), { clienteIdRetorno: clienteSeleccionado?.id })} className="mt-1 text-[11px] font-black uppercase tracking-wider text-blue-700 hover:text-blue-900 underline">{factura?.esNotaCredito ? 'Ver nota' : 'Ver factura'}</button>
-                          {!factura?.anulada && !factura?.esNotaCredito && (
-                            <button type="button" onClick={() => emitirNotaCreditoFactura(factura)} className="mt-1 block ml-auto text-[11px] font-black uppercase tracking-wider text-red-600 hover:text-red-800 underline">Nota de crédito</button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
+        <Modal titulo={`Facturas de ${clienteSeleccionado.nombre || 'Cliente'}`} onClose={() => setModalActivo('cliente_detalle')} customWidth="max-w-5xl" extraClases="sf-w-modal">
+          <div className="sf-w sf-w-facturas">
+            <p className="sf-w-nota">La factura es el comprobante fiscal de los remitos y no suma deuda. El saldo baja al registrar el cobro.</p>
+            <section className="sf-w-panel">
+              {facturasClienteSeleccionado.length === 0 ? (
+                <p className="sf-w-vacio">Este cliente todavía no tiene facturas emitidas.</p>
+              ) : (
+                <table className="sf-w-tabla">
+                  <thead><tr><th>Comprobante</th><th>Fecha</th><th>Estado</th><th className="is-num">Importe</th><th aria-label="Acciones" /></tr></thead>
+                  <tbody>
+                    {[...facturasClienteSeleccionado]
+                      .sort((a, b) => new Date(b?.fechaFactura || b?.fechaCreacion || 0) - new Date(a?.fechaFactura || a?.fechaCreacion || 0))
+                      .map((factura) => {
+                        const remitosTexto = (factura?.remitos || []).map((r) => textoSeguroTrim(r?.numero, '') || 'S/N').join(', ');
+                        const estado = factura?.anulada ? 'Anulada' : (factura?.esNotaCredito ? 'Nota de crédito' : (factura?.estadoPago === 'pagado' ? 'Cobrada' : (factura?.estadoPago === 'pagado_parcial' ? 'Cobro parcial' : 'Sin cobro registrado')));
+                        const detalleEstado = factura?.anulada
+                          ? `Con la NC ${factura.notaCreditoNumero || ''}. Sus remitos se pueden volver a facturar.`
+                          : (factura?.esNotaCredito ? `Anula la ${factura.facturaOrigenNumero || ''}` : (factura?.formaPagoPrevista ? `Pago previsto: ${obtenerEtiquetaMetodoPago(factura.formaPagoPrevista)}` : ''));
+                        const ver = () => abrirPreviewVentaDocumento(construirMovimientoDesdeFacturaEmitida(factura), { clienteIdRetorno: clienteSeleccionado?.id });
+                        return (
+                          <tr key={`fact-cli-${factura.id}`} onClick={ver}>
+                            <td><b>{obtenerEtiquetaFactura(textoSeguroTrim(factura?.tipoComprobante, 'factura_b'))} N° {factura?.numeroFactura || '-'}</b>{(remitosTexto || factura?.arca?.cae) && <small>{[factura?.arca?.cae ? 'Con CAE de ARCA' : '', remitosTexto ? `Remitos: ${remitosTexto}` : ''].filter(Boolean).join(' · ')}</small>}</td>
+                            <td className="is-corta">{formatearFecha(factura?.fechaFactura || factura?.fechaCreacion)}</td>
+                            <td className={factura?.anulada ? 'is-anulada' : ''}>{estado}{detalleEstado && <small>{detalleEstado}</small>}</td>
+                            <td className="is-num"><b>{formatearDinero(Number(factura?.total || 0))}</b></td>
+                            <td className="is-acc" onClick={(e) => e.stopPropagation()}>
+                              <button type="button" data-en-menu="" className="sf-w-btn" onClick={ver}>Ver</button>
+                              <MenuFilaSF>
+                                <button type="button" role="menuitem" onClick={ver}><Eye size={16} /> {factura?.esNotaCredito ? 'Ver nota de crédito' : 'Ver factura'}</button>
+                                {!factura?.anulada && !factura?.esNotaCredito && <button type="button" role="menuitem" className="is-peligro" onClick={() => emitirNotaCreditoFactura(factura)}><XCircle size={16} /> Anular con nota de crédito</button>}
+                              </MenuFilaSF>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
+            </section>
           </div>
         </Modal>
       )}
@@ -43981,12 +43927,42 @@ function obtenerCategoriaProducto(producto) {
             const seleccion = form.seleccion || {};
             const totalRemito = (id) => redondearDosDecimales((lineasFacturablesPorRemito[id] || []).reduce((acc, l) => acc + montoSeleccionLinea(l, seleccion[id]?.[l.clave]), 0));
             const elegidos = remitos.filter((mov) => totalRemito(mov.id) > 0.009);
-            const total = redondearDosDecimales(elegidos.reduce((acc, mov) => acc + totalRemito(mov.id), 0));
-            const todosElegidos = remitos.length > 0 && remitos.every((mov) => (lineasFacturablesPorRemito[mov.id] || []).every((l) => !(l.cantidad > 0) || (seleccion[mov.id]?.[l.clave]?.cantidad || 0) >= l.cantidad - 0.0005));
+            const conceptosElegidos = conceptosDeLaFactura(form);
+            const total = redondearDosDecimales(elegidos.reduce((acc, mov) => acc + totalRemito(mov.id), 0) + conceptosElegidos.reduce((acc, c) => acc + c.monto, 0));
+            const gruposConceptos = [['recargos', 'Incluir recargos por mora'], ['aumentos', 'Incluir aumentos aplicados después de facturar'], ['historicos', 'Incluir cargas históricas']]
+              .map(([grupo, texto]) => ({ grupo, texto, monto: redondearDosDecimales(conceptosFacturables.filter((c) => c.grupo === grupo && (!facturacionCuentaCorriente.remitoUnicoId || c.origen === facturacionCuentaCorriente.remitoUnicoId)).reduce((acc, c) => acc + c.monto, 0)) }))
+              .filter((g) => g.monto > 0.009);
+            const todosElegidos = remitos.length > 0 && remitos.every((mov) => (form.modoSeleccion !== 'monto' && form.baseMonto === 'saldo'
+              ? totalRemito(mov.id) >= debeSinFacturar(mov.id) - 0.009
+              : (lineasFacturablesPorRemito[mov.id] || []).every((l) => !(l.cantidad > 0) || (seleccion[mov.id]?.[l.clave]?.cantidad || 0) >= l.cantidad - 0.0005)));
             const porMonto = form.modoSeleccion === 'monto';
             const montoPedido = redondearDosDecimales(parseImporteCajaHistorico(form.montoObjetivo));
             const faltante = porMonto && montoPedido > 0 ? redondearDosDecimales(montoPedido - total) : 0;
-            const elegirTodo = (ids) => Object.fromEntries(ids.map((id) => [id, seleccionCompletaLineas(lineasFacturablesPorRemito[id] || [])]));
+            const porSaldo = !porMonto && form.baseMonto === 'saldo';
+            const elegirTodo = (ids, base = form.baseMonto) => Object.fromEntries(ids.map((id) => [id, seleccionInicialRemito(id, base)]));
+            const cambiarBase = (base) => setForm({ baseMonto: base, incluirCobrados: false, seleccion: elegirTodo(obtenerRemitosParaFacturar(false, base).filter((m) => totalRemito(m.id) > 0.009 || !elegidos.length || (todosElegidos && base === 'completo')).map((m) => m.id), base) });
+            const cuentas = conciliarFacturaConCuenta({
+              saldo: saldoPendienteClienteSeleccionado,
+              cargos: estadoCuentaClienteSeleccionado?.cargosProcesados || [],
+              remitos: remitosCuentaClienteSeleccionado.map((mov) => ({ id: mov.id, disponible: montoLineas(lineasFacturablesPorRemito[mov.id] || []), facturable: debeSinFacturar(mov.id), aumentoPosterior: conceptosFacturables.filter((c) => c.grupo === 'aumentos' && c.origen === mov.id).reduce((acc, c) => acc + c.monto, 0), aumentoElegido: conceptosElegidos.filter((c) => c.grupo === 'aumentos' && c.origen === mov.id).reduce((acc, c) => acc + c.monto, 0), elegido: totalRemito(mov.id) }))
+                .concat(conceptosCuentaClienteSeleccionado.filter((c) => c.grupo !== 'aumentos').map((c) => ({
+                  id: c.mov.id,
+                  grupo: c.grupo === 'recargos' ? 'recargos' : 'sinRemito',
+                  disponible: montoLineas(lineasFacturablesPorRemito[c.mov.id] || []),
+                  facturable: conceptosFacturables.find((x) => x.id === c.mov.id)?.monto || 0,
+                  elegido: conceptosElegidos.find((x) => x.id === c.mov.id)?.monto || 0
+                }))),
+              esRecargo: esRecargoMoraMovimiento
+            });
+            const renglonesCuenta = [
+              ['Recargos por mora sin incluir', -cuentas.recargos],
+              ['Cargas históricas sin incluir', -cuentas.sinRemito],
+              ['Aumentos aplicados después de facturar, sin incluir', -cuentas.aumentoPosterior],
+              ['Ya facturado y todavía sin cobrar', -cuentas.yaFacturado],
+              ['Remitos o cantidades sin elegir', -cuentas.noElegido],
+              ['Ajustes sin remito asociado', -cuentas.otros],
+              ['Parte ya cobrada que se incluye en la factura', cuentas.yaCobrado]
+            ].filter(([, valor]) => Math.abs(valor) > 0.009);
             const aplicarMonto = (texto, incluirCobrados = form.incluirCobrados) => {
               const lista = obtenerRemitosParaFacturar(incluirCobrados).map((mov) => ({ id: mov.id, lineas: lineasFacturablesPorRemito[mov.id] || [] }));
               setForm({ montoObjetivo: texto, incluirCobrados, seleccion: seleccionarRemitosPorMonto(lista, parseImporteCajaHistorico(texto)).seleccion });
@@ -44035,7 +44011,26 @@ function obtenerCategoriaProducto(producto) {
                         </div>
                       </div>
                     )}
-                    {!facturacionCuentaCorriente.remitoUnicoId && (
+                    {!porMonto && (
+                      <div className="sf-fac-tools">
+                        <span>Importe de cada remito</span>
+                        <div className="sf-fac-seg">
+                          <button type="button" className={porSaldo ? 'is-on' : ''} onClick={() => cambiarBase('saldo')}>Lo que debe</button>
+                          <button type="button" className={porSaldo ? '' : 'is-on'} onClick={() => cambiarBase('completo')}>Remito completo</button>
+                        </div>
+                      </div>
+                    )}
+                    {!porMonto && gruposConceptos.map((g) => (
+                      <label key={g.grupo} className="sf-fac-cobrados sf-fac-concepto">
+                        <input type="checkbox" checked={Boolean(form.conceptos?.[g.grupo])} onChange={(e) => {
+                          const conceptos = { ...(form.conceptos || {}), [g.grupo]: e.target.checked };
+                          setForm({ conceptos });
+                          try { window.localStorage.setItem('sf_facturar_mora', conceptos.recargos ? '1' : '0'); } catch (error) { /* sin almacenamiento local */ }
+                        }} />
+                        <span>{g.texto}</span><b>{formatearDinero(g.monto)}</b>
+                      </label>
+                    ))}
+                    {!facturacionCuentaCorriente.remitoUnicoId && !porSaldo && (
                       <label className="sf-fac-cobrados">
                         <input type="checkbox" checked={Boolean(form.incluirCobrados)} onChange={(e) => {
                           if (porMonto) aplicarMonto(form.montoObjetivo || '', e.target.checked);
@@ -44051,7 +44046,9 @@ function obtenerCategoriaProducto(producto) {
                         const parteElegida = totalRemito(mov.id);
                         const disponible = redondearDosDecimales(lineas.reduce((acc, l) => acc + l.monto, 0));
                         const yaParcial = (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0);
-                        const completo = parteElegida >= disponible - 0.009;
+                        const objetivo = porSaldo ? debeSinFacturar(mov.id) : disponible;
+                        const completo = parteElegida >= objetivo - 0.009;
+                        const pagado = redondearDosDecimales(Math.max(0, disponible - debeSinFacturar(mov.id)));
                         const abierto = Boolean(form.abiertos?.[mov.id]);
                         return (
                           <div key={`fac-${mov.id}`} className={`sf-fac-rem ${parteElegida > 0.009 ? 'is-on' : ''}`}>
@@ -44061,14 +44058,14 @@ function obtenerCategoriaProducto(producto) {
                                 aria-label={`Facturar remito ${textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '')}`}
                                 checked={parteElegida > 0.009}
                                 ref={(nodo) => { if (nodo) nodo.indeterminate = parteElegida > 0.009 && !completo; }}
-                                onChange={(e) => setForm({ seleccion: { ...seleccion, [mov.id]: e.target.checked ? seleccionCompletaLineas(lineas) : {} } })}
+                                onChange={(e) => setForm({ seleccion: { ...seleccion, [mov.id]: e.target.checked ? seleccionInicialRemito(mov.id, porSaldo ? 'saldo' : 'completo') : {} } })}
                               />
                               <div className="sf-fac-rem-dato">
-                                <strong>{mov?.detallesPago?.tipoComprobante === 'remito_r' ? 'Remito R' : 'Remito X'} {textoSeguroTrim(mov?.detallesPago?.numeroComprobante, 'S/N')}</strong>
-                                <span>{formatearFecha(mov.fecha)}{yaParcial ? ' · Ya facturado en parte' : ''}</span>
+                                <strong>{textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '') ? `${mov?.detallesPago?.tipoComprobante === 'remito_r' ? 'Remito R' : 'Remito X'} ${mov.detallesPago.numeroComprobante}` : textoSeguroTrim(mov?.descripcion, 'Venta sin número')}</strong>
+                                <span>{formatearFecha(mov.fecha)}{yaParcial ? ' · Ya facturado en parte' : ''}{pagado > 0.009 ? ` · ${formatearDinero(disponible)}, ya cobrado ${formatearDinero(pagado)}` : ''}</span>
                               </div>
                               {parteElegida > 0.009 && !completo && <em className="sf-fac-tag">Parcial</em>}
-                              <b>{formatearDinero(parteElegida > 0.009 ? parteElegida : disponible)}</b>
+                              <b>{formatearDinero(parteElegida > 0.009 ? parteElegida : objetivo)}</b>
                               <button type="button" className="sf-fac-ver" aria-expanded={abierto} onClick={() => setForm((prev) => ({ abiertos: { ...(prev.abiertos || {}), [mov.id]: !abierto } }))}>
                                 {abierto ? 'Ocultar' : 'Ver ítems'}
                               </button>
@@ -44167,14 +44164,21 @@ function obtenerCategoriaProducto(producto) {
                   </aside>
                 </div>
 
+                {!facturacionCuentaCorriente.remitoUnicoId && (
+                  <dl className="sf-fac-cuenta">
+                    <div><dt>Saldo de la cuenta</dt><dd>{formatearDinero(saldoPendienteClienteSeleccionado)}</dd></div>
+                    {renglonesCuenta.map(([texto, valor]) => <div key={texto}><dt>{texto}</dt><dd>{valor < 0 ? '− ' : '+ '}{formatearDinero(Math.abs(valor))}</dd></div>)}
+                    <div className="is-total"><dt>{renglonesCuenta.length ? 'Total a facturar' : 'Total a facturar: coincide con la cuenta'}</dt><dd>{formatearDinero(cuentas.total)}</dd></div>
+                  </dl>
+                )}
                 <div className="sf-fac-pie">
                   <div>
                     <span>{form.modoFactura === 'por_remito' && elegidos.length > 1 ? `${elegidos.length} facturas, una por remito` : `Total de la factura · ${elegidos.length} ${elegidos.length === 1 ? 'remito' : 'remitos'}`}</span>
                     <strong>{formatearDinero(total)}</strong>
                   </div>
                   <button type="button" className="sf-bud-btn" onClick={cerrarFacturacionCuentaCorriente}>Cancelar</button>
-                  <button type="button" className="sf-bud-btn" onClick={cargarRemitosFacturaEnPuntoVenta} disabled={!elegidos.length}>Cargar en Punto de venta</button>
-                  <button type="submit" className="sf-bud-new" disabled={!elegidos.length}>Guardar factura</button>
+                  <button type="button" className="sf-bud-btn" onClick={cargarRemitosFacturaEnPuntoVenta} disabled={!elegidos.length && !conceptosElegidos.length}>Cargar en Punto de venta</button>
+                  <button type="submit" className="sf-bud-new" disabled={!elegidos.length && !conceptosElegidos.length}>Guardar factura</button>
                 </div>
               </form>
             );
@@ -44379,7 +44383,7 @@ function obtenerCategoriaProducto(producto) {
             return (
               <div className="bg-[#eef2f7] -m-4 sm:-m-5 p-3 sm:p-4 rounded-2xl space-y-3">
                 <div className="overflow-auto max-h-[calc(72*var(--sf-1vh,1vh))] rounded-2xl border border-slate-200 bg-slate-200/60 p-3">
-                  <div ref={reciboCobroPreviewRef} className="w-max mx-auto space-y-3">
+                  <div ref={reciboCobroPreviewRef} className="sf-hoja w-max mx-auto space-y-3">
                     {paginasRecibo.map((filasPagina, paginaIndex) => {
                       const esPrimeraPagina = paginaIndex === 0;
                       return (
@@ -46402,6 +46406,9 @@ function obtenerCategoriaProducto(producto) {
       })()}
 
       <CartelCargaGlobal />
+      <MenuClicDerechoTablas />
+      <MarcaFilaActiva />
+      {aparienciaAbierta && <VentanaAparienciaSF preferencias={preferenciasApariencia} onPreferencias={(cambio) => setPreferenciasApariencia((previo) => ({ ...previo, ...cambio }))} colorEmpresa={colorEmpresaActual} onColorEmpresa={guardarColorEmpresa} esAdmin={(usuarioActualSeguro.rol || '').toLowerCase() === 'admin'} onClose={() => setAparienciaAbierta(false)} />}
       {dialogoSistema && (
         <Modal
           titulo={dialogoSistema.titulo || (dialogoSistema.confirmar ? 'Confirmación' : 'Notificación')}
@@ -46594,10 +46601,9 @@ function obtenerCategoriaProducto(producto) {
           <div className="space-y-4">
             <div className="bg-red-50 p-4 rounded-2xl border border-red-200 text-center"><Trash2 size={32} className="text-red-500 mx-auto mb-2" /><p className="text-red-800 font-bold text-sm">¿Borrar este movimiento permanentemente?</p></div>
             <div className="bg-white border border-gray-200 rounded-xl p-4 text-center"><p className="font-bold text-gray-600 text-sm">{movimientoAEliminar.descripcion}</p><p className="text-xl font-black mt-1 text-red-600">{formatearDinero(movimientoAEliminar.monto)}</p></div>
-            <div className="flex gap-2">
-              <button onClick={() => { volverACuentaClienteSeleccionado(); setMovimientoAEliminar(null); }} className="flex-1 bg-gray-100 font-bold py-3 rounded-xl text-sm uppercase">CANCELAR</button>
-              <button onClick={ejecutarEliminacion} className="flex-1 bg-red-600 text-white font-bold py-3 rounded-xl text-sm uppercase">SÍ, BORRAR</button>
-            </div>
+            <PieVentanaSF onCancelar={() => { volverACuentaClienteSeleccionado(); setMovimientoAEliminar(null); }}>
+              <button type="button" onClick={ejecutarEliminacion} className="sf-bud-new is-peligro">Sí, borrar</button>
+            </PieVentanaSF>
           </div>
         </Modal>
       )}
