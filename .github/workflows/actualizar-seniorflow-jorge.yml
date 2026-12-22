@@ -24,6 +24,10 @@ env:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
+    # El paso de publicar en GitHub Pages exige que el trabajo declare el entorno.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Descargar este repositorio
         uses: actions/checkout@v4
@@ -110,13 +114,16 @@ jobs:
           fi
 
       - name: Configurar GitHub Pages
+        if: steps.version.outputs.cambia == 'si'
         uses: actions/configure-pages@v5
 
       - name: Preparar archivos
+        if: steps.version.outputs.cambia == 'si'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
 
       - name: Publicar en GitHub Pages
+        if: steps.version.outputs.cambia == 'si'
         id: deployment
         uses: actions/deploy-pages@v4
