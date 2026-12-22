@@ -1,0 +1,122 @@
+# Mantiene este sistema al dia con la version que SeniorFlow marca como estable.
+# Revisa cada 15 minutos. NO toca nada propio de esta empresa: ni firebase-config.js,
+# ni company-runtime-config.js, ni la carpeta server, ni los iconos, ni la direccion del sitio.
+name: Actualizar SeniorFlow
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: actualizar-seniorflow
+  cancel-in-progress: false
+
+env:
+  ORIGEN: conexion354-source/SeniorFlow
+  SW_EMPRESA: sw-jorge.js
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar este repositorio
+        uses: actions/checkout@v4
+
+      - name: Ver que version hay que instalar
+        id: version
+        run: |
+          set -euo pipefail
+          REF=$(curl -fsSL "https://raw.githubusercontent.com/${ORIGEN}/main/estable.txt" | grep -v '^#' | head -1 | tr -d ' \r\n')
+          if [ -z "$REF" ]; then echo "::error::No se pudo leer estable.txt."; exit 1; fi
+          INSTALADA=$(cat .version-instalada 2>/dev/null | tr -d ' \r\n' || true)
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          if [ "$REF" = "$INSTALADA" ]; then
+            echo "cambia=no" >> "$GITHUB_OUTPUT"
+            echo "Ya esta al dia."
+          else
+            echo "cambia=si" >> "$GITHUB_OUTPUT"
+            echo "Hay que pasar de '${INSTALADA:-ninguna}' a '$REF'."
+          fi
+
+      - name: Preparar Node
+        if: steps.version.outputs.cambia == 'si'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Traer el codigo compartido
+        if: steps.version.outputs.cambia == 'si'
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/${ORIGEN}/${{ steps.version.outputs.ref }}"
+          for ARCHIVO in app.source.jsx select-sf.jsx CompraExcelModal.jsx compra-importacion.js compra-precios.js venta-precios.mjs sf-fluent.css tailwind-sf.css; do
+            curl -fsSL "$BASE/$ARCHIVO" -o "$ARCHIVO.nuevo"
+            [ -s "$ARCHIVO.nuevo" ] || { echo "::error::$ARCHIVO vino vacio."; exit 1; }
+            mv "$ARCHIVO.nuevo" "$ARCHIVO"
+          done
+          for PROPIO in firebase-config.js company-runtime-config.js index-comun.html "$SW_EMPRESA"; do
+            [ -f "$PROPIO" ] || { echo "::error::Falta $PROPIO en este repositorio y hace falta para compilar."; exit 1; }
+          done
+
+      - name: Instalar librerias
+        if: steps.version.outputs.cambia == 'si'
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm install --no-audit --no-fund --no-save firebase@12.11.0 xlsx@0.18.5
+
+      - name: Poner el numero de version y compilar
+        if: steps.version.outputs.cambia == 'si'
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -o "version: '[0-9.]\+-[0-9]\+'" app.source.jsx | sed "s/version: '//; s/'//")
+          [ -n "$VERSION" ] || { echo "::error::No pude leer el numero de version del codigo."; exit 1; }
+          FECHA=$(echo "$VERSION" | cut -d- -f1 | tr -d '.')
+          NUMERO=$(echo "$VERSION" | cut -d- -f2)
+          CACHE_NUEVO="gestion-${FECHA}-${NUMERO}"
+          CSS_NUEVO="sf-fluent-${FECHA}-${NUMERO}"
+          # El nombre viejo se toma de la primera aparicion, que es la del cache en uso.
+          # Asi no se pisa la referencia fija de ofertas.html, que es otra y no cambia.
+          CACHE_VIEJO=$(grep -m1 -o "gestion-[0-9]\{8\}-[0-9]\+" "$SW_EMPRESA")
+          CSS_VIEJO=$(grep -m1 -o "sf-fluent-[0-9]\{8\}-[0-9]\+" index-comun.html || true)
+          perl -pi -e "s/\Q$CACHE_VIEJO\E/$CACHE_NUEVO/g" index-comun.html "$SW_EMPRESA"
+          if [ -n "$CSS_VIEJO" ]; then perl -pi -e "s/\Q$CSS_VIEJO\E/$CSS_NUEVO/g" index-comun.html "$SW_EMPRESA"; fi
+          cp index-comun.html index.html
+          cp "$SW_EMPRESA" sw.js
+          npx --yes esbuild@0.28.1 app.source.jsx --bundle --format=esm --target=es2020 --minify --define:process.env.NODE_ENV='"production"' --outfile=app.js --log-level=error
+          [ -s app.js ] || { echo "::error::La compilacion no genero app.js."; exit 1; }
+          grep -q "$CACHE_NUEVO" index.html || { echo "::error::El numero de version no quedo en index.html."; exit 1; }
+          echo "${{ steps.version.outputs.ref }}" > .version-instalada
+          echo "Instalada la version $VERSION ($CACHE_NUEVO)."
+
+      - name: Guardar los cambios
+        if: steps.version.outputs.cambia == 'si'
+        run: |
+          set -euo pipefail
+          git config user.name "Actualizador SeniorFlow"
+          git config user.email "actions@github.com"
+          git add app.js index.html sw.js index-comun.html "$SW_EMPRESA" app.source.jsx select-sf.jsx CompraExcelModal.jsx compra-importacion.js compra-precios.js venta-precios.mjs sf-fluent.css tailwind-sf.css .version-instalada
+          if git diff --cached --quiet; then
+            echo "No hubo cambios para guardar."
+          else
+            git commit -m "SeniorFlow al dia (${{ steps.version.outputs.ref }})"
+            git push
+          fi
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Preparar archivos
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
