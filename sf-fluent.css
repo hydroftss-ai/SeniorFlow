@@ -1383,10 +1383,10 @@ html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header > div:first-c
 html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header > div:first-child > div:first-child svg { width: 16px; height: 16px; }
 html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header h2 { margin: 0 !important; font-size: 18px !important; line-height: 24px !important; font-weight: 600 !important; }
 html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header p { display: none !important; }
-html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header .inline-flex.items-center { gap: 2px; padding: 2px !important; background: #ececec !important; border: 0 !important; border-radius: 6px !important; }
-html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header .inline-flex.items-center > button { height: 28px; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: var(--sfw-text) !important; font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important; }
-html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header .inline-flex.items-center > button:hover { background: rgba(255, 255, 255, .6) !important; }
-html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header .inline-flex.items-center > button[class*="bg-white"] { background: #fff !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) !important; }
+html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header div.inline-flex.items-center { gap: 2px; padding: 2px !important; background: #ececec !important; border: 0 !important; border-radius: 6px !important; }
+html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header div.inline-flex.items-center > button { height: 28px; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: var(--sfw-text) !important; font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important; }
+html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header div.inline-flex.items-center > button:hover { background: rgba(255, 255, 255, .6) !important; }
+html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header div.inline-flex.items-center > button[class*="bg-white"] { background: #fff !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) !important; }
 html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header button.sf-clients-new { height: 32px !important; min-height: 32px !important; padding: 0 14px !important; border: 1px solid var(--sfw-accent) !important; border-radius: 4px !important; background: var(--sfw-accent) !important; color: #fff !important; font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important; white-space: nowrap; }
 html body .sf-app-shell .sf-module-clients-ges > .sf-screen-header button.sf-clients-new:hover { background: var(--sfw-accent-hover) !important; border-color: var(--sfw-accent-hover) !important; }
 
@@ -1534,10 +1534,10 @@ html body .sf-app-shell .sf-module-providers > .sf-screen-header > div:first-chi
 html body .sf-app-shell .sf-module-providers > .sf-screen-header h2 { margin: 0 !important; font-size: 18px !important; line-height: 24px !important; font-weight: 600 !important; }
 html body .sf-app-shell .sf-module-providers > .sf-screen-header p { display: none !important; }
 /* selector de sección (Proveedores / Marcas / Cuenta corriente) */
-html body .sf-app-shell .sf-module-providers > .sf-screen-header .inline-flex.items-center { gap: 2px; padding: 2px !important; background: #ececec !important; border: 0 !important; border-radius: 6px !important; }
-html body .sf-app-shell .sf-module-providers > .sf-screen-header .inline-flex.items-center > button { height: 28px; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: var(--sfw-text) !important; font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important; }
-html body .sf-app-shell .sf-module-providers > .sf-screen-header .inline-flex.items-center > button:hover { background: rgba(255, 255, 255, .6) !important; }
-html body .sf-app-shell .sf-module-providers > .sf-screen-header .inline-flex.items-center > button[class*="bg-white"] { background: #fff !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) !important; }
+html body .sf-app-shell .sf-module-providers > .sf-screen-header div.inline-flex.items-center { gap: 2px; padding: 2px !important; background: #ececec !important; border: 0 !important; border-radius: 6px !important; }
+html body .sf-app-shell .sf-module-providers > .sf-screen-header div.inline-flex.items-center > button { height: 28px; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: var(--sfw-text) !important; font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; box-shadow: none !important; }
+html body .sf-app-shell .sf-module-providers > .sf-screen-header div.inline-flex.items-center > button:hover { background: rgba(255, 255, 255, .6) !important; }
+html body .sf-app-shell .sf-module-providers > .sf-screen-header div.inline-flex.items-center > button[class*="bg-white"] { background: #fff !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) !important; }
 
 /* barras de búsqueda y tarjetas */
 html body .sf-app-shell .sf-module-providers [class*="rounded-2xl"]:not(.sf-screen-header) { border: 1px solid var(--sfw-border) !important; border-radius: 8px !important; box-shadow: none !important; background: var(--sfw-surface) !important; }
@@ -2272,8 +2272,8 @@ html body .sf-app-shell .sf-pvw-clientbox { position: relative; display: flex; f
 html body .sf-app-shell .sf-pvw-clientbox > input { padding-right: 36px !important; }
 html body .sf-app-shell .sf-pvw-clientbox > .sf-icon-btn { position: absolute; right: 2px; top: 2px; }
 html body .sf-app-shell .sf-pvw-suggest { position: absolute; z-index: 30; top: 34px; left: 0; right: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--sfw-border-strong); border-radius: 6px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
-html body .sf-app-shell .sf-pvw-suggest > button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 6px 12px !important; border: 0 !important; border-bottom: 1px solid #f0f0f0 !important; border-radius: 0 !important; background: #fff !important; text-align: left; box-shadow: none !important; text-transform: none !important; letter-spacing: 0 !important; height: auto !important; }
-html body .sf-app-shell .sf-pvw-suggest > button:hover { background: var(--sfw-accent-soft) !important; }
+html body .sf-app-shell .sf-pvw-suggest > button:not(.sf-pvw-accion) { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 6px 12px !important; border: 0 !important; border-bottom: 1px solid #f0f0f0 !important; border-radius: 0 !important; background: #fff !important; text-align: left; box-shadow: none !important; text-transform: none !important; letter-spacing: 0 !important; height: auto !important; }
+html body .sf-app-shell .sf-pvw-suggest > button:not(.sf-pvw-accion):hover { background: var(--sfw-accent-soft) !important; }
 html body .sf-app-shell .sf-pvw-suggest strong { font-size: 13px; font-weight: 600; color: var(--sfw-text); }
 html body .sf-app-shell .sf-pvw-suggest span { font-size: 12px; color: var(--sfw-text-2); }
 html body .sf-app-shell .sf-pvw-selected { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 10px; height: 24px; border-radius: 12px; background: #dff6dd; color: #0e700e; font-size: 12px; width: max-content; max-width: 100%; overflow: hidden; white-space: nowrap; }
@@ -4703,3 +4703,275 @@ html body .sf-app-shell .sf-ord-menu > button.is-on svg { margin-left: auto; }
 html body .sf-app-shell .sf-ord-menu > button.is-ok { color: #0f6e56 !important; }
 html body .sf-app-shell .sf-ord-menu > button.is-danger { color: #a4262c !important; }
 html body .sf-app-shell .sf-ord-menu > button.is-danger:hover { background: #fdeceb !important; }
+
+/* Barra de estado del sistema (caja cerrada, avisos de modo) */
+html body .sf-app-shell .sf-status-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 8px 12px; margin-bottom: 12px;
+  background: #fbfbfb; border: 1px solid #e6e6e6; border-left: 3px solid #ef9f27; border-radius: 6px;
+}
+html body .sf-app-shell .sf-status-chip {
+  flex: none; padding: 2px 8px; border-radius: 4px; background: #fdf0d9; color: #7a4f06;
+  font-size: 11px; font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+}
+html body .sf-app-shell .sf-status-text { flex: 1 1 240px; min-width: 0; font-size: 12px; font-weight: 600; color: #5e5e5e; }
+html body .sf-app-shell button.sf-status-action {
+  flex: none; height: 26px; padding: 0 10px; border: 1px solid #d6d6d6 !important; border-radius: 5px !important;
+  background: #fff !important; color: #3b3b3b !important; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+html body .sf-app-shell button.sf-status-action:hover { background: #f3f3f3 !important; }
+
+/* Mientras se arma el archivo, las ventanas del sistema se dibujan fuera de la
+   pantalla: algunos PDF necesitan su vista montada para salir iguales a los que
+   descarga el usuario, pero no tienen que verse. */
+html body.sf-exportando-archivo .sf-modal-overlay {
+  transform: translateX(-30000px) !important;
+  pointer-events: none !important;
+}
+
+/* Botón de acción dentro del panel de sugerencias (buscar en ARCA): la regla
+   general pintaba de blanco todos los botones del panel y este tiene la letra
+   blanca, así que quedaba invisible. */
+html body .sf-app-shell .sf-pvw-suggest > button.sf-pvw-accion {
+  display: flex !important; align-items: center; justify-content: flex-start;
+  width: 100%; height: auto !important; padding: 8px 12px !important;
+  border: 0 !important; border-radius: 6px !important;
+  background: var(--sfw-accent) !important; color: #fff !important;
+  font-size: 12px; font-weight: 700; text-align: left; text-transform: none !important; letter-spacing: 0 !important;
+}
+html body .sf-app-shell .sf-pvw-suggest > button.sf-pvw-accion:hover { background: var(--sfw-accent-hover) !important; }
+
+/* ----------------------------------------------------------------------
+   Recordatorios de pago por WhatsApp (pestaña dentro de Clientes).
+   Los botones llevan !important porque las reglas generales del módulo
+   pintan de gris o blanco cualquier botón que caiga dentro del panel.
+   ---------------------------------------------------------------------- */
+html body .sf-app-shell .sf-rem-campo {
+  display: flex !important; flex-direction: column; gap: 6px;
+  background: var(--sfw-surface); border: 1px solid var(--sfw-border);
+  border-radius: 10px; padding: 10px 12px;
+}
+html body .sf-app-shell .sf-rem-campo > span {
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em;
+  color: #6b7280;
+}
+html body .sf-app-shell .sf-rem-campo > input,
+html body .sf-app-shell .sf-rem-campo > select,
+html body .sf-app-shell .sf-rem-orden {
+  height: 34px !important; width: 100%;
+  border: 1px solid var(--sfw-border-strong) !important; border-radius: 8px !important;
+  background: #fff !important; color: var(--sfw-text) !important;
+  padding: 0 10px !important; font-size: 13px; font-weight: 600;
+}
+html body .sf-app-shell .sf-rem-orden { width: auto !important; height: 40px !important; }
+html body .sf-app-shell .sf-rem-campo > input:focus,
+html body .sf-app-shell .sf-rem-campo > select:focus {
+  outline: 2px solid var(--sfw-accent-soft) !important; border-color: var(--sfw-accent) !important;
+}
+
+html body .sf-app-shell .sf-rem-fila {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px;
+  transition: background .15s ease;
+}
+html body .sf-app-shell .sf-rem-fila:hover { background: #f8fafc; }
+html body .sf-app-shell .sf-rem-fila.is-off { opacity: .6; }
+html body .sf-app-shell .sf-rem-fila.is-next { background: #f0fdfa; box-shadow: inset 3px 0 0 #0d9488; }
+html body .sf-app-shell .sf-rem-punto {
+  width: 8px; height: 8px; border-radius: 999px; background: #d1d5db; flex: none;
+}
+html body .sf-app-shell .sf-rem-punto.is-on { background: #f59e0b; }
+html body .sf-app-shell .sf-rem-datos { flex: 1 1 200px; min-width: 180px; }
+html body .sf-app-shell .sf-rem-nombre {
+  font-size: 14px; font-weight: 800; color: #111827;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body .sf-app-shell .sf-rem-detalle { font-size: 11px; font-weight: 700; color: #6b7280; }
+html body .sf-app-shell .sf-rem-monto { text-align: right; min-width: 110px; }
+html body .sf-app-shell .sf-rem-saldo { font-size: 14px; font-weight: 800; color: #dc2626; }
+html body .sf-app-shell .sf-rem-motivo { font-size: 11px; font-weight: 700; color: #9ca3af; }
+html body .sf-app-shell .sf-rem-acciones { display: flex; align-items: center; gap: 6px; }
+
+html body .sf-app-shell .sf-rem-empezar,
+html body .sf-app-shell .sf-rem-enviar,
+html body .sf-app-shell .sf-rem-saltear,
+html body .sf-app-shell .sf-rem-silencio {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 10px !important; font-weight: 800 !important;
+  text-transform: none !important; letter-spacing: 0 !important;
+  cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+html body .sf-app-shell .sf-rem-empezar {
+  height: 40px !important; padding: 0 16px !important; font-size: 12px !important;
+  background: #0d9488 !important; color: #fff !important; border: 0 !important;
+  text-transform: uppercase !important; letter-spacing: .06em !important;
+}
+html body .sf-app-shell .sf-rem-empezar:hover:not(:disabled) { background: #0f766e !important; }
+html body .sf-app-shell .sf-rem-enviar {
+  height: 32px !important; padding: 0 12px !important; font-size: 12px !important;
+  background: #16a34a !important; color: #fff !important; border: 0 !important;
+}
+html body .sf-app-shell .sf-rem-enviar:hover:not(:disabled) { background: #15803d !important; }
+html body .sf-app-shell .sf-rem-saltear {
+  height: 32px !important; padding: 0 12px !important; font-size: 12px !important;
+  background: #fff !important; color: #475569 !important;
+  border: 1px solid var(--sfw-border-strong) !important;
+}
+html body .sf-app-shell .sf-rem-saltear:hover:not(:disabled) { background: #f1f5f9 !important; }
+html body .sf-app-shell .sf-rem-silencio {
+  width: 32px !important; height: 32px !important; padding: 0 !important;
+  background: #fff !important; color: #64748b !important;
+  border: 1px solid var(--sfw-border-strong) !important;
+}
+html body .sf-app-shell .sf-rem-silencio.is-on {
+  background: #fef3c7 !important; color: #b45309 !important; border-color: #fcd34d !important;
+}
+html body .sf-app-shell .sf-rem-empezar:disabled,
+html body .sf-app-shell .sf-rem-enviar:disabled,
+html body .sf-app-shell .sf-rem-saltear:disabled { opacity: .4 !important; cursor: not-allowed; }
+html body .sf-app-shell .sf-ca-btn.is-silenciado {
+  background: #fef3c7 !important; color: #b45309 !important; border-color: #fcd34d !important;
+}
+
+@media (max-width: 640px) {
+  html body .sf-app-shell .sf-rem-monto { text-align: left; }
+  html body .sf-app-shell .sf-rem-acciones { width: 100%; justify-content: flex-end; }
+}
+html body .sf-app-shell .sf-rem-acciones { flex: none; white-space: nowrap; }
+html body .sf-app-shell .sf-rem-acciones > button { flex: none; }
+html body .sf-app-shell .sf-rem-ayuda {
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid #99f6e4; border-radius: 10px; background: #f0fdfa;
+  font-size: 12px; font-weight: 600; color: #115e59; line-height: 1.5;
+}
+/* El último cliente de la lista quedaba pegado al borde de abajo (y tapado
+   por el Dock del Mac). Con este espacio, al llegar al final se ve entero. */
+html body .sf-app-shell .sf-rem-wrap { padding-bottom: 28px; }
+html body .sf-app-shell .sf-rem-lista > .sf-rem-fila:last-child { padding-bottom: 16px; }
+/* Estado del aviso diario: dice si está armado, cuándo toca y por qué no
+   aparece, para no tener que adivinar. */
+html body .sf-app-shell .sf-aviso-estado {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid #bfdbfe; background: #eff6ff;
+  font-size: 12px; font-weight: 700; color: #1e40af; line-height: 1.45;
+}
+html body .sf-app-shell .sf-aviso-estado.is-off { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
+html body .sf-app-shell .sf-aviso-estado.is-activo { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+html body .sf-app-shell .sf-aviso-estado > span { flex: 1 1 200px; }
+html body .sf-app-shell .sf-aviso-estado > button {
+  flex: none; height: 32px; padding: 0 12px;
+  border: 1px solid var(--sfw-border-strong) !important; border-radius: 8px !important;
+  background: #fff !important; color: #475569 !important;
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; cursor: pointer;
+}
+html body .sf-app-shell .sf-aviso-estado > button:hover:not(:disabled) { background: #f1f5f9 !important; }
+html body .sf-app-shell .sf-aviso-estado > button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---- Facturar cuenta corriente ---- */
+html body .sf-app-shell .sf-fac { display: flex; flex-direction: column; gap: 12px; }
+html body .sf-app-shell .sf-fac-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+html body .sf-app-shell .sf-fac-head strong { display: block; font-size: 18px; font-weight: 600; color: var(--sfw-text); }
+html body .sf-app-shell .sf-fac-head span { font-size: 13px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-seg { display: inline-flex; border: 1px solid var(--sfw-border-strong); border-radius: 4px; overflow: hidden; background: #fff; }
+html body .sf-app-shell .sf-fac-seg > button { height: 32px !important; min-height: 32px !important; padding: 0 14px !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; color: var(--sfw-text) !important; font-size: 13px !important; font-weight: 500 !important; cursor: pointer; }
+html body .sf-app-shell .sf-fac-seg > button + button { border-left: 1px solid var(--sfw-border-strong) !important; }
+html body .sf-app-shell .sf-fac-seg > button:hover { background: #f5f5f5 !important; }
+html body .sf-app-shell .sf-fac-seg > button.is-on { background: var(--sfw-accent) !important; color: #fff !important; font-weight: 600 !important; }
+html body .sf-app-shell .sf-fac-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+html body .sf-app-shell .sf-fac-panel { border: 1px solid var(--sfw-border); border-radius: 8px; background: #fff; overflow: hidden; }
+html body .sf-app-shell .sf-fac-tools, html body .sf-app-shell .sf-fac-monto { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--sfw-border); }
+html body .sf-app-shell .sf-fac-tools label, html body .sf-app-shell .sf-fac-cobrados { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sfw-text); cursor: pointer; }
+html body .sf-app-shell .sf-fac-cobrados { display: flex; padding: 8px 16px; border-bottom: 1px solid var(--sfw-border); color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-monto { align-items: flex-end; justify-content: flex-start; }
+html body .sf-app-shell .sf-fac-monto label { flex: 0 0 220px; }
+html body .sf-app-shell .sf-fac-monto span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-monto input { width: 100%; height: 40px !important; padding: 0 12px !important; border: 1px solid var(--sfw-border-strong) !important; border-radius: 4px !important; background: #fff !important; font-size: 18px !important; font-weight: 600 !important; }
+html body .sf-app-shell .sf-fac-monto p { flex: 1 1 240px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-lista { max-height: calc(48 * var(--sf-1vh, 1vh)); overflow-y: auto; }
+html body .sf-app-shell .sf-fac-vacio { margin: 0; padding: 32px 16px; text-align: center; font-size: 14px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-rem { border-bottom: 1px solid var(--sfw-border); }
+html body .sf-app-shell .sf-fac-rem:last-child { border-bottom: 0; }
+html body .sf-app-shell .sf-fac-rem.is-on { background: #f7fafd; }
+html body .sf-app-shell .sf-fac-fila { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+html body .sf-app-shell .sf-fac input[type="checkbox"], html body .sf-app-shell .sf-mmc2 input[type="checkbox"] { width: 16px !important; height: 16px !important; min-height: 16px !important; flex: none; accent-color: var(--sfw-accent); }
+html body .sf-app-shell .sf-fac-rem-dato { flex: 1 1 auto; min-width: 0; }
+html body .sf-app-shell .sf-fac-rem-dato strong { display: block; font-size: 14px; font-weight: 600; color: var(--sfw-text); }
+html body .sf-app-shell .sf-fac-rem-dato span { font-size: 12px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-fila > b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sfw-text-2); white-space: nowrap; }
+html body .sf-app-shell .sf-fac-rem.is-on .sf-fac-fila > b { color: var(--sfw-text); }
+html body .sf-app-shell .sf-fac-tag { padding: 2px 8px; border-radius: 10px; background: #fdf0d5; color: #7a4b00; font-size: 12px; font-style: normal; font-weight: 600; }
+html body .sf-app-shell button.sf-fac-ver { width: 72px; height: 28px !important; min-height: 28px !important; padding: 0 !important; border: 0 !important; background: transparent !important; color: var(--sfw-accent) !important; font-size: 13px !important; font-weight: 500 !important; text-align: right; cursor: pointer; }
+html body .sf-app-shell button.sf-fac-ver:hover { text-decoration: underline; }
+html body .sf-app-shell .sf-fac-items { width: calc(100% - 44px); margin: 0 0 10px 44px; font-size: 13px; }
+html body .sf-app-shell .sf-fac-items th { padding: 4px 16px 4px 0 !important; text-align: left; font-size: 12px; font-weight: 500; color: var(--sfw-text-2); background: transparent !important; text-transform: none; letter-spacing: 0; }
+html body .sf-app-shell .sf-fac-items td { padding: 4px 16px 4px 0 !important; color: var(--sfw-text); vertical-align: middle; }
+html body .sf-app-shell .sf-fac-items :is(th, td):nth-child(n+2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html body .sf-app-shell .sf-fac-items input[type="number"] { width: 96px !important; height: 30px !important; min-height: 30px !important; padding: 0 8px !important; border: 1px solid var(--sfw-border-strong) !important; border-radius: 4px !important; background: #fff !important; text-align: right; font-size: 13px !important; }
+html body .sf-app-shell .sf-fac-datos { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: visible; }
+html body .sf-app-shell .sf-fac-datos h4 { margin: 0; font-size: 14px !important; font-weight: 600 !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--sfw-text); }
+html body .sf-app-shell .sf-fac-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html body .sf-app-shell .sf-fac-grid label > span, html body .sf-app-shell .sf-fac-notas > span, html body .sf-app-shell .sf-mmc2-campo > label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 400; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-grid input, html body .sf-app-shell .sf-fac-notas textarea { width: 100%; height: 34px !important; padding: 0 10px !important; border: 1px solid var(--sfw-border-strong) !important; border-radius: 4px !important; background: #fff !important; font-size: 13px !important; color: var(--sfw-text); }
+html body .sf-app-shell .sf-fac-notas textarea { height: auto !important; padding: 8px 10px !important; resize: vertical; }
+html body .sf-app-shell .sf-fac-nota { margin: 0; font-size: 12px; line-height: 1.45; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-adj { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+html body .sf-app-shell .sf-fac-adj button { border: 0; background: transparent; color: #b42318; cursor: pointer; vertical-align: middle; }
+html body .sf-app-shell label.sf-bud-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--sfw-border-strong); border-radius: 4px; background: #fff; font-size: 13px; cursor: pointer; }
+html body .sf-app-shell .sf-fac-pie { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid var(--sfw-border); border-radius: 8px; background: #fff; }
+html body .sf-app-shell .sf-fac-pie > div { flex: 1 1 auto; }
+html body .sf-app-shell .sf-fac-pie span { display: block; font-size: 12px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-fac-pie strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sfw-text); }
+@media (max-width: 900px) {
+  html body .sf-app-shell .sf-fac-cols { grid-template-columns: minmax(0, 1fr); }
+  html body .sf-app-shell .sf-fac-lista { max-height: none; }
+  html body .sf-app-shell .sf-fac-items { width: 100%; margin-left: 0; display: block; overflow-x: auto; padding-left: 16px; }
+}
+
+/* ---- Modificación masiva: lista a la izquierda, cambio a la derecha ---- */
+html body .sf-app-shell .sf-mmw-body { display: flex; flex-direction: column; overflow: hidden; }
+html body .sf-app-shell .sf-mmw-steps { flex: none; }
+html body .sf-app-shell .sf-mmw-steps li b { background: #e8e8e8; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-mmw-steps li.is-on { color: var(--sfw-text); font-weight: 600; }
+html body .sf-app-shell .sf-mmw-steps li.is-on b { background: var(--sfw-accent); color: #fff; }
+html body .sf-app-shell .sf-mmw-steps li.is-ok b { background: var(--sfw-accent-soft); color: var(--sfw-accent); }
+html body .sf-app-shell .sf-mmc2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
+html body .sf-app-shell .sf-mmc2-lista, html body .sf-app-shell .sf-mmc2-cambio { min-height: 0; border: 1px solid var(--sfw-border); border-radius: 8px; background: #fff; }
+html body .sf-app-shell .sf-mmc2-lista { display: flex; flex-direction: column; overflow: hidden; }
+html body .sf-app-shell .sf-mmc2-cambio { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow-y: auto; }
+html body .sf-app-shell .sf-mmc2-cambio > * { flex: none; }
+html body .sf-app-shell .sf-mmc2-filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 16px 8px; }
+html body .sf-app-shell .sf-mmc2-buscar { grid-column: 1 / -1; }
+html body .sf-app-shell .sf-mmc2-cuenta { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 10px; font-size: 13px; border-bottom: 1px solid var(--sfw-border); }
+html body .sf-app-shell .sf-mmc2-cuenta label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+html body .sf-app-shell .sf-mmc2-scroll { flex: 1; min-height: 0; overflow: auto; }
+html body .sf-app-shell .sf-mmc2-scroll table { width: 100%; }
+html body .sf-app-shell .sf-mmc2-scroll th { text-align: left; }
+html body .sf-app-shell .sf-mmc2-scroll tbody tr { cursor: pointer; }
+html body .sf-app-shell .sf-mmc2-scroll tbody tr.is-on { background: var(--sfw-accent-soft) !important; }
+html body .sf-app-shell .sf-mmc2-scroll td strong { display: block; font-weight: 500; color: var(--sfw-text); }
+html body .sf-app-shell .sf-mmc2-scroll td small { color: var(--sfw-text-2); font-size: 12px; }
+html body .sf-app-shell .sf-mmc2-scroll .is-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html body .sf-app-shell .sf-mmc2-mas { display: block; margin: 12px auto !important; }
+html body .sf-app-shell .sf-mmc2-campo > input { width: 100%; }
+html body .sf-app-shell .sf-mmc2-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+html body .sf-app-shell .sf-mmc2-tilde { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--sfw-text); cursor: pointer; }
+html body .sf-app-shell .sf-mmc2-tilde input { margin-top: 2px; }
+html body .sf-app-shell .sf-mmc2-tilde small, html body .sf-app-shell .sf-mmc2-tabla small { display: block; font-size: 12px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-mmc2-nota { margin: 0; font-size: 13px; line-height: 1.45; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-mmc2-tabla { border: 1px solid var(--sfw-border); border-radius: 4px; }
+html body .sf-app-shell .sf-mmc2-tabla > b { display: block; padding: 8px 10px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--sfw-border); }
+html body .sf-app-shell .sf-mmc2-tabla > p { margin: 0; padding: 10px; font-size: 13px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-mmc2-tabla table { width: 100%; }
+html body .sf-app-shell .sf-mmc2-tabla td { padding: 6px 10px !important; font-size: 12px; }
+html body .sf-app-shell .sf-mmc2-tabla td:last-child { width: 108px; }
+html body .sf-app-shell .sf-mmc2-tabla td input { width: 96px; text-align: right; }
+html body .sf-app-shell .sf-mmc2-cambio .sf-fac-seg > button { flex: 1; padding: 0 8px !important; }
+@media (max-width: 900px) {
+  html body .sf-app-shell .sf-mmw-body { overflow-y: auto; }
+  html body .sf-app-shell .sf-mmc2 { flex: none; grid-template-columns: minmax(0, 1fr); }
+  html body .sf-app-shell .sf-mmc2-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .sf-app-shell .sf-mmc2-scroll { max-height: 50vh; }
+}
+html body .sf-app-shell .sf-fac-grid select, html body .sf-app-shell .sf-mmc2 select { width: 100% !important; height: 34px !important; padding: 0 8px !important; border: 1px solid var(--sfw-border-strong) !important; border-radius: 4px !important; background-color: #fff !important; font-size: 13px !important; color: var(--sfw-text); }
+html body .sf-app-shell .sf-mmc2 input:not([type="checkbox"]) { height: 34px !important; padding: 0 10px !important; font-size: 13px !important; }
+html body .sf-app-shell .sf-mmc2 .sf-fac-seg > button { white-space: nowrap; }

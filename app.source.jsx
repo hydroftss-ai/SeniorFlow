@@ -133,11 +133,6 @@ const CartelCargaGlobal = () => {
 const collection = (database, ...path) => firestoreCollection(database, ...path);
 const doc = (database, ...path) => firestoreDoc(database, ...path);
 
-const COLECCIONES_BACKUP = [
-  'usuarios', 'historial_caja', 'movimientos', 'clientes', 'presupuestos', 'ofertas', 'combos',
-  'productos', 'variaciones_precios', 'proveedores', 'pagos_proveedores', 'facturas_emitidas',
-  'marcas', 'pedidos_compra', 'respaldos_precios', 'vendedores', 'retiros_vendedores', 'seguimientos_cuenta_corriente'
-];
 
 // --- FUNCIONES UTILITARIAS ---
 const formatearDinero = (monto) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(monto);
@@ -192,6 +187,189 @@ const parseNumeroBasico = (valor) => {
   }
   return parseFloat(texto) || 0;
 };
+// ---------- Facturación parcial de remitos de cuenta corriente ----------
+// Qué queda por facturar de cada renglón se deduce de las facturas ya
+// guardadas: no hay un contador aparte que pueda quedar desfasado.
+const UNIDADES_FRACCIONABLES = new Set(['m', 'mt', 'mts', 'metro', 'metros', 'cm', 'kg', 'kgs', 'kilo', 'kilos', 'g', 'gr', 'l', 'lt', 'lts', 'litro', 'litros', 'm2', 'm3']);
+const esUnidadFraccionable = (unidad = '') => UNIDADES_FRACCIONABLES.has(String(unidad || '').trim().toLowerCase().replace(/\.$/, ''));
+const redondearDosDecimales = (valor) => Math.round((Number(valor) || 0) * 100 + 1e-7) / 100;
+const redondearCantidadFactura = (valor) => Math.round((Number(valor) || 0) * 1000) / 1000;
+const CLAVE_IMPORTE_REMITO = '__importe';
+
+const construirLineasFacturables = ({ mov = null, items = [], facturas = [], ajustes = [], devoluciones = [] } = {}) => {
+  const montoRemito = Math.max(0, parseNumeroBasico(mov?.monto));
+  const vigentes = (facturas || []).filter((f) => f && !f.anulada && !f.esNotaCredito && f.tipoComprobante !== 'nota_credito'
+    && Array.isArray(f.remitoIds) && f.remitoIds.includes(mov?.id));
+  const montoAjustes = (ajustes || []).reduce((acc, a) => acc + Math.max(0, parseNumeroBasico(a?.monto)), 0);
+  const entradas = vigentes.map((f) => (f.remitos || []).find((r) => r?.movimientoId === mov?.id) || null);
+  // Una factura que nombra el remito sin decir qué incluyó se toma como total.
+  let cerrado = entradas.some((e) => !e);
+
+  if (!items.length) {
+    const facturado = entradas.reduce((acc, e) => acc + Math.max(0, Number(e?.monto || 0)), 0);
+    const devuelto = (devoluciones || []).reduce((acc, d) => acc + Math.max(0, parseNumeroBasico(d?.monto)), 0);
+    const monto = cerrado ? 0 : redondearDosDecimales(Math.max(0, montoRemito + montoAjustes - facturado - devuelto));
+    return [{ clave: CLAVE_IMPORTE_REMITO, item: null, esImporte: true, fraccionable: true, cantidadOriginal: 1, cantidadFacturada: 0, cantidad: monto > 0 ? 1 : 0, monto }];
+  }
+
+  const usos = new Map();
+  const lineas = items.map((item, index) => {
+    const base = String(item?.id || item?.codigo || item?.descripcion || `item-${index}`).trim();
+    const n = (usos.get(base) || 0) + 1;
+    usos.set(base, n);
+    const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad)) || 1;
+    const precio = Math.max(0, parseNumeroBasico(item?.precio ?? item?.precioUnitario));
+    const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento)));
+    return {
+      clave: n > 1 ? `${base}~${n}` : base,
+      base,
+      item,
+      descuento,
+      productoId: String(item?.productoId || '').trim(),
+      codigo: String(item?.codigo || '').trim().toLowerCase(),
+      fraccionable: esUnidadFraccionable(item?.unidad) || Math.abs(cantidad - Math.round(cantidad)) > 0.0005,
+      cantidadOriginal: cantidad,
+      cantidad,
+      monto: cantidad * precio * (1 - descuento / 100)
+    };
+  });
+  // El remito pudo redondearse al venderlo: los renglones se llevan a lo que
+  // de verdad entró en la cuenta.
+  const suma = lineas.reduce((acc, l) => acc + l.monto, 0);
+  lineas.forEach((l) => {
+    l.monto = suma > 0.009 ? (montoRemito > 0 ? l.monto * (montoRemito / suma) : l.monto) : montoRemito / lineas.length;
+    l.unitarioOriginal = l.monto / l.cantidadOriginal;
+  });
+
+  const candidatas = (ref) => {
+    const clave = String(ref?.id || '').trim();
+    const prod = String(ref?.productoId || '').trim();
+    const cod = String(ref?.codigo || '').trim().toLowerCase();
+    const desc = String(ref?.descripcion || '').trim().toLowerCase();
+    const exacta = clave ? lineas.filter((l) => l.clave === clave) : [];
+    const resto = lineas.filter((l) => !exacta.includes(l) && (
+      (clave && l.base === clave) || (prod && l.productoId === prod) || (cod && l.codigo === cod)
+      || (!prod && !cod && desc && String(l.item?.descripcion || '').trim().toLowerCase() === desc)
+    ));
+    return [...exacta, ...resto];
+  };
+  const descontar = (ref, cantidad, alDescontar) => {
+    let resta = cantidad;
+    const lista = candidatas(ref);
+    for (const l of lista) {
+      if (resta <= 0.0005) break;
+      const toma = Math.min(resta, l.cantidad);
+      if (toma <= 0) continue;
+      l.cantidad -= toma;
+      resta -= toma;
+      alDescontar(l, toma);
+    }
+    return lista.length > 0;
+  };
+
+  // Aumentos de precio aplicados al remito: suben lo que se debe de ese producto.
+  let ajusteSinRenglon = 0;
+  (ajustes || []).forEach((a) => {
+    let asignado = 0;
+    (Array.isArray(a?.detallesPago?.items) ? a.detallesPago.items : []).forEach((it) => {
+      const diferencia = Math.max(0, parseNumeroBasico(it?.diferencia));
+      const lista = candidatas({ productoId: it?.productoId, codigo: it?.codigo, descripcion: it?.descripcion });
+      const total = lista.reduce((acc, l) => acc + l.cantidadOriginal, 0);
+      if (!total) return;
+      lista.forEach((l) => { l.monto += diferencia * (l.cantidadOriginal / total); });
+      asignado += diferencia;
+    });
+    ajusteSinRenglon += Math.max(0, parseNumeroBasico(a?.monto)) - asignado;
+  });
+  if (Math.abs(ajusteSinRenglon) > 0.009) {
+    const total = lineas.reduce((acc, l) => acc + l.monto, 0);
+    lineas.forEach((l) => { l.monto += ajusteSinRenglon * (total > 0 ? l.monto / total : 1 / lineas.length); });
+  }
+
+  // Lo devuelto ya no se factura.
+  (devoluciones || []).forEach((d) => {
+    (Array.isArray(d?.detallesPago?.items) ? d.detallesPago.items : []).forEach((it) => {
+      descontar({ productoId: it?.productoId, codigo: it?.codigo, descripcion: it?.descripcion }, Math.max(0, parseNumeroBasico(it?.cantidad)), (l, toma) => { l.monto -= toma * l.unitarioOriginal; });
+    });
+  });
+
+  // Lo ya facturado se resta en cantidad y en plata.
+  lineas.forEach((l) => { l.cantidadFacturada = 0; });
+  entradas.filter(Boolean).forEach((e) => {
+    const facturados = Array.isArray(e.items) ? e.items : [];
+    if (!facturados.length) { cerrado = true; return; }
+    const brutos = facturados.map((it) => Math.max(0, parseNumeroBasico(it?.cantidad)) * Math.max(0, parseNumeroBasico(it?.precio)) * (1 - Math.min(100, Math.max(0, parseNumeroBasico(it?.descuento))) / 100));
+    const totalBruto = brutos.reduce((acc, b) => acc + b, 0);
+    facturados.forEach((it, i) => {
+      const cant = Math.max(0, parseNumeroBasico(it?.cantidad)) || 1;
+      const plata = totalBruto > 0 ? Math.max(0, Number(e.monto || 0)) * (brutos[i] / totalBruto) : 0;
+      const encontrada = descontar(it, cant, (l, toma) => { l.cantidadFacturada += toma; l.monto -= plata * (toma / cant); });
+      if (!encontrada) cerrado = true;
+    });
+  });
+
+  return lineas.map((l) => {
+    const cantidad = cerrado ? 0 : redondearCantidadFactura(l.cantidad);
+    return { ...l, cantidad, monto: cantidad > 0 ? redondearDosDecimales(Math.max(0, l.monto)) : 0 };
+  });
+};
+
+// Selección: { [remitoId]: { [clave]: { cantidad, monto? } } }. «monto» solo
+// viene cuando se factura por importe y hay que cerrar justo en los centavos.
+const montoSeleccionLinea = (linea, sel) => {
+  if (!sel || !(sel.cantidad > 0) || !(linea?.cantidad > 0)) return 0;
+  if (Number.isFinite(sel.monto)) return redondearDosDecimales(Math.min(sel.monto, linea.monto));
+  if (sel.cantidad >= linea.cantidad - 0.0005) return linea.monto;
+  return redondearDosDecimales(linea.monto * (sel.cantidad / linea.cantidad));
+};
+const seleccionCompletaLineas = (lineas = []) => Object.fromEntries(lineas.filter((l) => l.cantidad > 0).map((l) => [l.clave, { cantidad: l.cantidad }]));
+
+// Del remito más viejo al más nuevo: entran enteros mientras alcance la plata y
+// en el que no entra se parte la cantidad. Primero las unidades enteras y al
+// final lo que se vende por medida, que es lo que permite cerrar justo.
+const seleccionarRemitosPorMonto = (remitos = [], monto = 0) => {
+  let resta = redondearDosDecimales(monto);
+  const seleccion = {};
+  for (const { id, lineas } of remitos) {
+    if (resta <= 0.009) break;
+    const disponibles = lineas.filter((l) => l.cantidad > 0 && l.monto > 0);
+    const total = redondearDosDecimales(disponibles.reduce((acc, l) => acc + l.monto, 0));
+    if (!disponibles.length) continue;
+    if (total <= resta + 0.005) {
+      seleccion[id] = seleccionCompletaLineas(lineas);
+      resta = redondearDosDecimales(resta - total);
+      continue;
+    }
+    const sel = {};
+    const orden = [
+      ...disponibles.filter((l) => !l.fraccionable).sort((a, b) => b.monto / b.cantidad - a.monto / a.cantidad),
+      ...disponibles.filter((l) => l.fraccionable)
+    ];
+    for (const l of orden) {
+      if (resta <= 0.009) break;
+      if (l.monto <= resta + 0.005) {
+        sel[l.clave] = { cantidad: l.cantidad };
+        resta = redondearDosDecimales(resta - l.monto);
+        continue;
+      }
+      const unitario = l.monto / l.cantidad;
+      if (l.fraccionable) {
+        const cantidad = l.esImporte ? resta / l.monto : Math.max(0.001, redondearCantidadFactura(resta / unitario));
+        if (cantidad >= l.cantidad) continue;
+        sel[l.clave] = { cantidad, monto: resta };
+        resta = 0;
+      } else {
+        const cantidad = Math.floor(resta / unitario + 1e-6);
+        if (cantidad < 1) continue;
+        sel[l.clave] = { cantidad };
+        resta = redondearDosDecimales(resta - montoSeleccionLinea(l, sel[l.clave]));
+      }
+    }
+    if (Object.keys(sel).length) seleccion[id] = sel;
+  }
+  return { seleccion, faltante: Math.max(0, resta) };
+};
+
 // Importes de caja: un punto o una coma seguido de tres dígitos es separador
 // de miles (por ejemplo, "35.000" debe ser 35000).
 const parseImporteCajaHistorico = (valor) => {
@@ -858,6 +1036,109 @@ const MOTIVOS_DEVOLUCION = ['Anulación de factura', 'Arrepentimiento', 'Product
 const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
+  {
+    version: '2026.12.22-245',
+    fecha: '2026-12-22',
+    titulo: 'Facturar por monto y Modificación masiva renovada',
+    cambios: [
+      'Facturar varios: ventana nueva. Con «Facturar un monto» se escribe el importe y el sistema toma los remitos del más viejo al más nuevo; en el último descuenta solo las unidades o metros necesarios.',
+      'Un remito facturado en parte sigue disponible por lo que falta, con las cantidades que quedan. Antes desaparecía de la lista. También se puede escribir a mano la cantidad a facturar de cada producto.',
+      'El total a facturar ahora incluye los aumentos de precio aplicados al remito, que antes quedaban afuera, y descuenta lo devuelto.',
+      'Al registrar el cobro junto con la factura, el monto propuesto es el de esa factura y no el de toda la deuda.',
+      'Al anular una factura parcial, las otras facturas del mismo remito siguen valiendo. Un doble clic en «Guardar factura» ya no puede emitir dos.',
+      'Modificación masiva: cada herramienta se abre sola, sin pestañas a las demás, y al cambiar de una a otra arranca limpia. Productos a la izquierda, cambio a la derecha y pasos que marcan dónde estás.',
+      'Multiplicar artículos siempre crea copias y respeta el IVA del original: antes las copias salían con 21% aunque el producto fuera de 10,5%.',
+      'Asignar proveedor ya no cambia el proveedor principal si no se tilda esa opción.',
+      'Recordatorios: los números de la regla se guardan al salir del campo, así se puede borrar y escribir otro sin que se mezclen.'
+    ]
+  },
+  {
+    version: '2026.12.22-244',
+    fecha: '2026-12-22',
+    titulo: 'Los avisos diarios ahora dicen si están armados',
+    cambios: [
+      'En Backup y en Recordatorios aparece una línea que dice si el aviso está activado, a qué hora aparece hoy y, si no va a aparecer, por qué: porque ya se hizo la copia, porque se tocó «Hoy no» o porque todavía no es la hora.',
+      'Se agregó un botón «Probar aviso ahora» para verlo en pantalla sin esperar a la hora.',
+      'Aclaración: el tilde y la hora de esos avisos siempre se guardaron solos, nunca dependieron de los botones «Editar» y «Guardar cambios» de Configuración.'
+    ]
+  },
+  {
+    version: '2026.12.22-243',
+    fecha: '2026-12-22',
+    titulo: 'Recordatorios pasa a Cuentas corrientes',
+    cambios: ['La solapa «Recordatorios» estaba en Clientes y es parte del cobro, así que ahora vive en Cuentas corrientes, con las solapas «Cuentas» y «Recordatorios» en el encabezado. El aviso flotante también lleva ahí.']
+  },
+  {
+    version: '2026.12.22-242',
+    fecha: '2026-12-22',
+    titulo: 'Recordatorios: el último de la lista ya no queda cortado',
+    cambios: ['El último cliente de la lista de recordatorios quedaba pegado al borde de abajo y el Dock lo tapaba. Ahora la lista deja espacio al final y se ve entero.']
+  },
+  {
+    version: '2026.12.22-241',
+    fecha: '2026-12-22',
+    titulo: 'Recordatorios: la regla ahora se explica sola',
+    cambios: [
+      'Debajo de la regla aparece una línea que explica en palabras qué va a pasar con la opción elegida, y cambia según sea «cada tantos días» o «una vez por mes».',
+      'Se aclara que el contador es el mismo que el del botón «Recordatorio» de la cuenta corriente: se avise desde donde se avise, queda registrado una sola vez y el cliente sale de la lista del día.'
+    ]
+  },
+  {
+    version: '2026.12.22-240',
+    fecha: '2026-12-22',
+    titulo: 'Recordatorios de pago: el sistema arma la lista del día',
+    cambios: [
+      'Nueva solapa «Recordatorios» dentro de Clientes, al lado de Directorio y Ranking, con un número que muestra a cuántos clientes les toca hoy.',
+      'La regla se configura una sola vez: cada cuántos días desde el último aviso, o una vez por mes desde un día fijo. También la deuda mínima para avisar, los días de atraso antes del primer aviso y el tope de avisos por cliente (0 = sin tope). Se guarda en la nube, así que vale para todas las computadoras.',
+      'La lista muestra cuánto debe cada uno, hace cuántos días, cuándo fue el último aviso y cuántos lleva. Se puede ordenar por deuda, por atraso o por nombre. A los que hoy no les toca los deja abajo y aclara por qué.',
+      'El botón «Empezar» abre el WhatsApp del primero con el mensaje escrito. Al volver, ese cliente ya queda marcado y el sistema deja al siguiente arriba. El envío lo sigue haciendo la persona: WhatsApp no permite que una página mande mensajes sola.',
+      'Cada fila tiene «Saltear», que lo saca solo por hoy, y «No molestar», que lo saca hasta que lo vuelvan a activar. «No molestar» también está en la cuenta corriente del cliente y vale para todas las computadoras.',
+      'Si está activado el aviso diario, a la hora elegida aparece un cartel abajo a la derecha con cuántos clientes hay para recordar, con «Ver la lista» y «Hoy no».',
+      'Corregido: en Backup, Diagnóstico y Actualizaciones aparecían los botones «Editar» y «Guardar cambios» de Configuración, pero no hacían nada: los controles de esas secciones se guardan solos. Ahora esos botones no se muestran ahí.'
+    ]
+  },
+  {
+    version: '2026.12.22-239',
+    fecha: '2026-12-22',
+    titulo: 'Copia diaria: aviso a la hora que elijas y solo lo que cambió',
+    cambios: ['Corregido: el botón «Nuevo cliente» se veía blanco sobre blanco. Una regla pensada para el grupo de pestañas «Directorio / Ranking» también agarraba al botón, porque comparten dos clases.', 'Corregido: en Ventas, al escribir un CUIT, el botón para buscarlo en ARCA aparecía en blanco. Una regla pinta de blanco todos los botones del panel de sugerencias y ese tiene la letra blanca.', 'Nuevo aviso flotante a la hora que configures, con cuántas cuentas corrientes se movieron desde la última copia y dos botones: «Guardar ahora» y «Hoy no». Si ya hiciste la copia ese día, no aparece.', 'Nuevo botón «Guardar cambios»: rehace solo las carpetas de los clientes cuya cuenta cambió desde la última copia, no las 85. El inventario y la planilla de Excel se rehacen siempre y con todos los clientes.', 'Queda el botón «Rehacer todo» para cuando quieras el archivo completo de nuevo.', 'En Chrome el sistema recuerda la carpeta que elegiste, así la copia incremental siempre va al mismo lugar y no hay que buscarla cada vez.']
+  },
+  {
+    version: '2026.12.22-238',
+    fecha: '2026-12-22',
+    titulo: 'Archivo: ya no queda un recibo abierto al final',
+    cambios: ['Al terminar de armar el archivo quedaba abierta la vista del último recibo. Es la ventana que el sistema necesita montar para generar ese PDF; ahora se cierra sola cuando termina, también si cancelás o si algo falla.']
+  },
+  {
+    version: '2026.12.22-237',
+    fecha: '2026-12-22',
+    titulo: 'Se saca el backup viejo en JSON',
+    cambios: ['Ajustes > Backup ahora tiene solo el archivo de cuentas corrientes e inventario. Se sacaron la copia completa en JSON, el botón de restaurar y el backup automático diario, que exigía dejar la aplicación abierta y casi nunca llegaba a correr.', 'Atención: el archivo nuevo sirve para leer y guardar, no para volver a cargar los datos en el sistema. Ya no queda ninguna forma de restaurar desde el propio SeniorFlow.']
+  },
+  {
+    version: '2026.12.22-236',
+    fecha: '2026-12-22',
+    titulo: 'Archivo: carpeta general y cartel que ya no se traba',
+    cambios: ['Corregido: al terminar, el cartel quedaba clavado en 100% y «Guardando…», y el botón Cancelar no lo cerraba. Ahora Cancelar cierra siempre. El aviso final se dibujaba fuera de la pantalla junto con el resto de las ventanas y nadie podía cerrarlo. Ahora todo vuelve a su lugar antes de avisar.', 'Todo el archivo queda dentro de una sola carpeta llamada «SeniorFlow <nombre del comercio> - <fecha>», así no se mezcla con lo que ya haya en la ruta elegida y podés guardar una exportación por fecha.']
+  },
+  {
+    version: '2026.12.22-235',
+    fecha: '2026-12-22',
+    titulo: 'Archivo: corregido lo que no andaba',
+    cambios: ['Ya no se abren previsualizadores de recibos mientras se arma el archivo: durante la exportación las ventanas del sistema se dibujan fuera de la pantalla.', 'La ventana de avance ahora se ve y muestra el porcentaje, cuántos archivos van del total y qué está haciendo en ese momento.', 'Los remitos y facturas del archivo salen exactamente iguales a los que descarga el sistema: se arman con las mismas hojas, no con un diseño aparte.', 'Cada cliente tiene ahora dos carpetas: «Impagos» con los comprobantes que debe y «Pagos» con los ya cancelados y sus recibos.']
+  },
+  {
+    version: '2026.12.21-234',
+    fecha: '2026-12-21',
+    titulo: 'Archivo de cuentas corrientes e inventario',
+    cambios: ['Nuevo en Ajustes > Backup: «Generar archivo». Arma una carpeta por cada cliente que debe, con su resumen de cuenta, sus remitos impagos y los recibos de los pagos que hizo, más el inventario en PDF y una planilla de Excel con cuentas corrientes, remitos impagos e inventario.', 'En Chrome elegís una carpeta de tu computadora y el sistema escribe las subcarpetas ahí; en Safari se descarga como un zip. Todo se arma en el navegador con los datos ya cargados: no se sube nada a Firebase ni se vuelve a consultar la base.', 'Muestra el avance cliente por cliente y se puede cancelar. Si un PDF falla, sigue con el resto y al final avisa cuántos quedaron afuera.', 'El cartel de «modo administrador» con la caja cerrada pasó a ser una barra de estado discreta con un acceso a Caja, en vez de un aviso grande.']
+  },
+  {
+    version: '2026.12.21-233',
+    fecha: '2026-12-21',
+    titulo: 'Pantalla de carga al iniciar y saldo de caja correcto',
+    cambios: ['Al entrar, el sistema avisa «Cargando datos…» y muestra qué le falta traer: configuración, caja, movimientos, clientes y productos. Antes entraba de una y los datos iban apareciendo de a poco.', 'Corregido el saldo de caja equivocado del arranque: los movimientos llegan unos segundos después que el estado de la caja, así que por un rato se mostraba el efectivo inicial como si fuera el saldo del momento. Ahora los importes aparecen recién cuando están todos los datos.', 'Si alguna parte no llega, por señal o permisos, hay un botón «Entrar igual» y a los 20 segundos entra solo: la pantalla de carga nunca deja trabado el sistema.']
+  },
   {
     version: '2026.12.21-232',
     fecha: '2026-12-21',
@@ -2967,6 +3248,133 @@ const obtenerImagenesProducto = (producto = {}) => {
     .filter(Boolean);
   return Array.from(new Set(candidatas));
 };
+// ---------- Exportar un archivo de carpetas con PDFs ----------
+// Un zip sin comprimir: los PDF ya vienen comprimidos, así que no hace falta
+// una librería aparte para armarlo.
+const CRC32_TABLA = (() => {
+  const tabla = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let valor = i;
+    for (let bit = 0; bit < 8; bit += 1) valor = valor & 1 ? 0xEDB88320 ^ (valor >>> 1) : valor >>> 1;
+    tabla[i] = valor >>> 0;
+  }
+  return tabla;
+})();
+const calcularCrc32 = (datos) => {
+  let valor = 0xFFFFFFFF;
+  for (let i = 0; i < datos.length; i += 1) valor = CRC32_TABLA[(valor ^ datos[i]) & 0xFF] ^ (valor >>> 8);
+  return (valor ^ 0xFFFFFFFF) >>> 0;
+};
+const construirZipSinComprimir = (entradas = []) => {
+  const codificador = new TextEncoder();
+  const partes = [];
+  const central = [];
+  let desplazamiento = 0;
+  entradas.forEach((entrada) => {
+    const nombre = codificador.encode(entrada.ruta);
+    const datos = entrada.datos;
+    const crc = calcularCrc32(datos);
+    const cabecera = new DataView(new ArrayBuffer(30));
+    cabecera.setUint32(0, 0x04034b50, true);
+    cabecera.setUint16(4, 20, true);
+    cabecera.setUint16(6, 0x0800, true);
+    cabecera.setUint16(8, 0, true);
+    cabecera.setUint16(10, 0, true);
+    cabecera.setUint16(12, 0, true);
+    cabecera.setUint32(14, crc, true);
+    cabecera.setUint32(18, datos.length, true);
+    cabecera.setUint32(22, datos.length, true);
+    cabecera.setUint16(26, nombre.length, true);
+    cabecera.setUint16(28, 0, true);
+    partes.push(new Uint8Array(cabecera.buffer), nombre, datos);
+    const entradaCentral = new DataView(new ArrayBuffer(46));
+    entradaCentral.setUint32(0, 0x02014b50, true);
+    entradaCentral.setUint16(4, 20, true);
+    entradaCentral.setUint16(6, 20, true);
+    entradaCentral.setUint16(8, 0x0800, true);
+    entradaCentral.setUint16(10, 0, true);
+    entradaCentral.setUint16(12, 0, true);
+    entradaCentral.setUint16(14, 0, true);
+    entradaCentral.setUint32(16, crc, true);
+    entradaCentral.setUint32(20, datos.length, true);
+    entradaCentral.setUint32(24, datos.length, true);
+    entradaCentral.setUint16(28, nombre.length, true);
+    entradaCentral.setUint32(42, desplazamiento, true);
+    central.push(new Uint8Array(entradaCentral.buffer), nombre);
+    desplazamiento += 30 + nombre.length + datos.length;
+  });
+  const tamanoCentral = central.reduce((acc, parte) => acc + parte.length, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true);
+  fin.setUint16(8, entradas.length, true);
+  fin.setUint16(10, entradas.length, true);
+  fin.setUint32(12, tamanoCentral, true);
+  fin.setUint32(16, desplazamiento, true);
+  return new Blob([...partes, ...central, new Uint8Array(fin.buffer)], { type: 'application/zip' });
+};
+// Firma corta de los datos de un cliente: si cambia, hay que rehacer su carpeta.
+const firmaTextoCorta = (texto = '') => {
+  let valor = 5381;
+  const cadena = String(texto);
+  for (let i = 0; i < cadena.length; i += 1) valor = ((valor * 33) ^ cadena.charCodeAt(i)) >>> 0;
+  return valor.toString(36);
+};
+// La carpeta elegida se recuerda entre sesiones para que la copia incremental
+// vaya siempre al mismo lugar. Chrome permite guardar el permiso; igual se
+// vuelve a pedir confirmación cuando el navegador lo exige.
+const ARCHIVO_IDB = 'seniorflow-archivo';
+const abrirBaseCarpetaArchivo = () => new Promise((resolver, rechazar) => {
+  if (typeof indexedDB === 'undefined') { rechazar(new Error('Sin IndexedDB')); return; }
+  const solicitud = indexedDB.open(ARCHIVO_IDB, 1);
+  solicitud.onupgradeneeded = () => { solicitud.result.createObjectStore('carpetas'); };
+  solicitud.onsuccess = () => resolver(solicitud.result);
+  solicitud.onerror = () => rechazar(solicitud.error);
+});
+const guardarCarpetaArchivo = async (manejador) => {
+  try {
+    const base = await abrirBaseCarpetaArchivo();
+    await new Promise((resolver, rechazar) => {
+      const tx = base.transaction('carpetas', 'readwrite');
+      tx.objectStore('carpetas').put(manejador, 'destino');
+      tx.oncomplete = resolver;
+      tx.onerror = () => rechazar(tx.error);
+    });
+    base.close();
+  } catch (error) {
+    console.warn('No se pudo recordar la carpeta del archivo.', error);
+  }
+};
+const recuperarCarpetaArchivo = async () => {
+  try {
+    const base = await abrirBaseCarpetaArchivo();
+    const manejador = await new Promise((resolver, rechazar) => {
+      const tx = base.transaction('carpetas', 'readonly');
+      const pedido = tx.objectStore('carpetas').get('destino');
+      pedido.onsuccess = () => resolver(pedido.result || null);
+      pedido.onerror = () => rechazar(pedido.error);
+    });
+    base.close();
+    if (!manejador) return null;
+    const permiso = await manejador.queryPermission?.({ mode: 'readwrite' });
+    if (permiso === 'granted') return manejador;
+    const nuevoPermiso = await manejador.requestPermission?.({ mode: 'readwrite' });
+    return nuevoPermiso === 'granted' ? manejador : null;
+  } catch (error) {
+    console.warn('No se pudo recuperar la carpeta del archivo.', error);
+    return null;
+  }
+};
+
+// Nombres de carpeta y archivo legibles, sin los caracteres que rompen en Mac o Windows.
+const nombreArchivoSeguro = (texto = '', respaldo = 'Sin nombre') => {
+  const limpio = (texto ?? '').toString()
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .trim();
+  return limpio.slice(0, 80) || respaldo;
+};
+
 const limpiarDatoFirestore = (valor) => {
   if (valor === undefined) return null;
   if (Array.isArray(valor)) return valor.map((item) => limpiarDatoFirestore(item)).filter((item) => item !== undefined);
@@ -3031,7 +3439,42 @@ const CONFIG_DEFAULT = {
   mostrarHistorialCajaAUsuarios: false,
   recorteIaApiKey: '',
   ofertaIaEndpoint: '',
-  ofertaIaToken: ''
+  ofertaIaToken: '',
+  // Recordatorios de WhatsApp a clientes con saldo pendiente. El envío lo
+  // sigue haciendo la persona: el sistema arma la lista del día y abre el
+  // WhatsApp con el mensaje escrito.
+  recordatoriosWhatsapp: {
+    habilitado: false,
+    modo: 'dias',
+    cadaDias: 7,
+    diaMes: 10,
+    deudaMinima: 5000,
+    diasAtrasoMinimo: 3,
+    maxAvisos: 4,
+    horaAviso: '10:00'
+  }
+};
+const RECORDATORIOS_WSP_DEFAULT = CONFIG_DEFAULT.recordatoriosWhatsapp;
+const enteroEnRango = (valor, minimo, maximo, porDefecto) => {
+  const numero = Math.round(Number(valor));
+  if (!Number.isFinite(numero)) return porDefecto;
+  return Math.min(maximo, Math.max(minimo, numero));
+};
+const normalizarConfigRecordatorios = (config = {}) => {
+  const base = config?.recordatoriosWhatsapp && typeof config.recordatoriosWhatsapp === 'object'
+    ? config.recordatoriosWhatsapp
+    : {};
+  return {
+    habilitado: Boolean(base.habilitado),
+    modo: base.modo === 'mes' ? 'mes' : 'dias',
+    cadaDias: enteroEnRango(base.cadaDias, 1, 180, RECORDATORIOS_WSP_DEFAULT.cadaDias),
+    diaMes: enteroEnRango(base.diaMes, 1, 28, RECORDATORIOS_WSP_DEFAULT.diaMes),
+    deudaMinima: Math.max(0, Number(base.deudaMinima) || 0),
+    diasAtrasoMinimo: enteroEnRango(base.diasAtrasoMinimo, 0, 365, RECORDATORIOS_WSP_DEFAULT.diasAtrasoMinimo),
+    // 0 = sin tope: el cliente sigue apareciendo hasta que pague.
+    maxAvisos: enteroEnRango(base.maxAvisos, 0, 50, RECORDATORIOS_WSP_DEFAULT.maxAvisos),
+    horaAviso: /^\d{2}:\d{2}$/.test(base.horaAviso || '') ? base.horaAviso : RECORDATORIOS_WSP_DEFAULT.horaAviso
+  };
 };
 const normalizarPlanTarjeta = (plan = {}, index = 0) => ({
   id: textoSeguroTrim(plan?.id, `plan-${index + 1}`),
@@ -3706,8 +4149,11 @@ const crearFormularioFacturaCuentaCorrienteVacio = () => ({
   tipoComprobante: 'factura_b',
   numeroFactura: '',
   modoFactura: 'unica',
-  remitoIds: [],
-  itemsPorRemito: {},
+  modoSeleccion: 'remitos',
+  montoObjetivo: '',
+  incluirCobrados: false,
+  seleccion: {},
+  abiertos: {},
   metodoPago: 'pendiente',
   montoCobro: '',
   numeroComprobantePago: '',
@@ -4913,6 +5359,16 @@ function AppInterna() {
   // --- ESTADOS DE FIREBASE ---
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [isDBReady, setIsDBReady] = useState(false);
+  // Las suscripciones a Firebase llegan escalonadas. Hasta que estan todas, los
+  // numeros de caja son los de una lista incompleta: mostraban el efectivo
+  // inicial como si fuera el saldo del momento.
+  const [coleccionesCargadas, setColeccionesCargadas] = useState({});
+  const [omitirEsperaDatos, setOmitirEsperaDatos] = useState(false);
+  useEffect(() => {
+    // Si una coleccion no llega (sin señal, permisos), igual se entra al sistema.
+    const limite = setTimeout(() => setOmitirEsperaDatos(true), 20000);
+    return () => clearTimeout(limite);
+  }, []);
   const [usuariosCargados, setUsuariosCargados] = useState(false);
   const [estadoConexion, setEstadoConexion] = useState('conectando');
 
@@ -4936,12 +5392,40 @@ function AppInterna() {
   const [seccionConfiguracionActiva, setSeccionConfiguracionActiva] = useState('negocio');
   const [busquedaPlanesTarjetaConfiguracion, setBusquedaPlanesTarjetaConfiguracion] = useState('');
   const [filtroPlanesTarjetaConfiguracion, setFiltroPlanesTarjetaConfiguracion] = useState('todos');
-  const [configuracionBackup, setConfiguracionBackup] = useState(() => {
-    try { return { habilitado: false, hora: '23:00', ultimoBackup: '', ...JSON.parse(localStorage.getItem('seniorflow_backup_config') || '{}') }; }
-    catch (error) { return { habilitado: false, hora: '23:00', ultimoBackup: '' }; }
+  const [exportacionArchivo, setExportacionArchivo] = useState(null);
+  const [configuracionArchivo, setConfiguracionArchivo] = useState(() => {
+    try {
+      const guardado = JSON.parse(localStorage.getItem('sf_archivo_config') || '{}');
+      return {
+        habilitado: Boolean(guardado?.habilitado),
+        hora: /^\d{2}:\d{2}$/.test(guardado?.hora || '') ? guardado.hora : '19:00',
+        ultimo: guardado?.ultimo || null,
+        firmas: guardado?.firmas && typeof guardado.firmas === 'object' ? guardado.firmas : {},
+        avisoPospuesto: guardado?.avisoPospuesto || ''
+      };
+    } catch (error) {
+      return { habilitado: false, hora: '19:00', ultimo: null, firmas: {}, avisoPospuesto: '' };
+    }
   });
-  const [backupEnCurso, setBackupEnCurso] = useState(false);
-  const [restauracionEnCurso, setRestauracionEnCurso] = useState(false);
+  const [avisoArchivoVisible, setAvisoArchivoVisible] = useState(false);
+  const cancelarExportacionRef = useRef(false);
+  // Lo que es de esta máquina y no vale la pena compartir: a quién salteé hoy
+  // y si ya dije "hoy no" al aviso. La regla sí es compartida (configuración).
+  const [localRecordatorios, setLocalRecordatorios] = useState(() => {
+    try {
+      const guardado = JSON.parse(localStorage.getItem('sf_recordatorios_local') || '{}');
+      return {
+        avisoPospuesto: guardado?.avisoPospuesto || '',
+        dia: guardado?.dia || '',
+        salteados: Array.isArray(guardado?.salteados) ? guardado.salteados : []
+      };
+    } catch (error) {
+      return { avisoPospuesto: '', dia: '', salteados: [] };
+    }
+  });
+  const [avisoRecordatoriosVisible, setAvisoRecordatoriosVisible] = useState(false);
+  const [guardandoReglaRecordatorios, setGuardandoReglaRecordatorios] = useState(false);
+  const [ordenRecordatorios, setOrdenRecordatorios] = useState('deuda');
   const tarjetasPlanesConfiguracion = useMemo(
     () => (Array.isArray(configuracion?.tarjetasPlanes) ? configuracion.tarjetasPlanes : []),
     [configuracion?.tarjetasPlanes]
@@ -5457,6 +5941,7 @@ function AppInterna() {
   const [reporteComparar, setReporteComparar] = useState(true);
   const [reporteInventarioOrden, setReporteInventarioOrden] = useState('costo');
   const [seccionClientesDirectorio, setSeccionClientesDirectorio] = useState('directorio');
+  const [seccionCuentasCorrientes, setSeccionCuentasCorrientes] = useState('cuentas');
   const [rankingClientesTiempo, setRankingClientesTiempo] = useState('todo');
   const [rankingClientesOrden, setRankingClientesOrden] = useState('facturacion');
   const [reporteMesSeleccionado, setReporteMesSeleccionado] = useState(() => {
@@ -5620,7 +6105,7 @@ function AppInterna() {
   const [modMasivaIvaGeneral, setModMasivaIvaGeneral] = useState('');
   const [modMasivaSubvista, setModMasivaSubvista] = useState('multiplicar');
   const [modMasivaAbierta, setModMasivaAbierta] = useState(false);
-  const [modMasivaPanelesAbiertos, setModMasivaPanelesAbiertos] = useState({});
+  const [limiteFilasMasivas, setLimiteFilasMasivas] = useState(100);
   const [modMasivaFiltroProveedorPrecio, setModMasivaFiltroProveedorPrecio] = useState('');
   const [modMasivaFiltroMarcaPrecio, setModMasivaFiltroMarcaPrecio] = useState('');
   const [modMasivaFiltroCategoriaPrecio, setModMasivaFiltroCategoriaPrecio] = useState('');
@@ -5633,12 +6118,10 @@ function AppInterna() {
   const [modMasivaTextoReemplazo, setModMasivaTextoReemplazo] = useState('');
   const [modMasivaModoDescripcion, setModMasivaModoDescripcion] = useState('reemplazar');
   const [modMasivaAplicarReemplazoDescripcion, setModMasivaAplicarReemplazoDescripcion] = useState(false);
-  const [modMasivaDuplicar, setModMasivaDuplicar] = useState(true);
   const [modMasivaMantenerProveedores, setModMasivaMantenerProveedores] = useState(false);
   const [modMasivaProveedorPrincipal, setModMasivaProveedorPrincipal] = useState(false);
   const [modMasivaRecalcularPrecio, setModMasivaRecalcularPrecio] = useState(false);
   const [modMasivaGananciaDuplicado, setModMasivaGananciaDuplicado] = useState('');
-  const [modMasivaIvaDuplicado, setModMasivaIvaDuplicado] = useState('21');
   const [modMasivaCodigosProveedorManual, setModMasivaCodigosProveedorManual] = useState({});
   const [modMasivaAjustePrecioPct, setModMasivaAjustePrecioPct] = useState('');
   const [modMasivaPreciosIndividuales, setModMasivaPreciosIndividuales] = useState({});
@@ -6027,6 +6510,15 @@ function AppInterna() {
       clearTimeout(dbReadyTimer);
       setIsDBReady(true);
     };
+    const marcarColeccionCargada = (nombre, instantanea = null) => {
+      // Firestore entrega primero una copia local que puede venir vacía. Esa no
+      // cuenta como cargada: si no, se entra al sistema con listas a medias.
+      if (instantanea?.metadata?.fromCache) {
+        const vacia = instantanea.empty === true || (typeof instantanea.exists === 'function' && !instantanea.exists());
+        if (vacia) return;
+      }
+      setColeccionesCargadas((previo) => (previo[nombre] ? previo : { ...previo, [nombre]: true }));
+    };
     const programarSuscripcion = (demora, iniciar) => {
       let cancelar = null;
       let cancelada = false;
@@ -6042,6 +6534,7 @@ function AppInterna() {
     };
 
     const unsubConfig = onSnapshot(doc(db, 'sistema', 'configuracion'), (d) => {
+        marcarColeccionCargada('configuracion', d);
         if (d.exists()) {
           if (d.metadata?.fromCache && configuracionSnapshotRef.current) return;
           const configDB = { ...CONFIG_DEFAULT, ...d.data() };
@@ -6057,6 +6550,7 @@ function AppInterna() {
     }, (err) => console.error(err));
 
     const unsubCaja = onSnapshot(doc(db, 'sistema', 'caja'), (d) => {
+        marcarColeccionCargada('caja', d);
         if (d.exists()) {
           if (d.metadata?.fromCache && cajaSnapshotRef.current) return;
           const cajaDB = d.data();
@@ -6117,12 +6611,14 @@ function AppInterna() {
     }
 
     const unsubMovs = programarSuscripcion(0, () => onSnapshot(collection(db, 'movimientos'), (snapshot) => {
+      marcarColeccionCargada('movimientos', snapshot);
         const loaded = []; snapshot.forEach(doc => loaded.push({ id: doc.id, ...doc.data() }));
         loaded.sort((a, b) => new Date(b.fecha) - new Date(a.fecha)); 
         setMovimientos(loaded);
     }, (err) => console.error(err)));
 
     const unsubClientes = programarSuscripcion(150, () => onSnapshot(collection(db, 'clientes'), (snapshot) => {
+      marcarColeccionCargada('clientes', snapshot);
         const loaded = []; snapshot.forEach(doc => loaded.push({ id: doc.id, ...doc.data() })); setClientes(loaded);
     }, (err) => console.error(err)));
 
@@ -6145,6 +6641,7 @@ function AppInterna() {
     }, (err) => console.error(err)));
 
     const unsubProductos = programarSuscripcion(350, () => onSnapshot(collection(db, 'productos'), (snapshot) => {
+      marcarColeccionCargada('productos', snapshot);
         const loaded = []; snapshot.forEach(doc => loaded.push({ id: doc.id, ...doc.data() })); 
         loaded.sort((a, b) => a.descripcion.localeCompare(b.descripcion));
         setProductos(loaded);
@@ -7951,29 +8448,6 @@ function AppInterna() {
     });
   }, [facturasEmitidas, clienteSeleccionado]);
 
-  const remitosFacturadosIdsClienteSeleccionado = useMemo(() => {
-    const ids = new Set();
-    facturasClienteSeleccionado.forEach((factura) => {
-      (Array.isArray(factura?.remitoIds) ? factura.remitoIds : []).forEach((id) => {
-        if (id) ids.add(id);
-      });
-    });
-    return ids;
-  }, [facturasClienteSeleccionado]);
-
-  const remitosFacturablesClienteSeleccionado = useMemo(() => {
-    return movimientosClienteSeleccionadoVisibles.filter((mov) => {
-      const esCargo = esMovimientoCargoCuentaCorriente(mov);
-      const esRecargo = esRecargoMoraMovimiento(mov);
-      const esComprobanteVentaCuenta = esCargo && !esRecargo && (
-        ['punto_venta', 'remito_r'].includes(mov?.detallesPago?.origen)
-        || (Array.isArray(mov?.detallesPago?.items) && mov.detallesPago.items.length > 0)
-      );
-      const yaFacturado = Boolean(mov?.detallesPago?.facturaId || remitosFacturadosIdsClienteSeleccionado.has(mov.id));
-      return esComprobanteVentaCuenta && !yaFacturado;
-    });
-  }, [movimientosClienteSeleccionadoVisibles, remitosFacturadosIdsClienteSeleccionado]);
-
   const ticketsPendientesClienteSeleccionado = useMemo(
     () => estadoCuentaClienteSeleccionado.ticketsPendientes,
     [estadoCuentaClienteSeleccionado]
@@ -8241,6 +8715,102 @@ function AppInterna() {
     });
     return { total, clientesConDeuda };
   }, [clientesVisiblesSegunAcceso, estadoCuentaClientes]);
+
+  const configRecordatorios = useMemo(
+    () => normalizarConfigRecordatorios(configuracion),
+    [configuracion]
+  );
+
+  // Clientes con deuda que entran en la regla, con el motivo por el que hoy
+  // les toca o no. Se calcula siempre: el contador de la pestaña lo necesita.
+  const recordatoriosCandidatos = useMemo(() => {
+    const hoy = new Date();
+    const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()).getTime();
+    const regla = configRecordatorios;
+    const filas = [];
+    (clientesVisiblesSegunAcceso || []).forEach((cliente) => {
+      const estado = estadoCuentaClientes[cliente.id] || {};
+      const saldo = Math.max(0, Number(estado?.saldoPendiente ?? cliente?.saldo ?? 0));
+      if (saldo <= 0.009) return;
+      const dias = Number.isFinite(estado?.diasDeuda) ? estado.diasDeuda : 0;
+      const avisos = Number(cliente?.recordatoriosWhatsappEnviados || 0);
+      const ultimoTexto = cliente?.ultimoRecordatorioWhatsapp || '';
+      const ultimo = ultimoTexto ? new Date(ultimoTexto) : null;
+      const ultimoValido = ultimo && !Number.isNaN(ultimo.getTime()) ? ultimo : null;
+      const diasDesdeUltimo = ultimoValido
+        ? Math.floor((inicioHoy - new Date(ultimoValido.getFullYear(), ultimoValido.getMonth(), ultimoValido.getDate()).getTime()) / 86400000)
+        : null;
+      // Chequeo liviano: el número se valida en serio al enviar. Acá sólo
+      // hace falta saber si hay algo parecido a un teléfono cargado.
+      const sinWhatsapp = textoSeguroTrim(cliente?.whatsapp, '').replace(/\D/g, '').length < 8;
+      const noMolestar = Boolean(cliente?.noMolestarWhatsapp);
+      const topeAlcanzado = regla.maxAvisos > 0 && avisos >= regla.maxAvisos;
+
+      let tocaHoy = false;
+      if (regla.modo === 'mes') {
+        const corte = new Date(hoy.getFullYear(), hoy.getMonth(), regla.diaMes).getTime();
+        tocaHoy = inicioHoy >= corte && (!ultimoValido || ultimoValido.getTime() < corte);
+      } else {
+        tocaHoy = diasDesdeUltimo === null || diasDesdeUltimo >= regla.cadaDias;
+      }
+
+      let motivo = '';
+      if (noMolestar) motivo = 'No molestar';
+      else if (sinWhatsapp) motivo = 'Sin WhatsApp';
+      else if (saldo < regla.deudaMinima) motivo = `Debe menos de ${formatearDinero(regla.deudaMinima)}`;
+      else if (dias < regla.diasAtrasoMinimo) motivo = `Lleva menos de ${formatearTextoDias(regla.diasAtrasoMinimo)} de atraso`;
+      else if (topeAlcanzado) motivo = `Ya se le avisó ${avisos} ${avisos === 1 ? 'vez' : 'veces'}`;
+      else if (!tocaHoy) {
+        motivo = regla.modo === 'mes'
+          ? 'Ya se le avisó este mes'
+          : `Se le avisó hace ${formatearTextoDias(Math.max(0, diasDesdeUltimo || 0))}`;
+      }
+
+      filas.push({
+        cliente,
+        estado,
+        saldo,
+        dias,
+        avisos,
+        ultimo: ultimoValido,
+        diasDesdeUltimo,
+        sinWhatsapp,
+        noMolestar,
+        topeAlcanzado,
+        pendiente: !motivo,
+        motivo
+      });
+    });
+    return filas;
+  }, [clientesVisiblesSegunAcceso, estadoCuentaClientes, configRecordatorios]);
+
+  const salteadosRecordatoriosHoy = useMemo(() => {
+    const hoy = obtenerFechaInputLocal();
+    if (localRecordatorios.dia !== hoy) return [];
+    return localRecordatorios.salteados || [];
+  }, [localRecordatorios]);
+
+  const recordatoriosOrdenados = useMemo(() => {
+    const salteados = new Set(salteadosRecordatoriosHoy);
+    const filas = recordatoriosCandidatos.map((fila) => ({
+      ...fila,
+      salteado: salteados.has(fila.cliente.id)
+    }));
+    const peso = (fila) => (fila.pendiente && !fila.salteado ? 0 : (fila.salteado ? 1 : 2));
+    return filas.sort((a, b) => {
+      if (peso(a) !== peso(b)) return peso(a) - peso(b);
+      if (ordenRecordatorios === 'atraso') return (b.dias || 0) - (a.dias || 0);
+      if (ordenRecordatorios === 'nombre') {
+        return textoSeguroTrim(a.cliente?.nombre, '').localeCompare(textoSeguroTrim(b.cliente?.nombre, ''), 'es');
+      }
+      return b.saldo - a.saldo;
+    });
+  }, [recordatoriosCandidatos, salteadosRecordatoriosHoy, ordenRecordatorios]);
+
+  const recordatoriosPendientesHoy = useMemo(
+    () => recordatoriosOrdenados.filter((fila) => fila.pendiente && !fila.salteado),
+    [recordatoriosOrdenados]
+  );
 
   useEffect(() => {
     if (!firebaseUser || !clientes.length) return;
@@ -8903,7 +9473,6 @@ function AppInterna() {
     modMasivaFiltroCategoriaPrecio,
     modMasivaFiltroEstado
   ]);
-  const productosActualizacionPreciosVisualizados = productosModMasivaVisualizados;
 
   const variacionesPreciosDelMes = useMemo(() => {
     const busqueda = normalizarTextoBusqueda(busquedaVariacionPrecios);
@@ -12451,8 +13020,7 @@ const abrirPuntoVenta = () => {
           fechaFactura: formPuntoVenta.fechaComprobante,
           tipoComprobante: formPuntoVenta.tipoComprobante,
           numeroFactura: '',
-          remitoIds: formPuntoVenta.facturaRemitoIds,
-          itemsPorRemito: formPuntoVenta.facturaRemitoItemsPorRemito || {},
+          seleccion: formPuntoVenta.facturaRemitoSeleccion || {},
           modoFactura: formPuntoVenta.facturaModo === 'por_remito' ? 'por_remito' : 'unica',
           metodoPago: 'pendiente',
           montoCobro: '',
@@ -15429,100 +15997,515 @@ const abrirPuntoVenta = () => {
     setSeccionesConfiguracionAbiertas((prev) => ({ ...prev, [clave]: !prev[clave] }));
   };
 
-  const generarBackup = async ({ automatico = false } = {}) => {
-    if (!firebaseUser || !isDBReady || backupEnCurso) return;
-    setBackupEnCurso(true);
-    try {
-      const colecciones = {};
-      for (const nombreColeccion of COLECCIONES_BACKUP) {
-        const snapshot = await getDocs(collection(db, nombreColeccion));
-        colecciones[nombreColeccion] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  // Archivo de carpetas con los PDF de cada cliente que debe, más el
+  // inventario. Todo se arma en el navegador con los datos ya cargados: no se
+  // sube nada a Firebase ni se vuelve a consultar la base.
+  const crearDestinoExportacion = async (nombreZip = 'archivo.zip', { reutilizarCarpeta = true } = {}) => {
+    if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') {
+      try {
+        const recordada = reutilizarCarpeta ? await recuperarCarpetaArchivo() : null;
+        const raiz = recordada || await window.showDirectoryPicker({ id: 'seniorflow-archivo', mode: 'readwrite' });
+        if (!recordada) await guardarCarpetaArchivo(raiz);
+        const carpetas = new Map();
+        const obtenerCarpeta = async (ruta) => {
+          if (!ruta) return raiz;
+          if (carpetas.has(ruta)) return carpetas.get(ruta);
+          let actual = raiz;
+          for (const parte of ruta.split('/').filter(Boolean)) {
+            actual = await actual.getDirectoryHandle(parte, { create: true });
+          }
+          carpetas.set(ruta, actual);
+          return actual;
+        };
+        return {
+          tipo: 'carpeta',
+          escribir: async (ruta, contenido) => {
+            const partes = ruta.split('/');
+            const archivo = partes.pop();
+            const carpeta = await obtenerCarpeta(partes.join('/'));
+            const manejador = await carpeta.getFileHandle(archivo, { create: true });
+            const escritor = await manejador.createWritable();
+            await escritor.write(contenido);
+            await escritor.close();
+          },
+          cerrar: async () => {}
+        };
+      } catch (error) {
+        if (error?.name === 'AbortError') return null;
+        console.warn('No se pudo escribir en la carpeta elegida; se arma un zip.', error);
       }
-      const respaldo = {
-        formato: 'SeniorFlow Backup',
-        version: 1,
-        generadoEn: new Date().toISOString(),
-        empresa: configuracion?.nombre || 'SeniorFlow',
-        advertencia: 'Contiene información operativa. Guardar en una ubicación privada y segura.',
-        sistema: { configuracion, caja },
-        colecciones: limpiarDatoFirestore(colecciones)
-      };
-      const fechaArchivo = new Date().toISOString().slice(0, 10);
-      const blob = new Blob([JSON.stringify(respaldo, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = `seniorflow-backup-${fechaArchivo}.json`;
-      document.body.appendChild(enlace);
-      enlace.click();
-      enlace.remove();
-      URL.revokeObjectURL(url);
-      const ultimoBackup = new Date().toISOString();
-      const nuevaConfiguracionBackup = { ...configuracionBackup, ultimoBackup };
-      setConfiguracionBackup(nuevaConfiguracionBackup);
-      localStorage.setItem('seniorflow_backup_config', JSON.stringify(nuevaConfiguracionBackup));
-      await notificarSistema(automatico ? 'Backup automático generado y descargado.' : 'Backup generado y descargado correctamente.', { tipo: 'success', titulo: 'Backup listo' });
-    } catch (error) {
-      console.error('Error al generar backup', error);
-      await notificarSistema('No se pudo generar el backup. Verificá la conexión y volvé a intentar.', { tipo: 'error', titulo: 'Error de backup' });
+    }
+    const entradas = [];
+    return {
+      tipo: 'zip',
+      escribir: async (ruta, contenido) => {
+        entradas.push({ ruta, datos: new Uint8Array(await contenido.arrayBuffer()) });
+      },
+      cerrar: async () => {
+        if (!entradas.length) return;
+        descargarArchivoTemporal(new File([construirZipSinComprimir(entradas)], nombreZip, { type: 'application/zip' }));
+      }
+    };
+  };
+
+  const construirExcelArchivo = (deudores = []) => {
+    const libro = XLSX.utils.book_new();
+    const filasCuentas = [['Cliente', 'Teléfono', 'Documento', 'Saldo pendiente', 'Días de deuda', 'Remitos impagos']];
+    deudores.forEach(({ cliente, estado, impagos }) => {
+      filasCuentas.push([
+        textoSeguroTrim(cliente?.nombre, 'Sin nombre'),
+        textoSeguroTrim(cliente?.whatsapp, ''),
+        textoSeguroTrim(cliente?.documento, ''),
+        Math.round((Number(estado?.saldoPendiente || 0)) * 100) / 100,
+        Number.isFinite(Number(estado?.diasDeuda)) ? Number(estado.diasDeuda) : '',
+        impagos.length
+      ]);
+    });
+    const hojaCuentas = XLSX.utils.aoa_to_sheet(filasCuentas);
+    hojaCuentas['!cols'] = [{ wch: 34 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(libro, hojaCuentas, 'Cuentas corrientes');
+
+    const filasRemitos = [['Cliente', 'Comprobante', 'Fecha', 'Total', 'Pendiente', 'Vencimiento']];
+    deudores.forEach(({ cliente, impagos }) => {
+      impagos.forEach((cargo) => {
+        filasRemitos.push([
+          textoSeguroTrim(cliente?.nombre, 'Sin nombre'),
+          textoSeguroTrim(cargo?.detallesPago?.numeroComprobante, textoSeguroTrim(cargo?.descripcion, 'Sin número')),
+          formatearFecha(cargo?.fecha),
+          Math.round((Number(cargo?.montoOriginal || 0)) * 100) / 100,
+          Math.round((Number(cargo?.pendiente || 0)) * 100) / 100,
+          cargo?.fechaVencimiento ? formatearFecha(`${cargo.fechaVencimiento}T12:00:00`) : ''
+        ]);
+      });
+    });
+    const hojaRemitos = XLSX.utils.aoa_to_sheet(filasRemitos);
+    hojaRemitos['!cols'] = [{ wch: 34 }, { wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(libro, hojaRemitos, 'Remitos impagos');
+
+    const filasInventario = [['Código', 'Código interno', 'Descripción', 'Marca', 'Categoría', 'Stock', 'Unidad', 'Costo', 'Precio', 'Proveedores']];
+    (productos || []).forEach((producto) => {
+      filasInventario.push([
+        textoSeguroTrim(producto?.codigo, ''),
+        textoSeguroTrim(producto?.codigoInterno, ''),
+        textoSeguroTrim(producto?.descripcion, ''),
+        textoSeguroTrim(producto?.marca, ''),
+        textoSeguroTrim(producto?.categoria, ''),
+        parseNumeroBasico(producto?.cantidad ?? producto?.stock ?? 0),
+        textoSeguroTrim(producto?.unidad, 'unid'),
+        Math.round((parseNumeroBasico(producto?.costo || 0)) * 100) / 100,
+        Math.round((parseNumeroBasico(producto?.precio || 0)) * 100) / 100,
+        (obtenerCostosProveedorProducto(producto) || []).map((costo) => textoSeguroTrim(costo?.proveedor, '')).filter(Boolean).join(' · ')
+      ]);
+    });
+    const hojaInventario = XLSX.utils.aoa_to_sheet(filasInventario);
+    hojaInventario['!cols'] = [{ wch: 16 }, { wch: 16 }, { wch: 40 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 30 }];
+    XLSX.utils.book_append_sheet(libro, hojaInventario, 'Inventario');
+
+    return new Blob([XLSX.write(libro, { bookType: 'xlsx', type: 'array' })], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+  };
+
+  const construirPdfInventarioArchivo = () => {
+    const docPdf = crearPdfA4('landscape', { titulo: 'Inventario' });
+    dibujarEncabezadoDocumentoApp(docPdf, {
+      tipo: 'Inventario',
+      numero: '',
+      lineasDoc: [`Generado: ${formatearFecha(new Date())} ${formatearHora(new Date())}`]
+    });
+    const filas = (productos || []).map((producto) => [
+      textoSeguroTrim(producto?.codigo, textoSeguroTrim(producto?.codigoInterno, '-')),
+      textoSeguroTrim(producto?.descripcion, ''),
+      textoSeguroTrim(producto?.marca, ''),
+      formatearCantidad(producto?.cantidad ?? producto?.stock ?? 0),
+      textoSeguroTrim(producto?.unidad, 'unid'),
+      formatearDinero(parseNumeroBasico(producto?.precio || 0))
+    ]);
+    autoTable(docPdf, {
+      startY: 46,
+      head: [['Código', 'Descripción', 'Marca', 'Stock', 'Unidad', 'Precio']],
+      body: filas.length ? filas : [['-', 'Sin productos cargados', '', '', '', '']],
+      styles: { fontSize: 7.5, cellPadding: 1.8, overflow: 'linebreak' },
+      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 32 }, 2: { cellWidth: 34 }, 3: { cellWidth: 20, halign: 'right' }, 4: { cellWidth: 16 }, 5: { cellWidth: 28, halign: 'right' } },
+      margin: { left: 12, right: 12 }
+    });
+    return new Blob([docPdf.output('blob')], { type: 'application/pdf' });
+  };
+
+  // Mismo PDF que descarga el usuario, pero armado fuera de la pantalla.
+  const construirPdfComprobanteParaArchivo = async (mov = null) => {
+    const esRemitoR = textoSeguroTrim(mov?.detallesPago?.origen, '') === 'remito_r'
+      || textoSeguroTrim(mov?.detallesPago?.tipoComprobante, '') === 'remito_r';
+    if (esRemitoR) {
+      const html = construirHtmlRemitoR(mov, false);
+      if (!html) throw new Error('Remito R no disponible.');
+      const iframe = await crearIframeTemporalParaPdf(html);
+      try {
+        const paginas = Array.from(iframe?.contentDocument?.querySelectorAll?.('.sheet') || []);
+        if (!paginas.length) throw new Error('No se encontraron páginas del Remito R.');
+        return await construirPdfDesdeNodosCapturados(paginas, 'comprobante.pdf');
+      } finally {
+        if (iframe?.parentNode) iframe.parentNode.removeChild(iframe);
+      }
+    }
+    const vista = await prepararVentaDocumentoParaPdf(mov);
+    try {
+      return await construirPdfDesdeNodosCapturados(vista.paginas, 'comprobante.pdf');
     } finally {
-      setBackupEnCurso(false);
+      if (vista?.contenedor?.parentNode) vista.contenedor.parentNode.removeChild(vista.contenedor);
     }
   };
 
-  const restaurarBackup = async (evento) => {
-    const archivo = evento.target.files?.[0];
-    evento.target.value = '';
-    if (!archivo) return;
-    if (!window.confirm('La restauración reemplazará los registros respaldados. Antes se recomienda generar un backup actual. ¿Continuar?')) return;
-    setRestauracionEnCurso(true);
+  const generarArchivoComprobante = async (mov = null) => {
+    const nombre = nombreArchivoSeguro(obtenerNombreArchivoComprobanteVenta(mov, true), 'comprobante.pdf');
     try {
-      const contenido = await archivo.text();
-      const respaldo = JSON.parse(contenido);
-      if (respaldo?.formato !== 'SeniorFlow Backup' || respaldo?.version !== 1 || !respaldo?.colecciones) {
-        throw new Error('Formato de backup no reconocido.');
-      }
-      for (const nombreColeccion of COLECCIONES_BACKUP) {
-        const registros = Array.isArray(respaldo.colecciones[nombreColeccion]) ? respaldo.colecciones[nombreColeccion] : [];
-        const idsRespaldados = new Set(registros.map((registro) => registro?.id).filter(Boolean));
-        const actuales = await getDocs(collection(db, nombreColeccion));
-        for (const actual of actuales.docs) {
-          if (!idsRespaldados.has(actual.id)) await deleteDoc(actual.ref);
-        }
-        for (const registro of registros) {
-          if (!registro?.id) continue;
-          const { id, ...datos } = registro;
-          await setDoc(doc(db, nombreColeccion, id), limpiarDatoFirestore(datos));
-        }
-      }
-      if (respaldo.sistema?.configuracion) await setDoc(doc(db, 'sistema', 'configuracion'), limpiarDatoFirestore(respaldo.sistema.configuracion));
-      if (respaldo.sistema?.caja) await setDoc(doc(db, 'sistema', 'caja'), limpiarDatoFirestore(respaldo.sistema.caja));
-      await notificarSistema('Los datos del backup fueron restaurados. Recargá el sistema para verificar toda la información.', { tipo: 'success', titulo: 'Restauración completa' });
+      const pdf = await promesaConTimeout(construirPdfComprobanteParaArchivo(mov), 45000, 'El comprobante tardó demasiado.');
+      return new File([pdf.output('blob')], nombre, { type: 'application/pdf' });
     } catch (error) {
-      console.error('Error al restaurar backup', error);
-      await notificarSistema(error.message || 'El archivo no pudo restaurarse.', { tipo: 'error', titulo: 'Error de restauración' });
-    } finally {
-      setRestauracionEnCurso(false);
+      console.warn('No se pudo armar el comprobante con la vista original; se usa el respaldo.', error);
+      const respaldo = generarPdfVentaDocumentoDirecto(mov);
+      return new File([respaldo], nombre, { type: 'application/pdf' });
     }
   };
 
+  // Deja la pantalla como estaba: cierra la vista del recibo que se monta para
+  // generar los PDF y devuelve las ventanas a su lugar.
   useEffect(() => {
-    localStorage.setItem('seniorflow_backup_config', JSON.stringify(configuracionBackup));
-  }, [configuracionBackup]);
-
-  useEffect(() => {
-    if (!configuracionBackup.habilitado || !isDBReady) return undefined;
-    const revisarBackupProgramado = () => {
+    if (!configuracionArchivo.habilitado) { setAvisoArchivoVisible(false); return undefined; }
+    const revisar = () => {
       const ahora = new Date();
       const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
-      const fechaActual = ahora.toISOString().slice(0, 10);
-      const ultimoDia = configuracionBackup.ultimoBackup ? new Date(configuracionBackup.ultimoBackup).toISOString().slice(0, 10) : '';
-      if (horaActual === configuracionBackup.hora && ultimoDia !== fechaActual) generarBackup({ automatico: true });
+      const hoy = obtenerFechaInputLocal(ahora);
+      const ultimoDia = configuracionArchivo.ultimo ? obtenerFechaInputLocal(new Date(configuracionArchivo.ultimo)) : '';
+      if (ultimoDia === hoy) return;
+      if (configuracionArchivo.avisoPospuesto === hoy) return;
+      if (horaActual >= configuracionArchivo.hora) setAvisoArchivoVisible(true);
     };
-    revisarBackupProgramado();
-    const intervalo = window.setInterval(revisarBackupProgramado, 30000);
+    revisar();
+    const intervalo = window.setInterval(revisar, 60000);
     return () => window.clearInterval(intervalo);
-  }, [configuracionBackup.habilitado, configuracionBackup.hora, configuracionBackup.ultimoBackup, isDBReady]);
+  }, [configuracionArchivo.habilitado, configuracionArchivo.hora, configuracionArchivo.ultimo, configuracionArchivo.avisoPospuesto]);
+
+  useEffect(() => {
+    if (!configRecordatorios.habilitado || !recordatoriosPendientesHoy.length) {
+      setAvisoRecordatoriosVisible(false);
+      return undefined;
+    }
+    const revisar = () => {
+      const ahora = new Date();
+      const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+      if (localRecordatorios.avisoPospuesto === obtenerFechaInputLocal(ahora)) return;
+      if (horaActual >= configRecordatorios.horaAviso) setAvisoRecordatoriosVisible(true);
+    };
+    revisar();
+    const intervalo = window.setInterval(revisar, 60000);
+    return () => window.clearInterval(intervalo);
+  }, [configRecordatorios.habilitado, configRecordatorios.horaAviso, recordatoriosPendientesHoy.length, localRecordatorios.avisoPospuesto]);
+
+  const cerrarVistasDeExportacion = () => {
+    if (typeof document !== 'undefined') document.body.classList.remove('sf-exportando-archivo');
+    setModalActivo((actual) => (actual === 'recibo_cobro' ? null : actual));
+    setReciboCobroSeleccionado(null);
+  };
+
+  // Lo que define si hay que rehacer la carpeta de un cliente: su saldo, sus
+  // comprobantes impagos y sus pagos. Si nada de eso cambió, se saltea.
+  const firmaCuentaDeudor = (deudor) => firmaTextoCorta([
+    textoSeguroTrim(deudor?.cliente?.nombre, ''),
+    Math.round(Number(deudor?.estado?.saldoPendiente || 0) * 100),
+    ...(deudor?.impagos || []).map((cargo) => `${cargo?.id}:${Math.round(Number(cargo?.pendiente || 0) * 100)}`),
+    ...(deudor?.pagados || []).map((cargo) => `${cargo?.id}`),
+    ...(deudor?.cobros || []).map((cobro) => `${cobro?.id}:${Math.round(Number(cobro?.monto || 0) * 100)}`)
+  ].join('|'));
+
+  const guardarConfiguracionArchivo = (cambios = {}) => {
+    setConfiguracionArchivo((previo) => {
+      const siguiente = { ...previo, ...cambios };
+      try { localStorage.setItem('sf_archivo_config', JSON.stringify(siguiente)); } catch (error) { /* sin efecto */ }
+      return siguiente;
+    });
+  };
+
+  const guardarLocalRecordatorios = (cambios = {}) => {
+    setLocalRecordatorios((previo) => {
+      const siguiente = { ...previo, ...cambios };
+      try { localStorage.setItem('sf_recordatorios_local', JSON.stringify(siguiente)); } catch (error) { /* sin efecto */ }
+      return siguiente;
+    });
+  };
+
+  const saltearRecordatorioHoy = (clienteId) => {
+    const hoy = obtenerFechaInputLocal();
+    const base = localRecordatorios.dia === hoy ? (localRecordatorios.salteados || []) : [];
+    if (base.includes(clienteId)) return;
+    guardarLocalRecordatorios({ dia: hoy, salteados: [...base, clienteId] });
+  };
+
+  const devolverRecordatorioALaLista = (clienteId) => {
+    const hoy = obtenerFechaInputLocal();
+    if (localRecordatorios.dia !== hoy) return;
+    guardarLocalRecordatorios({
+      dia: hoy,
+      salteados: (localRecordatorios.salteados || []).filter((id) => id !== clienteId)
+    });
+  };
+
+  // "No molestar" queda guardado en el cliente: lo saca de la lista en todas
+  // las máquinas y se mantiene hasta que lo saquen a mano.
+  const alternarNoMolestarCliente = async (cliente) => {
+    if (!cliente?.id) return;
+    const valor = !cliente?.noMolestarWhatsapp;
+    try {
+      await updateDoc(doc(db, 'clientes', cliente.id), { noMolestarWhatsapp: valor });
+      setClientes((previo) => previo.map((item) => (item.id === cliente.id
+        ? { ...item, noMolestarWhatsapp: valor }
+        : item)));
+      setClienteSeleccionado((previo) => (previo?.id === cliente.id
+        ? { ...previo, noMolestarWhatsapp: valor }
+        : previo));
+    } catch (error) {
+      console.error('No se pudo cambiar No molestar', error);
+      await notificarSistema('No se pudo guardar el cambio. Revisá la conexión.', {
+        tipo: 'error',
+        titulo: 'Cambio no guardado'
+      });
+    }
+  };
+
+  const guardarReglaRecordatorios = async (cambios = {}) => {
+    const siguiente = normalizarConfigRecordatorios({
+      recordatoriosWhatsapp: { ...configRecordatorios, ...cambios }
+    });
+    setConfiguracion((previo) => ({ ...previo, recordatoriosWhatsapp: siguiente }));
+    if (!firebaseUser) return;
+    setGuardandoReglaRecordatorios(true);
+    try {
+      await setDoc(doc(db, 'sistema', 'configuracion'), { recordatoriosWhatsapp: siguiente }, { merge: true });
+      setConfiguracionPersistida((previo) => ({ ...previo, recordatoriosWhatsapp: siguiente }));
+    } catch (error) {
+      console.error('No se pudo guardar la regla de recordatorios', error);
+      await notificarSistema('No se pudo guardar la regla. Revisá la conexión.', {
+        tipo: 'error',
+        titulo: 'Regla no guardada'
+      });
+    } finally {
+      setGuardandoReglaRecordatorios(false);
+    }
+  };
+
+  // Para que se pueda saber de un vistazo si el aviso está armado y cuándo
+  // toca. Antes no había forma de distinguir "apagado" de "todavía no es la
+  // hora" o de "ya dije que hoy no".
+  const estadoAvisoRecordatorios = () => {
+    if (!configRecordatorios.habilitado) return { texto: 'El aviso diario está apagado. La lista igual se arma sola cada día.', tono: 'off' };
+    if (!recordatoriosPendientesHoy.length) return { texto: 'El aviso está activado, pero hoy no hay nadie para recordar.', tono: 'ok' };
+    const ahora = new Date();
+    const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+    if (localRecordatorios.avisoPospuesto === obtenerFechaInputLocal(ahora)) {
+      return { texto: `Hoy tocaste «Hoy no», así que no vuelve a aparecer. Vuelve mañana a las ${configRecordatorios.horaAviso}.`, tono: 'ok' };
+    }
+    if (horaActual >= configRecordatorios.horaAviso) return { texto: 'El aviso tendría que estar en pantalla ahora, abajo a la derecha.', tono: 'activo' };
+    return { texto: `El aviso está activado. Hoy aparece a las ${configRecordatorios.horaAviso}.`, tono: 'ok' };
+  };
+
+  const estadoAvisoArchivo = () => {
+    if (!configuracionArchivo.habilitado) return { texto: 'El aviso está apagado. Tildá «Recordarme todos los días» para activarlo.', tono: 'off' };
+    const ahora = new Date();
+    const hoy = obtenerFechaInputLocal(ahora);
+    const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+    const ultimoDia = configuracionArchivo.ultimo ? obtenerFechaInputLocal(new Date(configuracionArchivo.ultimo)) : '';
+    if (ultimoDia === hoy) return { texto: `Ya hiciste la copia hoy, así que el aviso no va a aparecer. Vuelve mañana a las ${configuracionArchivo.hora}.`, tono: 'ok' };
+    if (configuracionArchivo.avisoPospuesto === hoy) return { texto: `Hoy tocaste «Hoy no», así que no vuelve a aparecer. Vuelve mañana a las ${configuracionArchivo.hora}.`, tono: 'ok' };
+    if (horaActual >= configuracionArchivo.hora) return { texto: 'El aviso tendría que estar en pantalla ahora, abajo a la derecha.', tono: 'activo' };
+    return { texto: `El aviso está activado. Hoy aparece a las ${configuracionArchivo.hora}.`, tono: 'ok' };
+  };
+
+  const obtenerDeudoresParaArchivo = () => (clientesVisiblesSegunAcceso || [])
+    .map((cliente) => {
+      const estado = calcularEstadoCuentaCliente(cliente);
+      const cargos = (estado?.cargosProcesados || []).filter((cargo) => !esRecargoMoraMovimiento(cargo));
+      const impagos = cargos.filter((cargo) => Number(cargo?.pendiente || 0) > 0.009);
+      const pagados = cargos.filter((cargo) => Number(cargo?.pendiente || 0) <= 0.009);
+      const cobros = (estado?.movimientosDesc || []).filter((mov) => mov?.tipo === 'cobro');
+      return { cliente, estado, impagos, pagados, cobros };
+    })
+    .filter(({ estado }) => Number(estado?.saldoPendiente || 0) > 0.009 || estado?.tieneDeuda)
+    .sort((a, b) => textoSeguroTrim(a.cliente?.nombre, '').localeCompare(textoSeguroTrim(b.cliente?.nombre, ''), 'es', { sensitivity: 'base' }));
+
+  const contarClientesConCambios = () => {
+    const firmas = configuracionArchivo.firmas || {};
+    return obtenerDeudoresParaArchivo().filter((deudor) => firmas[deudor.cliente?.id] !== firmaCuentaDeudor(deudor)).length;
+  };
+
+  const exportarArchivoClientesInventario = async ({ soloCambios = false } = {}) => {
+    if (exportacionArchivo?.activo) return;
+    const todosLosDeudores = obtenerDeudoresParaArchivo();
+    const firmasPrevias = configuracionArchivo.firmas || {};
+    const deudores = soloCambios
+      ? todosLosDeudores.filter((deudor) => firmasPrevias[deudor.cliente?.id] !== firmaCuentaDeudor(deudor))
+      : todosLosDeudores;
+
+    if (!todosLosDeudores.length) {
+      await notificarSistema('No hay clientes con saldo pendiente para archivar.', { tipo: 'info', titulo: 'Archivo' });
+      return;
+    }
+    if (!deudores.length) {
+      await notificarSistema('Ninguna cuenta corriente cambió desde la última copia. El inventario sí se vuelve a guardar.', { tipo: 'info', titulo: 'Archivo' });
+    }
+
+    // Todo cuelga de una sola carpeta, así no se mezcla con lo que ya haya en
+    // la ruta elegida y se puede guardar una exportación por fecha.
+    const raizArchivo = nombreArchivoSeguro(
+      `SeniorFlow ${textoSeguroTrim(configuracion?.nombre, 'SeniorFlow')} - ${obtenerFechaInputLocal()}`,
+      `SeniorFlow - ${obtenerFechaInputLocal()}`
+    );
+    const destinoBase = await crearDestinoExportacion(`${raizArchivo}.zip`);
+    if (!destinoBase) return;
+    const destino = {
+      tipo: destinoBase.tipo,
+      escribir: (ruta, contenido) => destinoBase.escribir(`${raizArchivo}/${ruta}`, contenido),
+      cerrar: () => destinoBase.cerrar()
+    };
+
+    cancelarExportacionRef.current = false;
+    const errores = [];
+    let hechos = 0;
+    let documentos = 0;
+    const totalDocumentos = deudores.reduce((acc, deudor) => (
+      acc + 1 + deudor.impagos.length + deudor.pagados.length + deudor.cobros.length
+    ), 0) + 2;
+    const avanzar = (etapa) => setExportacionArchivo((previo) => ({
+      ...(previo || {}),
+      activo: true,
+      etapa,
+      hechos,
+      total: deudores.length,
+      documentos,
+      totalDocumentos,
+      porcentaje: Math.min(100, Math.round((documentos / Math.max(1, totalDocumentos)) * 100)),
+      errores: errores.length
+    }));
+
+    // Mientras dura la exportación, las ventanas del sistema se dibujan fuera
+    // de la pantalla: algunos PDF necesitan la vista montada para salir iguales
+    // a los que descarga el usuario, pero no tienen que verse.
+    if (typeof document !== 'undefined') document.body.classList.add('sf-exportando-archivo');
+    setExportacionArchivo({ activo: true, etapa: 'Preparando…', hechos: 0, total: deudores.length, documentos: 0, totalDocumentos, porcentaje: 0, errores: 0 });
+    try {
+      for (const deudor of deudores) {
+        if (cancelarExportacionRef.current) break;
+        const nombreCliente = nombreArchivoSeguro(deudor.cliente?.nombre, 'Cliente sin nombre');
+        const carpeta = `Cuentas corrientes/${nombreCliente}`;
+        avanzar(`${nombreCliente} · resumen de cuenta`);
+        try {
+          const resumen = await generarPdfResumenCuentaClienteFile(deudor.cliente, { orientacion: 'landscape' });
+          await destino.escribir(`${carpeta}/Resumen de cuenta.pdf`, resumen);
+        } catch (error) {
+          console.error('No se pudo generar el resumen', error);
+          errores.push(`Resumen de ${nombreCliente}`);
+        }
+        documentos += 1;
+
+        for (const cargo of deudor.impagos) {
+          if (cancelarExportacionRef.current) break;
+          avanzar(`${nombreCliente} · impagos`);
+          try {
+            const archivo = await generarArchivoComprobante(cargo);
+            await destino.escribir(`${carpeta}/Impagos/${archivo.name}`, archivo);
+          } catch (error) {
+            console.error('No se pudo generar el comprobante impago', error);
+            errores.push(`Impago de ${nombreCliente}`);
+          }
+          documentos += 1;
+        }
+
+        for (const cargo of deudor.pagados) {
+          if (cancelarExportacionRef.current) break;
+          avanzar(`${nombreCliente} · pagados`);
+          try {
+            const archivo = await generarArchivoComprobante(cargo);
+            await destino.escribir(`${carpeta}/Pagos/${archivo.name}`, archivo);
+          } catch (error) {
+            console.error('No se pudo generar el comprobante pagado', error);
+            errores.push(`Pagado de ${nombreCliente}`);
+          }
+          documentos += 1;
+        }
+
+        for (const cobro of deudor.cobros) {
+          if (cancelarExportacionRef.current) break;
+          avanzar(`${nombreCliente} · recibos`);
+          try {
+            const archivo = await generarPdfReciboCobroFile(cobro);
+            await destino.escribir(`${carpeta}/Pagos/${nombreArchivoSeguro(archivo?.name, 'recibo.pdf')}`, archivo);
+          } catch (error) {
+            console.error('No se pudo generar el recibo', error);
+            errores.push(`Recibo de ${nombreCliente}`);
+          }
+          documentos += 1;
+        }
+
+        hechos += 1;
+        avanzar(nombreCliente);
+      }
+
+      if (!cancelarExportacionRef.current) {
+        avanzar('Inventario');
+        try {
+          await destino.escribir('Inventario/Inventario.pdf', construirPdfInventarioArchivo());
+        } catch (error) {
+          console.error('No se pudo generar el PDF de inventario', error);
+          errores.push('PDF de inventario');
+        }
+        documentos += 1;
+        avanzar('Planilla de Excel');
+        try {
+          await destino.escribir('Cuentas corrientes e inventario.xlsx', construirExcelArchivo(todosLosDeudores));
+        } catch (error) {
+          console.error('No se pudo generar la planilla', error);
+          errores.push('Planilla de Excel');
+        }
+        documentos += 1;
+      }
+
+      avanzar('Guardando…');
+      await destino.cerrar();
+
+      // El aviso espera a que lo cierres, así que antes hay que devolver las
+      // ventanas a su lugar y sacar el cartel de avance: si no, el aviso queda
+      // fuera de la pantalla y la barra se queda clavada en 100%. También hay
+      // que cerrar la vista del último recibo, que se montó para generar su PDF.
+      cerrarVistasDeExportacion();
+      setExportacionArchivo(null);
+
+      // Se recuerda la firma de cada cliente que se alcanzó a escribir, así la
+      // próxima copia solo rehace lo que cambió.
+      if (!cancelarExportacionRef.current) {
+        const firmasNuevas = { ...(configuracionArchivo.firmas || {}) };
+        deudores.forEach((deudor) => {
+          if (deudor?.cliente?.id) firmasNuevas[deudor.cliente.id] = firmaCuentaDeudor(deudor);
+        });
+        guardarConfiguracionArchivo({ firmas: firmasNuevas, ultimo: new Date().toISOString(), avisoPospuesto: '' });
+      }
+
+      const cancelado = cancelarExportacionRef.current;
+      const detalleErrores = errores.length ? ` ${errores.length} archivo(s) no se pudieron generar.` : '';
+      await notificarSistema(
+        `${cancelado ? 'Archivo interrumpido' : 'Archivo listo'}: ${hechos} de ${deudores.length} cliente(s).${detalleErrores}${destino.tipo === 'zip' ? ' Se descargó como zip.' : ''}`,
+        { tipo: cancelado || errores.length ? 'warning' : 'success', titulo: 'Archivo de cuentas corrientes' }
+      );
+    } catch (error) {
+      console.error('No se pudo completar el archivo', error);
+      cerrarVistasDeExportacion();
+      setExportacionArchivo(null);
+      await notificarSistema('No se pudo completar el archivo. Revisá la conexión y volvé a intentar.', { tipo: 'error', titulo: 'Archivo' });
+    } finally {
+      cerrarVistasDeExportacion();
+      cancelarExportacionRef.current = false;
+      setExportacionArchivo(null);
+    }
+  };
 
   const procesarLogoNegocio = (e) => {
     if (!editandoConfiguracion) return;
@@ -16861,50 +17844,54 @@ const abrirPuntoVenta = () => {
     return obtenerItemsDocumentoVenta(mov);
   };
 
-  const obtenerClaveItemFactura = (item = {}, index = 0) => {
-    const base = textoSeguroTrim(item?.id, '') || textoSeguroTrim(item?.codigo, '') || textoSeguroTrim(item?.descripcion, '');
-    return base || `item-${index}`;
+  const remitosCuentaClienteSeleccionado = useMemo(() => movimientosClienteSeleccionadoVisibles.filter((mov) => (
+    esMovimientoCargoCuentaCorriente(mov) && !esRecargoMoraMovimiento(mov) && mov?.tipo !== 'actualizacion_precio_cc' && (
+      ['punto_venta', 'remito_r'].includes(mov?.detallesPago?.origen)
+      || (Array.isArray(mov?.detallesPago?.items) && mov.detallesPago.items.length > 0)
+    )
+  )), [movimientosClienteSeleccionadoVisibles]);
+
+  // Lo que falta facturar de cada remito, renglón por renglón.
+  const lineasFacturablesPorRemito = useMemo(() => {
+    const ids = new Set((facturasEmitidas || []).map((f) => f?.id));
+    return Object.fromEntries(remitosCuentaClienteSeleccionado.map((mov) => {
+      const lineas = construirLineasFacturables({
+        mov,
+        items: obtenerItemsCuentaParaFacturacion(mov),
+        facturas: facturasEmitidas || [],
+        ajustes: (movimientos || []).filter((m) => m?.tipo === 'actualizacion_precio_cc' && String(m?.detallesPago?.cargoOrigenId || '') === String(mov.id)),
+        devoluciones: (movimientos || []).filter((m) => m?.detallesPago?.tipoComprobante === 'nota_credito' && m?.detallesPago?.devolucionOrigenId === mov.id)
+      });
+      // Si el remito nombra una factura que todavía no se descargó, o ya salió
+      // con CAE propio, no se ofrece: evita facturar dos veces lo mismo.
+      const nombradas = [mov?.detalleFacturaId, ...(Array.isArray(mov?.facturaParcialIds) ? mov.facturaParcialIds : [])].filter(Boolean);
+      const bloqueado = Boolean(mov?.detallesPago?.facturaId || mov?.detallesPago?.arca?.cae) || nombradas.some((id) => !ids.has(id));
+      return [mov.id, bloqueado ? lineas.map((l) => ({ ...l, cantidad: 0, monto: 0 })) : lineas];
+    }));
+  }, [remitosCuentaClienteSeleccionado, facturasEmitidas, movimientos]);
+
+  const remitosFacturadosIdsClienteSeleccionado = useMemo(() => new Set(remitosCuentaClienteSeleccionado
+    .filter((mov) => !(lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidad > 0 && l.monto > 0))
+    .map((mov) => mov.id)), [remitosCuentaClienteSeleccionado, lineasFacturablesPorRemito]);
+
+  const remitosFacturablesClienteSeleccionado = useMemo(() => remitosCuentaClienteSeleccionado
+    .filter((mov) => !remitosFacturadosIdsClienteSeleccionado.has(mov.id))
+    .sort((a, b) => new Date(a.fecha) - new Date(b.fecha)), [remitosCuentaClienteSeleccionado, remitosFacturadosIdsClienteSeleccionado]);
+
+  // Los que se ofrecen: con saldo impago, o ya empezados a facturar aunque el
+  // cliente haya terminado de pagarlos.
+  const obtenerRemitosParaFacturar = (incluirCobrados = formFacturaCuentaCorriente.incluirCobrados) => {
+    const unico = facturacionCuentaCorriente?.remitoUnicoId;
+    if (unico) return remitosFacturablesClienteSeleccionado.filter((mov) => mov.id === unico);
+    return remitosFacturablesClienteSeleccionado.filter((mov) => incluirCobrados
+      || Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009
+      || (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0));
   };
 
-  const crearSeleccionItemsFactura = (remitos = []) => {
-    return (remitos || []).reduce((acc, mov) => {
-      const items = obtenerItemsCuentaParaFacturacion(mov);
-      acc[mov.id] = items.map((item, index) => obtenerClaveItemFactura(item, index));
-      return acc;
-    }, {});
-  };
-
-  const calcularSubtotalItemFactura = (mov = null, item = {}, index = 0, totalItemsRemito = 1) => {
-    const cantidad = Math.max(0, Number(item?.cantidad || 0));
-    const precio = Math.max(0, Number(item?.precio || item?.precioUnitario || 0));
-    const descuento = Math.min(100, Math.max(0, Number(item?.descuento || 0)));
-    const subtotalExplícito = Number(item?.subtotal ?? item?.total ?? item?.monto ?? NaN);
-    if (Number.isFinite(subtotalExplícito) && subtotalExplícito >= 0) return subtotalExplícito;
-    if (precio > 0) {
-      const bruto = cantidad > 0 ? cantidad * precio : precio;
-      return Math.max(0, bruto - (bruto * (descuento / 100)));
-    }
-    const totalMovimiento = Math.max(0, Number(mov?.monto || 0));
-    if (totalMovimiento > 0 && totalItemsRemito > 0) {
-      return totalMovimiento / totalItemsRemito;
-    }
-    return 0;
-  };
-
-  const calcularTotalSeleccionadoRemitoFactura = (mov = null, itemKeysSeleccionados = null) => {
-    const items = obtenerItemsCuentaParaFacturacion(mov);
-    if (!items.length) return Math.max(0, Number(pendientePorCargoIdSeleccionado[mov?.id] ?? mov?.monto ?? 0));
-    if (!Array.isArray(itemKeysSeleccionados)) {
-      return items.reduce((acc, item, index) => acc + calcularSubtotalItemFactura(mov, item, index, items.length), 0);
-    }
-    const keys = new Set((itemKeysSeleccionados || []).filter(Boolean));
-    if (!keys.size) return 0;
-    const total = items.reduce((acc, item, index) => {
-      const key = obtenerClaveItemFactura(item, index);
-      if (!keys.has(key)) return acc;
-      return acc + calcularSubtotalItemFactura(mov, item, index, items.length);
-    }, 0);
-    return Math.max(0, total);
+  const cerrarFacturacionCuentaCorriente = () => {
+    setModalActivo('cliente_detalle');
+    setFacturacionCuentaCorriente(null);
+    setFormFacturaCuentaCorriente(crearFormularioFacturaCuentaCorrienteVacio());
   };
 
   const obtenerSiguienteNumeroFacturaEmitida = (tipoFactura = 'factura_b', ignorarFacturaId = '') => {
@@ -16922,57 +17909,29 @@ const abrirPuntoVenta = () => {
     return String(maxNumero + 1).padStart(6, '0');
   };
 
-  const abrirFacturacionRemitoCliente = (cliente = null, mov = null) => {
-    if (!cliente || !mov || !puedeVerClienteEnCuentas(cliente)) return;
+  const abrirFacturacionCuenta = (cliente = null, remitos = [], remitoUnicoId = '') => {
     const tipoFactura = obtenerTipoFacturaSugeridaCliente(cliente);
-    const disponibles = remitosFacturablesClienteSeleccionado.filter((remito) => remito.id === mov.id || !facturasEmitidas.some((factura) => (factura?.remitoIds || []).includes(remito.id)));
     setClienteSeleccionado(cliente);
-    setFacturacionCuentaCorriente({
-      clienteId: cliente.id,
-      clienteNombre: textoSeguroTrim(cliente.nombre, ''),
-      whatsapp: textoSeguroTrim(cliente.whatsapp, ''),
-      condicionFiscal: textoCondicionFiscalCliente(cliente),
-      remitosDisponibles: disponibles
-    });
+    setFacturacionCuentaCorriente({ clienteId: cliente.id, remitoUnicoId });
     setFormFacturaCuentaCorriente({
       ...crearFormularioFacturaCuentaCorrienteVacio(),
-      fechaFactura: obtenerFechaInputLocal(),
       tipoComprobante: tipoFactura,
       numeroFactura: obtenerSiguienteNumeroFacturaEmitida(tipoFactura),
-      remitoIds: [mov.id],
-      itemsPorRemito: crearSeleccionItemsFactura([mov]),
-      montoCobro: Math.max(0, Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0)).toFixed(2)
+      seleccion: Object.fromEntries(remitos.map((mov) => [mov.id, seleccionCompletaLineas(lineasFacturablesPorRemito[mov.id] || [])]))
     });
     setModalActivo('facturar_cuenta_corriente');
   };
 
+  const abrirFacturacionRemitoCliente = (cliente = null, mov = null) => {
+    if (!cliente || !mov || !puedeVerClienteEnCuentas(cliente)) return;
+    abrirFacturacionCuenta(cliente, [mov], mov.id);
+  };
+
   const abrirFacturacionVariosCliente = (cliente = null) => {
     if (!cliente || !puedeVerClienteEnCuentas(cliente)) return;
-    const tipoFactura = obtenerTipoFacturaSugeridaCliente(cliente);
-    // Solo remitos con saldo impago: los ya cobrados no se ofrecen en "Facturar varios".
-    const remitosDisponibles = remitosFacturablesClienteSeleccionado.filter((mov) => Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009);
-    if (!remitosDisponibles.length) {
-      notificarSistema('Este cliente no tiene remitos impagos para facturar.', { tipo: 'warning', titulo: 'Sin remitos impagos' });
-      return;
-    }
-    setClienteSeleccionado(cliente);
-    setFacturacionCuentaCorriente({
-      clienteId: cliente.id,
-      clienteNombre: textoSeguroTrim(cliente.nombre, ''),
-      whatsapp: textoSeguroTrim(cliente.whatsapp, ''),
-      condicionFiscal: textoCondicionFiscalCliente(cliente),
-      remitosDisponibles
-    });
-    setFormFacturaCuentaCorriente({
-      ...crearFormularioFacturaCuentaCorrienteVacio(),
-      fechaFactura: obtenerFechaInputLocal(),
-      tipoComprobante: tipoFactura,
-      numeroFactura: obtenerSiguienteNumeroFacturaEmitida(tipoFactura),
-      remitoIds: remitosDisponibles.map((mov) => mov.id),
-      itemsPorRemito: crearSeleccionItemsFactura(remitosDisponibles),
-      montoCobro: remitosDisponibles.reduce((acc, mov) => acc + Math.max(0, Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0)), 0).toFixed(2)
-    });
-    setModalActivo('facturar_cuenta_corriente');
+    const impagos = remitosFacturablesClienteSeleccionado.filter((mov) => Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009
+      || (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0));
+    abrirFacturacionCuenta(cliente, impagos);
   };
 
   const manejarAdjuntosFacturaCuentaCorriente = async (files = []) => {
@@ -17121,21 +18080,16 @@ const abrirPuntoVenta = () => {
         const mov = (movimientos || []).find((m) => m.id === idRemito);
         if (!mov) return;
         const montoEnFactura = Number((factura.remitos || []).find((r) => r?.movimientoId === idRemito)?.monto || 0);
-        if (mov.detalleFacturaId === factura.id) {
-          await updateDoc(doc(db, 'movimientos', idRemito), {
-            detalleFacturaId: '', detalleFacturaNumero: '', detalleFacturaTipo: '', detalleFacturaFecha: '',
-            detalleFacturaMonto: 0, detalleFacturaEstadoPago: '', detalleFacturaParcial: false,
-            facturaParcialMonto: 0, facturaParcialTotalRemito: 0, facturaParcialItems: [],
-            facturaParcialIds: arrayRemove(factura.id)
-          });
-        } else {
-          const restante = Math.max(0, Number(mov.facturaParcialMonto || 0) - montoEnFactura);
-          await updateDoc(doc(db, 'movimientos', idRemito), {
-            facturaParcialMonto: restante,
-            detalleFacturaParcial: restante > 0.009,
-            facturaParcialIds: arrayRemove(factura.id)
-          });
-        }
+        // Si el remito tiene otras facturas parciales, esas siguen valiendo.
+        const restante = redondearDosDecimales(Math.max(0, Number(mov.facturaParcialMonto || 0) - montoEnFactura));
+        await updateDoc(doc(db, 'movimientos', idRemito), {
+          detalleFacturaId: '',
+          detalleFacturaEstadoPago: '',
+          detalleFacturaParcial: restante > 0.009,
+          facturaParcialMonto: restante,
+          facturaParcialIds: arrayRemove(factura.id),
+          ...(restante > 0.009 ? {} : { detalleFacturaNumero: '', detalleFacturaTipo: '', detalleFacturaFecha: '', detalleFacturaMonto: 0, facturaParcialTotalRemito: 0, facturaParcialItems: [] })
+        });
       }));
       await notificarSistema(`Nota de crédito N° ${numeroNc} emitida: la ${etiqueta} quedó anulada y sus remitos están disponibles para facturar otra vez.`, { tipo: 'success', titulo: 'Factura anulada' });
     } catch (error) {
@@ -17144,23 +18098,33 @@ const abrirPuntoVenta = () => {
     }
   };
 
+  // Los renglones elegidos con la cantidad y el precio con que se facturan.
+  const armarItemsElegidosFactura = (movId = '', seleccionRemito = {}) => (lineasFacturablesPorRemito[movId] || [])
+    .map((linea) => ({ linea, sel: seleccionRemito?.[linea.clave], monto: montoSeleccionLinea(linea, seleccionRemito?.[linea.clave]) }))
+    .filter(({ linea, sel, monto }) => !linea.esImporte && sel?.cantidad > 0 && monto > 0)
+    .map(({ linea, sel, monto }) => {
+      const cantidad = Math.min(linea.cantidad, sel.cantidad);
+      const descuento = linea.descuento < 100 ? linea.descuento : 0;
+      return { ...linea.item, id: linea.clave, cantidad, descuento, precio: Math.round((monto / cantidad / (1 - descuento / 100)) * 1e6) / 1e6 };
+    });
+
   // Lleva los remitos tildados al Punto de venta como una factura sobre remitos.
   const cargarRemitosFacturaEnPuntoVenta = async () => {
     if (!clienteSeleccionado || !facturacionCuentaCorriente) return;
-    const remitosDisp = facturacionCuentaCorriente.remitosDisponibles || [];
-    const ids = (formFacturaCuentaCorriente.remitoIds || []).filter(Boolean);
-    const remitos = remitosDisp.filter((mov) => ids.includes(mov.id));
+    const seleccion = formFacturaCuentaCorriente.seleccion || {};
+    const remitos = remitosFacturablesClienteSeleccionado.filter((mov) => (lineasFacturablesPorRemito[mov.id] || [])
+      .some((l) => montoSeleccionLinea(l, seleccion[mov.id]?.[l.clave]) > 0));
     if (!remitos.length) {
-      await notificarSistema('Tildá al menos un remito para cargar.', { tipo: 'warning', titulo: 'Remitos requeridos' });
+      await notificarSistema('Elegí al menos un remito para cargar.', { tipo: 'warning', titulo: 'Remitos requeridos' });
       return;
     }
-    const seleccion = formFacturaCuentaCorriente.itemsPorRemito || {};
+    if (remitos.some((mov) => (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.esImporte))) {
+      await notificarSistema('Hay un remito sin detalle de productos. Facturalo desde esta ventana con «Guardar factura».', { tipo: 'warning', titulo: 'Sin ítems' });
+      return;
+    }
     const items = [];
     remitos.forEach((mov) => {
-      const itemsRemito = obtenerItemsCuentaParaFacturacion(mov);
-      const claves = new Set(Array.isArray(seleccion[mov.id]) ? seleccion[mov.id].filter(Boolean) : []);
-      itemsRemito.forEach((item, index) => {
-        if (claves.size && !claves.has(obtenerClaveItemFactura(item, index))) return;
+      armarItemsElegidosFactura(mov.id, seleccion[mov.id]).forEach((item, index) => {
         items.push({
           ...crearItemPuntoVentaVacio(),
           id: `pv-fact-${mov.id}-${index}-${Date.now()}`,
@@ -17168,10 +18132,10 @@ const abrirPuntoVenta = () => {
           codigo: textoSeguroTrim(item?.codigo, ''),
           descripcion: textoSeguroTrim(item?.descripcion, ''),
           marca: textoSeguroTrim(item?.marca, ''),
-          cantidad: String(parseNumeroBasico(item?.cantidad) || 1),
+          cantidad: item.cantidad,
           unidad: textoSeguroTrim(item?.unidad, 'unid'),
-          precio: String(parseNumeroBasico(item?.precio || item?.precioUnitario) || 0),
-          descuento: String(Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0))),
+          precio: item.precio,
+          descuento: String(item.descuento),
           iva: textoSeguroTrim(item?.iva, 'sin_iva'),
           imagen: textoSeguroTrim(item?.imagen, '')
         });
@@ -17203,7 +18167,7 @@ const abrirPuntoVenta = () => {
       numeroComprobanteManual: false,
       metodoPago: 'cuenta_corriente',
       facturaRemitoIds: remitos.map((mov) => mov.id),
-      facturaRemitoItemsPorRemito: seleccion,
+      facturaRemitoSeleccion: seleccion,
       facturaModo: formFacturaCuentaCorriente.modoFactura === 'por_remito' ? 'por_remito' : 'unica',
       notas: formFacturaCuentaCorriente.modoFactura === 'por_remito'
         ? `Se emitirá una factura por cada remito: ${numerosRemitos.join(', ')}.`
@@ -17213,20 +18177,34 @@ const abrirPuntoVenta = () => {
     setModalActivo('punto_venta');
   };
 
+  const facturandoRef = useRef(false);
+  // Un segundo clic mientras se espera a ARCA emitiría otra factura.
   const guardarFacturaCuentaCorriente = async (e, sobrescribir = null) => {
     if (e?.preventDefault) e.preventDefault();
+    if (facturandoRef.current) return false;
+    facturandoRef.current = true;
+    try {
+      return await emitirFacturaCuentaCorriente(sobrescribir);
+    } finally {
+      facturandoRef.current = false;
+    }
+  };
+
+  const emitirFacturaCuentaCorriente = async (sobrescribir = null) => {
     try {
       const formFac = { ...formFacturaCuentaCorriente, ...(sobrescribir || {}) };
       // Una factura por remito: se emite una factura independiente (con su CAE) por cada remito tildado.
-      if (formFac.modoFactura === 'por_remito' && (formFac.remitoIds || []).filter(Boolean).length > 1) {
-        const idsRemitos = formFac.remitoIds.filter(Boolean);
+      const seleccion = formFac.seleccion || {};
+      const remitosElegidos = remitosFacturablesClienteSeleccionado.filter((mov) => (lineasFacturablesPorRemito[mov.id] || [])
+        .some((l) => montoSeleccionLinea(l, seleccion[mov.id]?.[l.clave]) > 0));
+      if (formFac.modoFactura === 'por_remito' && remitosElegidos.length > 1) {
+        const idsRemitos = remitosElegidos.map((mov) => mov.id);
         let emitidas = 0;
         for (const idRemito of idsRemitos) {
-          const okUna = await guardarFacturaCuentaCorriente(null, {
+          const okUna = await emitirFacturaCuentaCorriente({
             ...(sobrescribir || {}),
             modoFactura: 'unica',
-            remitoIds: [idRemito],
-            itemsPorRemito: { [idRemito]: (formFac.itemsPorRemito || {})[idRemito] || [] },
+            seleccion: { [idRemito]: seleccion[idRemito] },
             numeroFactura: '',
             montoCobro: '',
             _silencioso: true
@@ -17246,10 +18224,8 @@ const abrirPuntoVenta = () => {
         return emitidas === idsRemitos.length;
       }
       if (!clienteSeleccionado || !facturacionCuentaCorriente) return;
-      const remitoIds = Array.isArray(formFac.remitoIds)
-        ? formFac.remitoIds.filter(Boolean)
-        : [];
-      const remitosSeleccionados = (facturacionCuentaCorriente.remitosDisponibles || []).filter((mov) => remitoIds.includes(mov.id));
+      const remitosSeleccionados = remitosElegidos;
+      const remitoIds = remitosSeleccionados.map((mov) => mov.id);
       if (!remitosSeleccionados.length) {
         await notificarSistema('Seleccioná al menos un remito para facturar.', {
           tipo: 'warning',
@@ -17258,33 +18234,22 @@ const abrirPuntoVenta = () => {
         return;
       }
       const tipoFactura = textoSeguroTrim(formFac.tipoComprobante, obtenerTipoFacturaSugeridaCliente(clienteSeleccionado));
-      const itemsPorRemito = formFac.itemsPorRemito || {};
       const remitosConDetalle = remitosSeleccionados.map((mov) => {
-        const items = obtenerItemsCuentaParaFacturacion(mov);
-        const clavesSeleccionadas = Array.isArray(itemsPorRemito[mov.id]) ? itemsPorRemito[mov.id].filter(Boolean) : [];
-        const clavesSet = new Set(clavesSeleccionadas);
-        const itemsSeleccionados = items.length
-          ? items.filter((item, index) => {
-              const clave = obtenerClaveItemFactura(item, index);
-              return clavesSet.size ? clavesSet.has(clave) : true;
-            })
-          : [];
-        const totalRemito = Math.max(0, Number(pendientePorCargoIdSeleccionado[mov.id] ?? mov.monto ?? 0));
-        const totalSeleccionado = items.length
-          ? calcularTotalSeleccionadoRemitoFactura(mov, clavesSeleccionadas)
-          : totalRemito;
-        const esParcial = totalSeleccionado > 0 && totalRemito > 0 && totalSeleccionado < (totalRemito - 0.009);
+        const lineas = lineasFacturablesPorRemito[mov.id] || [];
+        const totalRemito = redondearDosDecimales(lineas.reduce((acc, l) => acc + l.monto, 0));
+        const totalSeleccionado = redondearDosDecimales(lineas.reduce((acc, l) => acc + montoSeleccionLinea(l, seleccion[mov.id]?.[l.clave]), 0));
         return {
           mov,
-          items,
-          itemsSeleccionados,
+          itemsSeleccionados: armarItemsElegidosFactura(mov.id, seleccion[mov.id]),
           totalRemito,
           totalSeleccionado,
-          esParcial
+          facturadoAntes: (facturasEmitidas || []).filter((f) => !f?.anulada && !f?.esNotaCredito && (f?.remitoIds || []).includes(mov.id))
+            .reduce((acc, f) => acc + Math.max(0, Number((f.remitos || []).find((r) => r?.movimientoId === mov.id)?.monto || 0)), 0),
+          esParcial: totalSeleccionado < totalRemito - 0.009
         };
       });
-      const totalFactura = remitosConDetalle.reduce((acc, dato) => acc + Math.max(0, Number(dato.totalSeleccionado || 0)), 0);
-      const montoCobro = Math.max(0, parseNumeroBasico(formFac.montoCobro) || totalFactura);
+      const totalFactura = redondearDosDecimales(remitosConDetalle.reduce((acc, dato) => acc + dato.totalSeleccionado, 0));
+      const montoCobro = Math.max(0, parseImporteCajaHistorico(formFac.montoCobro) || totalFactura);
       const fechaFactura = esFechaInputValida(formFac.fechaFactura)
         ? combinarFechaInputConHoraReferenciaISO(formFac.fechaFactura, new Date())
         : new Date().toISOString();
@@ -17417,8 +18382,8 @@ const abrirPuntoVenta = () => {
           monto: totalSeleccionado,
           totalRemito,
           parcial: esParcial,
-          items: itemsSeleccionados.map((item, index) => ({
-            id: obtenerClaveItemFactura(item, index),
+          items: itemsSeleccionados.map((item) => ({
+            id: item.id,
             codigo: textoSeguroTrim(item?.codigo, ''),
             descripcion: textoSeguroTrim(item?.descripcion, ''),
             cantidad: Math.max(0, parseNumeroBasico(item?.cantidad) || 0),
@@ -17455,7 +18420,7 @@ const abrirPuntoVenta = () => {
 
       const facturaRef = await addDoc(collection(db, 'facturas_emitidas'), facturaPayload);
       const facturaId = facturaRef.id;
-      const actualizacionesRemitos = remitosConDetalle.map(({ mov, totalRemito, totalSeleccionado, esParcial, itemsSeleccionados }) => {
+      const actualizacionesRemitos = remitosConDetalle.map(({ mov, totalRemito, totalSeleccionado, facturadoAntes, esParcial, itemsSeleccionados }) => {
         const baseUpdate = {
           detalleFacturaNumero: numeroFactura,
           detalleFacturaTipo: tipoFactura,
@@ -17464,8 +18429,8 @@ const abrirPuntoVenta = () => {
           detalleFacturaEstadoPago: textoSeguroTrim(formFac.metodoPago, 'pendiente') === 'pendiente'
             ? 'pendiente'
             : (montoCobro >= totalFactura ? 'pagada' : 'pagada_parcial'),
-          facturaParcialMonto: totalSeleccionado,
-          facturaParcialTotalRemito: totalRemito,
+          facturaParcialMonto: redondearDosDecimales(facturadoAntes + totalSeleccionado),
+          facturaParcialTotalRemito: redondearDosDecimales(facturadoAntes + totalRemito),
           facturaParcialIds: arrayUnion(facturaId),
           facturaParcialItems: limpiarDatoFirestore(itemsSeleccionados)
         };
@@ -18231,7 +19196,9 @@ const abrirPuntoVenta = () => {
     return true;
   };
 
-  const generarPdfDesdeNodosCapturados = async (nodos = [], nombreArchivo = 'documento.pdf') => {
+  // Devuelve el PDF armado; el archivo sale exactamente igual que el que
+  // descarga el usuario, porque usa las mismas hojas HTML.
+  const construirPdfDesdeNodosCapturados = async (nodos = [], nombreArchivo = 'documento.pdf') => {
     if (typeof window === 'undefined') throw new Error('La exportación PDF no está disponible.');
     const htmlToImageApi = await asegurarHtmlToImage();
     if (!Array.isArray(nodos) || !nodos.length) throw new Error('No hay páginas para exportar.');
@@ -18271,6 +19238,11 @@ const abrirPuntoVenta = () => {
     }
 
     if (!pdf) throw new Error('No se pudo preparar el PDF.');
+    return pdf;
+  };
+
+  const generarPdfDesdeNodosCapturados = async (nodos = [], nombreArchivo = 'documento.pdf') => {
+    const pdf = await construirPdfDesdeNodosCapturados(nodos, nombreArchivo);
     guardarPdfConPreview(pdf, nombreArchivo);
   };
 
@@ -22673,7 +23645,7 @@ const abrirPuntoVenta = () => {
   };
 
   const toggleSeleccionTodosModMasiva = () => {
-    const listaActiva = modMasivaSubvista === 'actualizar_precios' ? productosActualizacionPreciosVisualizados : productosModMasivaVisualizados;
+    const listaActiva = productosModMasivaVisualizados;
     const idsVisibles = listaActiva.map((producto) => producto.id);
     if (!idsVisibles.length) return;
     const todosSeleccionados = idsVisibles.every((id) => seleccionProductosModMasiva.includes(id));
@@ -23254,12 +24226,14 @@ const abrirPuntoVenta = () => {
     setModMasivaTextoBuscar('');
     setModMasivaTextoReemplazo('');
     setModMasivaAplicarReemplazoDescripcion(false);
-    setModMasivaDuplicar(true);
+    setModMasivaModoDescripcion('reemplazar');
+    setModMasivaAjusteModo('porcentaje');
+    setBusquedaModMasiva('');
+    setLimiteFilasMasivas(100);
     setModMasivaMantenerProveedores(false);
     setModMasivaProveedorPrincipal(false);
     setModMasivaRecalcularPrecio(false);
     setModMasivaGananciaDuplicado('');
-    setModMasivaIvaDuplicado('21');
     setModMasivaCodigosProveedorManual({});
     setModMasivaAjustePrecioPct('');
     setModMasivaAjusteMonto('');
@@ -23268,6 +24242,14 @@ const abrirPuntoVenta = () => {
     setModMasivaFiltroEstado('');
     setModMasivaPreciosIndividuales({});
     setSeleccionProductosModMasiva([]);
+  };
+
+  // Cada herramienta arranca limpia: lo cargado en una no pasa a otra. Si se
+  // vuelve a abrir la misma, sigue donde había quedado.
+  const abrirHerramientaMasiva = (clave) => {
+    if (clave !== modMasivaSubvista) limpiarModificacionMasiva();
+    setModMasivaSubvista(clave);
+    setModMasivaAbierta(true);
   };
 
   const aplicarProveedorMasivo = async (idsOverride = null) => {
@@ -23294,8 +24276,6 @@ const abrirPuntoVenta = () => {
     const costoIngresado = parseNumeroBasico(modMasivaCosto);
     const tieneCosto = textoSeguroTrim(modMasivaCosto, '') !== '' && Number.isFinite(costoIngresado) && costoIngresado > 0;
     const quiereActualizarProveedor = Boolean(nombreProveedor);
-    const quiereActualizarMarca = esMultiplicar && Boolean(marcaNuevaGlobal);
-    const quiereActualizarLogoMarca = esMultiplicar && Boolean(logoMarcaNuevaGlobal);
     const quiereActualizarDescripcion = aplicarReemplazoDescripcion;
     const requiereProveedorPorModoCodigo = ['completar_vacios', 'reemplazar_todos', 'codigo_producto', 'manual_por_producto'].includes(modMasivaCodigoProveedorModo);
     const tocoCamposProveedorSinNombre = !nombreProveedor && (
@@ -23310,16 +24290,16 @@ const abrirPuntoVenta = () => {
       return;
     }
 
-    if (esMultiplicar && modMasivaDuplicar && !modMasivaMantenerProveedores && !quiereActualizarProveedor) {
-      await notificarSistema('Si desactivas "Mantener proveedores", debes elegir un proveedor para crear el nuevo producto.', {
+    if (esMultiplicar && !modMasivaMantenerProveedores && !quiereActualizarProveedor) {
+      await notificarSistema('Elegí un proveedor para las copias, o tildá «Copiar también los proveedores del original».', {
         tipo: 'warning',
         titulo: 'Proveedor requerido'
       });
       return;
     }
 
-    if (!quiereActualizarProveedor && !quiereActualizarMarca && !quiereActualizarLogoMarca && !quiereActualizarDescripcion && !(esMultiplicar && modMasivaDuplicar)) {
-      await notificarSistema('Define al menos una acción para aplicar (proveedor, marca, logo o reemplazo de texto).', {
+    if (!quiereActualizarProveedor && !quiereActualizarDescripcion && !esMultiplicar) {
+      await notificarSistema('Completá el cambio que querés aplicar.', {
         tipo: 'warning',
         titulo: 'Sin cambios a aplicar'
       });
@@ -23364,7 +24344,7 @@ const abrirPuntoVenta = () => {
       productosObjetivo,
       tipo: `modificacion_masiva_${modMasivaSubvista}`,
       titulo: tituloRespaldoMasivo,
-      detalle: `${productosObjetivo.length} producto(s)${esMultiplicar && modMasivaDuplicar ? ' · se crearon productos nuevos' : ''}`
+      detalle: `${productosObjetivo.length} producto(s)${esMultiplicar ? ' · se crearon productos nuevos' : ''}`
     });
     const idsProductosCreadosMasivo = [];
     const updates = [];
@@ -23396,7 +24376,7 @@ const abrirPuntoVenta = () => {
           : [...costosActuales.map((costo) => ({ ...costo, recomendado: modMasivaProveedorPrincipal ? false : Boolean(costo.recomendado) })), costoActualizado];
       }
 
-      const costosParaDuplicado = (modMasivaDuplicar && !modMasivaMantenerProveedores && quiereActualizarProveedor)
+      const costosParaDuplicado = (esMultiplicar && !modMasivaMantenerProveedores && quiereActualizarProveedor)
         ? costosSiguientes.filter((costo) => normalizarTextoBusqueda(costo?.proveedor || '') === normalizarTextoBusqueda(nombreProveedor))
         : costosSiguientes;
       const conservarCodigosProveedorDuplicado = esMultiplicar && modMasivaCodigoProveedorModo === 'manual_por_producto';
@@ -23405,11 +24385,11 @@ const abrirPuntoVenta = () => {
         codigoProveedor: conservarCodigosProveedorDuplicado ? costo.codigoProveedor : ''
       }, index));
       const proveedorPrincipalDuplicado = costosParaDuplicadoSinCodigos;
-      const proveedorPrincipal = (esMultiplicar && modMasivaDuplicar ? proveedorPrincipalDuplicado : costosParaDuplicado).find((costo) => costo.recomendado)
-        || (esMultiplicar && modMasivaDuplicar ? proveedorPrincipalDuplicado : costosParaDuplicado)[0]
+      const proveedorPrincipal = (esMultiplicar ? proveedorPrincipalDuplicado : costosParaDuplicado).find((costo) => costo.recomendado)
+        || (esMultiplicar ? proveedorPrincipalDuplicado : costosParaDuplicado)[0]
         || null;
 
-      if (esMultiplicar && modMasivaDuplicar) {
+      if (esMultiplicar) {
         const codigoNuevo = obtenerCodigoInternoDisponibleMasivo();
         const marcaNueva = marcaNuevaGlobal || textoSeguroTrim(producto?.marca, '');
         const costoPrincipalPesos = proveedorPrincipal ? convertirCostoProveedorAPesos(proveedorPrincipal) : parseNumeroBasico(producto?.costo || 0);
@@ -23420,7 +24400,7 @@ const abrirPuntoVenta = () => {
         const gananciaNueva = (modMasivaGananciaDuplicado ?? '').toString().trim() !== ''
           ? parseNumeroBasico(modMasivaGananciaDuplicado)
           : parseNumeroBasico(producto?.ganancia);
-        const ivaNuevo = ivaGeneralMasivo || textoSeguroTrim(modMasivaIvaDuplicado, producto?.iva || '21');
+        const ivaNuevo = ivaGeneralMasivo || textoSeguroTrim(producto?.iva, '21');
         const precioCalculadoNuevo = redondearPrecioProducto(parseNumeroBasico(
           calcularPrecioVenta(
             costoOriginalNuevo,
@@ -23432,7 +24412,7 @@ const abrirPuntoVenta = () => {
 	            Boolean(proveedorPrincipal?.ivaIncluido || producto?.costoIvaIncluido)
 	          )
         ), producto?.redondeoPrecio || 'ninguno');
-        const precioNuevo = (modMasivaRecalcularPrecio || !modMasivaMantenerProveedores || (modMasivaGananciaDuplicado ?? '').toString().trim() !== '' || (modMasivaIvaDuplicado ?? '').toString().trim() !== '')
+        const precioNuevo = (modMasivaRecalcularPrecio || !modMasivaMantenerProveedores || (modMasivaGananciaDuplicado ?? '').toString().trim() !== '' || Boolean(ivaGeneralMasivo))
           ? precioCalculadoNuevo
           : parseNumeroBasico(producto?.precio || 0);
         const payloadNuevo = {
@@ -23466,15 +24446,6 @@ const abrirPuntoVenta = () => {
           codigoProveedor: proveedorPrincipal?.codigoProveedor || producto?.codigoProveedor || '',
           fechaActualizacion: new Date().toISOString()
         };
-        if (ivaGeneralMasivo) {
-          updatePayload.iva = ivaGeneralMasivo;
-        }
-        if (quiereActualizarMarca) {
-          updatePayload.marca = marcaNuevaGlobal;
-        }
-        if (quiereActualizarLogoMarca) {
-          updatePayload.logoMarca = logoMarcaNuevaGlobal;
-        }
         if (quiereActualizarDescripcion) {
           updatePayload.descripcion = reemplazarTextoDescripcion(producto?.descripcion || '');
         }
@@ -23514,12 +24485,12 @@ const abrirPuntoVenta = () => {
     }
     limpiarModificacionMasiva();
     await notificarSistema(
-      modMasivaDuplicar
+      esMultiplicar
         ? `Se duplicaron ${productosObjetivo.length} producto(s) en Inventario conservando imagen/logo y aplicando marca/proveedor.`
         : `Se actualizaron ${productosObjetivo.length} producto(s) en Inventario con cambios masivos.`,
       {
         tipo: 'success',
-        titulo: modMasivaDuplicar ? 'Productos duplicados' : 'Actualización masiva aplicada'
+        titulo: esMultiplicar ? 'Productos duplicados' : 'Actualización masiva aplicada'
       }
     );
   };
@@ -29906,15 +30877,62 @@ function obtenerCategoriaProducto(producto) {
     );
   }
 
-  if (!isDBReady || !usuariosCargados) {
+  // Hasta que no estan estas cinco, los numeros de caja y los listados son
+  // parciales: mostraban el efectivo inicial como si fuera el saldo real.
+  const DATOS_ESENCIALES = [
+    { clave: 'configuracion', etiqueta: 'Configuración' },
+    { clave: 'caja', etiqueta: 'Estado de la caja' },
+    { clave: 'movimientos', etiqueta: 'Movimientos de caja' },
+    { clave: 'clientes', etiqueta: 'Clientes' },
+    { clave: 'productos', etiqueta: 'Productos' }
+  ];
+  const datosEsencialesFaltantes = DATOS_ESENCIALES.filter((dato) => !coleccionesCargadas[dato.clave]);
+  const esperandoDatos = datosEsencialesFaltantes.length > 0 && !omitirEsperaDatos;
+
+  if (!isDBReady || !usuariosCargados || (usuarioActual && esperandoDatos)) {
+    const conectando = !isDBReady || !usuariosCargados;
+    const listos = DATOS_ESENCIALES.length - datosEsencialesFaltantes.length;
     return (
       <div className={`sf-auth-screen sf-screen-${perfilPantalla.tipo} sf-density-${perfilPantalla.densidad} min-h-[calc(100*var(--sf-1vh,1dvh))] flex items-center justify-center p-4 font-sans`}>
         <div className="sf-auth-backdrop" />
         <div className="sf-auth-card relative z-10 flex flex-col items-center text-center">
           <img src="./assets/sf-mark.png" alt="SeniorFlow" className="h-16 w-28 object-contain" />
-          <div className="sf-auth-spinner mt-10" aria-label="Conectando" />
-          <p className="mt-7 text-base font-black tracking-tight text-slate-800">Conectando al servidor...</p>
-          <p className="mt-1 text-xs font-semibold text-slate-500">Sincronizando datos de forma segura</p>
+          <div className="sf-auth-spinner mt-10" aria-label="Cargando" />
+          <p className="mt-7 text-base font-black tracking-tight text-slate-800">
+            {conectando ? 'Conectando al servidor...' : 'Cargando datos...'}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-slate-500">
+            {conectando
+              ? 'Sincronizando datos de forma segura'
+              : 'Los importes se muestran recién cuando están todos los datos, para que no veas un saldo equivocado.'}
+          </p>
+          {!conectando && (
+            <>
+              <p className="mt-4 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                {listos} de {DATOS_ESENCIALES.length} listos
+              </p>
+              <ul className="mt-2 w-full max-w-[260px] space-y-1 text-left">
+                {DATOS_ESENCIALES.map((dato) => {
+                  const cargado = Boolean(coleccionesCargadas[dato.clave]);
+                  return (
+                    <li key={dato.clave} className="flex items-center gap-2 text-xs font-bold">
+                      {cargado
+                        ? <CheckCircle size={14} className="text-emerald-600 shrink-0" />
+                        : <Loader2 size={14} className="animate-spin text-slate-400 shrink-0" />}
+                      <span className={cargado ? 'text-slate-500' : 'text-slate-700'}>{dato.etiqueta}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setOmitirEsperaDatos(true)}
+                className="mt-5 text-[11px] font-black uppercase tracking-wider text-slate-400 hover:text-slate-600 underline"
+              >
+                Entrar igual
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -31943,8 +32961,12 @@ function obtenerCategoriaProducto(producto) {
         )}
 
         {cajaSegura.estado === 'cerrada' && vista !== 'caja' && usuarioActualSeguro.rol === 'admin' && vista !== 'ajustes' && (
-           <div className="bg-amber-50 text-amber-800 p-4 rounded-2xl text-sm font-bold flex items-center gap-3 border border-amber-200 print:hidden shadow-sm animate-in fade-in">
-             <AlertCircle size={24} className="shrink-0" /> Has ingresado al modo de gestión de Administrador. Tienes acceso libre al historial, pero la caja se encuentra CERRADA.
+           <div className="sf-status-bar print:hidden">
+             <span className="sf-status-chip">Caja cerrada</span>
+             <span className="sf-status-text">Podés consultar y editar, pero no se registran movimientos hasta abrirla.</span>
+             {puedeVerCaja && (
+               <button type="button" onClick={() => setVista('caja')} className="sf-status-action">Ir a Caja</button>
+             )}
            </div>
         )}
 
@@ -32302,10 +33324,21 @@ function obtenerCategoriaProducto(producto) {
             <div className="sf-screen-header sf-clients-hero shrink-0 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 rounded-2xl border p-4 shadow-sm">
               <div className="flex items-center gap-3"><div className="rounded-lg bg-teal-600 p-2.5 text-white shadow-sm"><CreditCard size={19} /></div><h2 className="text-xl font-black text-slate-900">Cuentas corrientes</h2></div>
               <div className="flex items-center gap-2">
+                <div className="inline-flex items-center rounded-xl border border-gray-200 bg-gray-100 p-1">
+                  <button type="button" onClick={() => setSeccionCuentasCorrientes('cuentas')} className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${seccionCuentasCorrientes === 'cuentas' ? 'bg-white text-teal-700 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>Cuentas</button>
+                  <button type="button" onClick={() => setSeccionCuentasCorrientes('recordatorios')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${seccionCuentasCorrientes === 'recordatorios' ? 'bg-white text-teal-700 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>
+                    Recordatorios
+                    {recordatoriosPendientesHoy.length > 0 && (
+                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-black text-white">{recordatoriosPendientesHoy.length}</span>
+                    )}
+                  </button>
+                </div>
                 <button type="button" onClick={() => { setVista('clientes_directorio'); setSeccionClientesDirectorio('ranking'); }} className="sf-clients-ranking-link inline-flex h-10 items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 text-xs font-black uppercase tracking-wider text-teal-700" title="Ver quién es tu mejor cliente, más rentable, más frecuente o más moroso"><TrendingUp size={16} /> Ver ranking de clientes</button>
                 <button type="button" onClick={() => { setClienteAEditar(null); setFormCliente(formularioClienteVacio); setModalActivo('cliente_form'); }} className="sf-clients-new inline-flex h-10 items-center gap-2 rounded-lg bg-teal-600 px-4 text-xs font-black uppercase tracking-wider text-white"><Plus size={16} /> Nuevo cliente</button>
               </div>
             </div>
+            {seccionCuentasCorrientes === 'cuentas' ? (
+              <>
             {usuarioPuedeVerResumenes() && <div className="sf-clients-kpis shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               <WidgetCard titulo="Saldo pendiente total" monto={resumenDeudaGeneralClientes.total} icono={CreditCard} colorClase="text-red-600" subtitulo="Total de cuentas corrientes" />
               <WidgetCard titulo="Clientes con deuda" monto={resumenDeudaGeneralClientes.clientesConDeuda} icono={Users} colorClase="text-amber-600" formato="numero" />
@@ -32432,6 +33465,247 @@ function obtenerCategoriaProducto(producto) {
                 onPorPaginaChange={(porPagina) => setPaginacionListados((prev) => ({ ...prev, clientes: { pagina: 1, porPagina } }))}
               />}
             </div>
+              </>
+            ) : (
+              <div className="sf-rem-wrap flex-1 min-h-0 overflow-y-auto space-y-4">
+                <div className="sf-rem-regla rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="rounded-xl bg-teal-600 p-2 shadow-sm"><Bell size={18} className="text-white" /></div>
+                      <div>
+                        <p className="text-sm font-black text-gray-900">Recordatorios de pago por WhatsApp</p>
+                        <p className="text-xs font-bold uppercase tracking-wider text-gray-500">El mensaje se abre escrito y lo enviás vos</p>
+                      </div>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-teal-600"
+                        checked={configRecordatorios.habilitado}
+                        onChange={(e) => guardarReglaRecordatorios({ habilitado: e.target.checked })}
+                      />
+                      <span className="text-xs font-black uppercase tracking-wider text-gray-700">Avisarme todos los días</span>
+                    </label>
+                  </div>
+
+                  <div className="sf-rem-campos mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <label className="sf-rem-campo">
+                      <span>Cuándo le toca a cada cliente</span>
+                      <select
+                        value={configRecordatorios.modo}
+                        onChange={(e) => guardarReglaRecordatorios({ modo: e.target.value })}
+                      >
+                        <option value="dias">Cada tantos días desde el último aviso</option>
+                        <option value="mes">Una vez por mes, desde un día fijo</option>
+                      </select>
+                    </label>
+                    {configRecordatorios.modo === 'dias' ? (
+                      <label className="sf-rem-campo">
+                        <span>Cada cuántos días</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="180"
+                          key={`rec-cadaDias-${configRecordatorios.cadaDias}`}
+                          defaultValue={configRecordatorios.cadaDias}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.cadaDias; else if (Number(e.target.value) !== configRecordatorios.cadaDias) guardarReglaRecordatorios({ cadaDias: e.target.value }); }}
+                        />
+                      </label>
+                    ) : (
+                      <label className="sf-rem-campo">
+                        <span>Día del mes</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="28"
+                          key={`rec-diaMes-${configRecordatorios.diaMes}`}
+                          defaultValue={configRecordatorios.diaMes}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.diaMes; else if (Number(e.target.value) !== configRecordatorios.diaMes) guardarReglaRecordatorios({ diaMes: e.target.value }); }}
+                        />
+                      </label>
+                    )}
+                    <label className="sf-rem-campo">
+                      <span>Hora del aviso</span>
+                      <input
+                        type="time"
+                        value={configRecordatorios.horaAviso}
+                        onChange={(e) => guardarReglaRecordatorios({ horaAviso: e.target.value })}
+                      />
+                    </label>
+                    <label className="sf-rem-campo">
+                      <span>Deuda mínima para avisar</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="100"
+                        key={`rec-deudaMinima-${configRecordatorios.deudaMinima}`}
+                        defaultValue={configRecordatorios.deudaMinima}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                        onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.deudaMinima; else if (Number(e.target.value) !== configRecordatorios.deudaMinima) guardarReglaRecordatorios({ deudaMinima: e.target.value }); }}
+                      />
+                    </label>
+                    <label className="sf-rem-campo">
+                      <span>Días de atraso antes del primer aviso</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="365"
+                        key={`rec-diasAtrasoMinimo-${configRecordatorios.diasAtrasoMinimo}`}
+                        defaultValue={configRecordatorios.diasAtrasoMinimo}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                        onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.diasAtrasoMinimo; else if (Number(e.target.value) !== configRecordatorios.diasAtrasoMinimo) guardarReglaRecordatorios({ diasAtrasoMinimo: e.target.value }); }}
+                      />
+                    </label>
+                    <label className="sf-rem-campo">
+                      <span>Tope de avisos por cliente (0 = sin tope)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="50"
+                        key={`rec-maxAvisos-${configRecordatorios.maxAvisos}`}
+                        defaultValue={configRecordatorios.maxAvisos}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                        onBlur={(e) => { if (e.target.value === '') e.target.value = configRecordatorios.maxAvisos; else if (Number(e.target.value) !== configRecordatorios.maxAvisos) guardarReglaRecordatorios({ maxAvisos: e.target.value }); }}
+                      />
+                    </label>
+                  </div>
+                  <p className="sf-rem-ayuda">
+                    {configRecordatorios.modo === 'mes'
+                      ? `Todos juntos: desde el día ${configRecordatorios.diaMes} de cada mes aparecen los clientes que todavía no recibieron aviso ese mes. El que ya lo recibió no vuelve hasta el mes siguiente.`
+                      : `Cada cliente tiene su propio reloj: vuelve a aparecer ${formatearTextoDias(configRecordatorios.cadaDias)} después de su último aviso. Si a uno le avisaste el lunes y a otro el jueves, no te caen el mismo día.`}
+                  </p>
+                  {(() => {
+                    const estado = estadoAvisoRecordatorios();
+                    return (
+                      <div className={`sf-aviso-estado is-${estado.tono}`}>
+                        <span>{estado.texto}</span>
+                        <button
+                          type="button"
+                          onClick={() => setAvisoRecordatoriosVisible(true)}
+                          disabled={avisoRecordatoriosVisible || !recordatoriosPendientesHoy.length}
+                        >
+                          {avisoRecordatoriosVisible ? 'Aviso en pantalla' : 'Probar aviso ahora'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  <p className="mt-2 text-[11px] font-semibold text-gray-400">
+                    {guardandoReglaRecordatorios
+                      ? 'Guardando…'
+                      : 'Los cambios se guardan solos y valen para todas las computadoras. El contador es el mismo que el del botón «Recordatorio» de la cuenta corriente: avises desde donde avises, el cliente sale de la lista de hoy.'}
+                  </p>
+                </div>
+
+                <div className="sf-rem-panel flex flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4">
+                    <div>
+                      <p className="text-sm font-black text-gray-900">
+                        {recordatoriosPendientesHoy.length > 0
+                          ? `Hoy le toca a ${recordatoriosPendientesHoy.length} ${recordatoriosPendientesHoy.length === 1 ? 'cliente' : 'clientes'}`
+                          : 'Hoy no hay recordatorios pendientes'}
+                      </p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                        {recordatoriosCandidatos.length} {recordatoriosCandidatos.length === 1 ? 'cliente con deuda' : 'clientes con deuda'} en total
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={ordenRecordatorios}
+                        onChange={(e) => setOrdenRecordatorios(e.target.value)}
+                        className="sf-rem-orden h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700"
+                      >
+                        <option value="deuda">Ordenar por deuda</option>
+                        <option value="atraso">Ordenar por atraso</option>
+                        <option value="nombre">Ordenar por nombre</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!recordatoriosPendientesHoy.length}
+                        onClick={() => {
+                          const primero = recordatoriosPendientesHoy[0];
+                          if (primero) enviarRecordatorioCliente(primero.cliente, primero.estado);
+                        }}
+                        className="sf-rem-empezar"
+                      >
+                        <Send size={15} /> {recordatoriosPendientesHoy.length > 1 ? 'Empezar' : 'Enviar'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {!recordatoriosCandidatos.length ? (
+                    <div className="p-10 text-center">
+                      <CheckCircle size={30} className="mx-auto text-emerald-500" />
+                      <p className="mt-2 text-sm font-black text-gray-700">No hay clientes con saldo pendiente.</p>
+                    </div>
+                  ) : (
+                    <div className="sf-rem-lista divide-y divide-gray-100">
+                      {recordatoriosOrdenados.map((fila) => {
+                        const activo = fila.pendiente && !fila.salteado;
+                        const esSiguiente = activo && recordatoriosPendientesHoy[0]?.cliente?.id === fila.cliente.id;
+                        return (
+                          <div
+                            key={fila.cliente.id}
+                            className={`sf-rem-fila ${activo ? '' : 'is-off'} ${esSiguiente ? 'is-next' : ''}`}
+                          >
+                            <span className={`sf-rem-punto ${activo ? 'is-on' : ''}`} aria-hidden="true" />
+                            <div className="sf-rem-datos">
+                              <p className="sf-rem-nombre">{textoSeguroTrim(fila.cliente?.nombre, 'Cliente')}</p>
+                              <p className="sf-rem-detalle">
+                                {fila.dias > 0 ? `${formatearTextoDias(fila.dias)} de atraso` : 'Sin atraso'}
+                                {fila.ultimo ? ` · Último aviso ${formatearFecha(fila.ultimo)}` : ' · Nunca se le avisó'}
+                                {fila.avisos > 0 ? ` · ${fila.avisos} ${fila.avisos === 1 ? 'aviso' : 'avisos'}` : ''}
+                              </p>
+                            </div>
+                            <div className="sf-rem-monto">
+                              <p className="sf-rem-saldo">{formatearDinero(fila.saldo)}</p>
+                              {!activo && <p className="sf-rem-motivo">{fila.salteado ? 'Salteado por hoy' : fila.motivo}</p>}
+                            </div>
+                            <div className="sf-rem-acciones">
+                              <button
+                                type="button"
+                                title={fila.cliente?.noMolestarWhatsapp ? 'Volver a avisarle' : 'No molestar a este cliente'}
+                                onClick={() => alternarNoMolestarCliente(fila.cliente)}
+                                className={`sf-rem-silencio ${fila.cliente?.noMolestarWhatsapp ? 'is-on' : ''}`}
+                              >
+                                <Bell size={14} />
+                              </button>
+                              {fila.salteado ? (
+                                <button
+                                  type="button"
+                                  onClick={() => devolverRecordatorioALaLista(fila.cliente.id)}
+                                  className="sf-rem-saltear"
+                                >
+                                  Devolver
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!activo}
+                                  onClick={() => saltearRecordatorioHoy(fila.cliente.id)}
+                                  className="sf-rem-saltear"
+                                >
+                                  Saltear
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={fila.sinWhatsapp}
+                                onClick={() => enviarRecordatorioCliente(fila.cliente, fila.estado)}
+                                className="sf-rem-enviar"
+                              >
+                                <Send size={14} /> WhatsApp
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -33001,7 +34275,7 @@ function obtenerCategoriaProducto(producto) {
                 {MOD_MASIVA_HERRAMIENTAS.map((herr) => {
                   const Icono = herr.icono;
                   return (
-                    <button key={`mm-tool-${herr.key}`} type="button" className="sf-mmh-card" onClick={() => { setModMasivaSubvista(herr.key); setModMasivaAbierta(true); }}>
+                    <button key={`mm-tool-${herr.key}`} type="button" className="sf-mmh-card" onClick={() => abrirHerramientaMasiva(herr.key)}>
                       <span className="sf-mmh-card-ico"><Icono size={20} /></span>
                       <strong>{herr.label}</strong>
                       <p>{herr.sirve}</p>
@@ -33024,195 +34298,17 @@ function obtenerCategoriaProducto(producto) {
                       <p>{(MOD_MASIVA_HERRAMIENTAS.find((h) => h.key === modMasivaSubvista) || MOD_MASIVA_HERRAMIENTAS[0]).sirve}</p>
                     </div>
                   </div>
-                  <ol className="sf-mmw-steps"><li><b>1</b> Filtrar y elegir</li><li><b>2</b> Configurar</li><li><b>3</b> Revisar y aplicar</li></ol>
                   <button type="button" className="sf-mmw-close" onClick={() => setModMasivaAbierta(false)} title="Cerrar ventana" aria-label="Cerrar ventana"><X size={18} /></button>
-                </div>
-                <div className="sf-mmw-tabs" role="tablist">
-                  {MOD_MASIVA_HERRAMIENTAS.map((item) => (
-                    <button key={item.key} type="button" role="tab" aria-selected={modMasivaSubvista === item.key} onClick={() => setModMasivaSubvista(item.key)} className={`sf-mm-tab ${modMasivaSubvista === item.key ? 'is-on' : ''}`}>{item.label}</button>
-                  ))}
                 </div>
                 <div className="sf-mm sf-mmw-body">
 
             {(() => {
-              const listaProductosMasivaActiva = modMasivaSubvista === 'actualizar_precios'
-                ? productosActualizacionPreciosVisualizados
-                : productosModMasivaVisualizados;
-              const esSubvistaReemplazo = modMasivaSubvista === 'reemplazar_datos';
               const esSubvistaMultiplicar = modMasivaSubvista === 'multiplicar';
-              const controlesMasivosAbiertos = modMasivaPanelesAbiertos[modMasivaSubvista] !== false;
-              const toggleControlesMasivos = () => setModMasivaPanelesAbiertos((prev) => ({
-                ...prev,
-                [modMasivaSubvista]: prev[modMasivaSubvista] === false
-              }));
-              const titulosControlesMasivos = {
-                multiplicar: {
-                  titulo: 'Multiplicar artículos',
-                  detalle: 'Proveedor, marca, ganancia, IVA y reglas de duplicación.'
-                },
-                asignar_proveedor: {
-                  titulo: 'Proveedor y costo',
-                  detalle: 'Proveedor, costo, moneda y reglas de código.'
-                },
-                reemplazar_datos: {
-                  titulo: 'Datos a reemplazar',
-                  detalle: 'Cambios de descripción para productos seleccionados.'
-                },
-                actualizar_precios: {
-                  titulo: 'Filtros y actualización',
-                  detalle: 'Filtros, porcentaje, IVA y acciones de precio.'
-                }
-              };
-              const tituloControlesMasivos = titulosControlesMasivos[modMasivaSubvista] || titulosControlesMasivos.multiplicar;
-              const encabezadoControlesMasivos = (
-                <button
-                  type="button"
-                  onClick={toggleControlesMasivos}
-                  className="w-full flex items-center justify-between gap-3 text-left"
-                  aria-expanded={controlesMasivosAbiertos}
-                >
-                  <div>
-                    <h3 className="font-black text-gray-900 text-sm uppercase tracking-wider">{tituloControlesMasivos.titulo}</h3>
-                    <p className="text-[11px] font-bold text-gray-500">{tituloControlesMasivos.detalle}</p>
-                  </div>
-                  <span className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 transition-colors" title={controlesMasivosAbiertos ? 'Minimizar' : 'Desplegar'}>
-                    {controlesMasivosAbiertos ? <Minus size={16} /> : <Plus size={16} />}
-                  </span>
-                </button>
-              );
-              const idsFiltrados = listaProductosMasivaActiva.map((producto) => producto.id);
-              const totalFiltrados = idsFiltrados.length;
+              const idsSeleccionados = new Set(seleccionProductosModMasiva);
+              const totalFiltrados = productosModMasivaVisualizados.length;
               const totalSeleccionados = seleccionProductosModMasiva.length;
-              const todosSeleccionados = totalFiltrados > 0 && idsFiltrados.every((id) => seleccionProductosModMasiva.includes(id));
-              const idsObjetivoPreview = seleccionProductosModMasiva;
-              const productosObjetivoPreview = (productos || []).filter((producto) => idsObjetivoPreview.includes(producto.id));
-              const aplicarReemplazoPreview = (esSubvistaMultiplicar && Boolean(modMasivaAplicarReemplazoDescripcion) && Boolean(textoSeguroTrim(modMasivaTextoBuscar, '')))
-                || (esSubvistaReemplazo && Boolean(textoSeguroTrim(modMasivaTextoReemplazo, '')));
-              const muestraPreview = totalSeleccionados > 0 && (
-                esSubvistaMultiplicar
-                || esSubvistaReemplazo
-                || Boolean(modMasivaProveedor)
-                || Boolean(textoSeguroTrim(modMasivaMarcaNueva, ''))
-                || Boolean(textoSeguroTrim(modMasivaLogoMarcaNueva, ''))
-                || aplicarReemplazoPreview
-                || modMasivaDuplicar
-              );
-              const filasPreview = productosObjetivoPreview.slice(0, 8).map((producto) => {
-                const costos = obtenerCostosProveedorProducto(producto).map((costo, index) => normalizarProveedorCosto(costo, index));
-                const idxProveedor = costos.findIndex((costo) => normalizarTextoBusqueda(costo?.proveedor || '') === normalizarTextoBusqueda(modMasivaProveedor));
-                const costoBase = idxProveedor >= 0 ? costos[idxProveedor] : normalizarProveedorCosto({}, costos.length);
-                const codigoAntes = textoSeguroTrim(costoBase?.codigoProveedor, textoSeguroTrim(producto?.codigoProveedor, ''));
-                const codigoDespues = modMasivaProveedor
-                  ? resolverCodigoProveedorModMasiva({
-                      modo: modMasivaCodigoProveedorModo,
-                      codigoManual: modMasivaCodigoProveedor,
-                      prefijo: modMasivaCodigoProveedorPrefijo,
-                      codigoActual: codigoAntes,
-                      producto,
-                      codigosManuales: modMasivaCodigosProveedorManual
-                    })
-                  : codigoAntes;
-                const descripcionAntes = textoSeguroTrim(producto?.descripcion, '');
-                const descripcionDespues = aplicarReemplazoPreview
-                  ? transformarDescripcionModMasiva(descripcionAntes, modMasivaModoDescripcion, modMasivaTextoBuscar, modMasivaTextoReemplazo)
-                  : descripcionAntes;
-                return {
-                  id: producto.id,
-                  codigo: textoSeguroTrim(producto?.codigo, '-'),
-                  descripcionAntes,
-                  descripcionDespues,
-                  codigoAntes,
-                  codigoDespues
-                };
-              });
-              const tablaProductosBase = (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                  <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-2">
-                    <h3 className="font-bold text-gray-800 text-base uppercase tracking-tight">Productos filtrados</h3>
-                    <span className="px-2 py-1 rounded-md bg-fuchsia-50 border border-fuchsia-100 text-fuchsia-700 text-xs font-black">
-                      {totalFiltrados}
-                    </span>
-                  </div>
-                  {idsFiltrados.length === 0 ? (
-                    <div className="p-10 text-center text-gray-400 flex flex-col items-center bg-gray-50/30">
-                      <Search size={32} className="mb-3 opacity-30 text-gray-500" />
-                      <p className="font-bold text-base text-gray-500">No hay productos con ese filtro.</p>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto max-h-[calc(66*var(--sf-1vh,1vh))]">
-                      <table className="w-full text-left text-sm text-gray-700">
-                          <thead className="text-xs text-gray-500 uppercase bg-gray-50 font-bold border-b border-gray-200">
-                            <tr>
-                            <th className="px-3 py-3 w-14 text-left">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={todosSeleccionados}
-                                  onChange={toggleSeleccionTodosModMasiva}
-                                  disabled={!totalFiltrados}
-                                  className="w-4 h-4 text-fuchsia-600 border-gray-300 rounded focus:ring-fuchsia-500 disabled:opacity-40"
-                                  title={todosSeleccionados ? 'Quitar selección filtrada' : 'Seleccionar filtrados'}
-                                />
-                                <span>Código</span>
-                              </div>
-                            </th>
-                            <th className="px-3 py-3">Descripción</th>
-                            <th className="px-3 py-3">Marca</th>
-                            <th className="px-3 py-3">Proveedores</th>
-                            <th className="px-3 py-3 text-right">Costo mejor</th>
-                            <th className="px-3 py-3 text-right">Precio venta</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {listaProductosMasivaActiva.map((producto) => {
-                            const seleccionado = seleccionProductosModMasiva.includes(producto.id);
-                            const mejor = obtenerMejorProveedorProducto(producto);
-                            const costos = obtenerCostosProveedorProducto(producto);
-                            return (
-                              <tr key={`mod-masiva-row-${producto.id}`} className={seleccionado ? 'bg-fuchsia-50/40' : 'hover:bg-gray-50'}>
-                                <td className="px-3 py-2 text-center">
-                                  <input
-                                    type="checkbox"
-                                    checked={seleccionado}
-                                    onChange={() => toggleSeleccionProductoModMasiva(producto.id)}
-                                    className="w-4 h-4"
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <p className="text-xs font-black text-gray-700">{producto.codigo || '-'}</p>
-                                  <p className="text-[10px] font-bold text-gray-400">{obtenerCategoriaProducto(producto)}</p>
-                                </td>
-                                <td className="px-3 py-2">
-                                  <p className="font-black text-gray-900">{producto.descripcion}</p>
-                                </td>
-                                <td className="px-3 py-2">
-                                  <span className="text-xs font-bold text-gray-700">{producto.marca || '-'}</span>
-                                </td>
-                                <td className="px-3 py-2">
-                                  <div className="flex flex-wrap gap-1">
-                                    {costos.length === 0 ? (
-                                      <span className="text-[10px] font-bold text-gray-400">Sin proveedor</span>
-                                    ) : (
-                                      costos.slice(0, 3).map((costo, idx) => (
-                                        <span key={`mod-proveedor-${producto.id}-${idx}`} className="px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider">
-                                          {costo.proveedor || 'Proveedor'}
-                                        </span>
-                                      ))
-                                    )}
-                                    {costos.length > 3 && <span className="text-[10px] font-black text-gray-500">+{costos.length - 3}</span>}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-2 text-right font-black text-emerald-700">{mejor ? formatearDinero(mejor.costoPesos || 0) : '-'}</td>
-                                <td className="px-3 py-2 text-right font-black text-indigo-700">{formatearDinero(obtenerPrecioVentaProductoActualizado(producto))}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
+              const todosSeleccionados = totalFiltrados > 0 && productosModMasivaVisualizados.every((producto) => idsSeleccionados.has(producto.id));
+              const productosObjetivoPreview = (productos || []).filter((producto) => idsSeleccionados.has(producto.id));
               const hayFiltrosActivos = Boolean(busquedaModMasiva || modMasivaFiltroProveedorPrecio || modMasivaFiltroMarcaPrecio || modMasivaFiltroCategoriaPrecio || modMasivaFiltroEstado);
               const limpiarFiltrosMasivos = () => {
                 setBusquedaModMasiva('');
@@ -33221,55 +34317,6 @@ function obtenerCategoriaProducto(producto) {
                 setModMasivaFiltroCategoriaPrecio('');
                 setModMasivaFiltroEstado('');
               };
-              const filtrosModMasivaPanel = (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-black text-gray-900 text-sm uppercase tracking-wider">1 · Filtrar productos</h3>
-                      <p className="text-[11px] font-bold text-gray-500">Los mismos filtros valen para las cuatro herramientas.</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {hayFiltrosActivos && <button type="button" className="sf-mm-link" onClick={limpiarFiltrosMasivos}>Quitar filtros</button>}
-                      <span className="px-2 py-1 rounded-md bg-fuchsia-50 border border-fuchsia-100 text-fuchsia-700 text-xs font-black">{totalFiltrados}</span>
-                    </div>
-                  </div>
-                  <div className="sf-mm-filters">
-                    <div className="relative">
-                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <input
-                        value={busquedaModMasiva}
-                        onChange={(e) => setBusquedaModMasiva(e.target.value)}
-                        placeholder="Buscar por código, descripción, marca o proveedor..."
-                        className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                      />
-                    </div>
-                    <SelectSF value={modMasivaFiltroProveedorPrecio} onChange={(e) => setModMasivaFiltroProveedorPrecio(e.target.value)}>
-                      <option value="">Todos los proveedores</option>
-                      {proveedoresInventario.map((nombre) => <option key={`mm-f-prov-${nombre}`} value={nombre}>{nombre}</option>)}
-                    </SelectSF>
-                    <SelectSF value={modMasivaFiltroMarcaPrecio} onChange={(e) => setModMasivaFiltroMarcaPrecio(e.target.value)}>
-                      <option value="">Todas las marcas</option>
-                      {marcasInventario.map((marca) => <option key={`mm-f-marca-${marca}`} value={marca}>{marca}</option>)}
-                    </SelectSF>
-                    <SelectSF value={modMasivaFiltroCategoriaPrecio} onChange={(e) => setModMasivaFiltroCategoriaPrecio(e.target.value)}>
-                      <option value="">Todas las categorías</option>
-                      {categoriasInventario.map((cat) => <option key={`mm-f-cat-${cat}`} value={cat}>{cat}</option>)}
-                    </SelectSF>
-                  </div>
-                  <div className="sf-mm-chips">
-                    {[
-                      { key: '', label: 'Todos' },
-                      { key: 'sin_proveedor', label: 'Sin proveedor' },
-                      { key: 'sin_precio', label: 'Sin precio' },
-                      { key: 'bajo_costo', label: 'Precio bajo el costo' },
-                      { key: 'sin_stock', label: 'Sin stock' },
-                      { key: 'con_stock', label: 'Con stock' }
-                    ].map((chip) => (
-                      <button key={`mm-chip-${chip.key || 'todos'}`} type="button" className={`sf-mm-chip ${modMasivaFiltroEstado === chip.key ? 'is-on' : ''}`} onClick={() => setModMasivaFiltroEstado(chip.key)}>{chip.label}</button>
-                    ))}
-                  </div>
-                </div>
-              );
               const prepararConfirmacionMasiva = async () => {
                 if (!productosObjetivoPreview.length) {
                   await notificarSistema('Seleccioná al menos un producto.', { tipo: 'warning', titulo: 'Sin selección' });
@@ -33333,8 +34380,8 @@ function obtenerCategoriaProducto(producto) {
                   if (bajoCosto > 0) avisos.push(`${bajoCosto} producto(s) quedarían con precio por debajo del costo.`);
                   nota = 'Se guarda un respaldo automático antes de aplicar. Podés volver atrás desde Historial.';
                 } else {
-                  const esDup = modMasivaSubvista === 'multiplicar' && modMasivaDuplicar;
-                  titulo = modMasivaSubvista === 'multiplicar' ? (esDup ? 'Confirmar duplicación de artículos' : 'Confirmar cambios en artículos') : (modMasivaSubvista === 'reemplazar_datos' ? 'Confirmar reemplazo de datos' : 'Confirmar proveedor y costo');
+                  const esDup = modMasivaSubvista === 'multiplicar';
+                  titulo = esDup ? 'Confirmar duplicación de artículos' : (modMasivaSubvista === 'reemplazar_datos' ? 'Confirmar reemplazo de datos' : 'Confirmar proveedor y costo');
                   const individual = modMasivaCostoModo === 'individual';
                   productosObjetivoPreview.forEach((producto) => {
                     const cambios = [];
@@ -33369,772 +34416,230 @@ function obtenerCategoriaProducto(producto) {
                 }
                 setConfirmacionMasiva({ titulo, total: productosObjetivoPreview.length, filas, avisos, nota, accion, excluidos: [] });
               };
-              const barraSeleccionMasiva = (
-                <div className="sf-mm-bar">
-                  <div className="sf-mm-bar-count"><strong>{totalSeleccionados}</strong> seleccionados <em>de {totalFiltrados} filtrados</em></div>
-                  <div className="sf-mm-bar-actions">
-                    <button type="button" className="sf-bud-btn" onClick={toggleSeleccionTodosModMasiva} disabled={!totalFiltrados}>{todosSeleccionados ? 'Quitar filtrados' : 'Seleccionar filtrados'}</button>
-                    <button type="button" className="sf-bud-btn" onClick={() => setSeleccionProductosModMasiva([])} disabled={!totalSeleccionados}>Limpiar selección</button>
-                    <button type="button" className="sf-bud-new" disabled={!totalSeleccionados} onClick={prepararConfirmacionMasiva}>Revisar y aplicar</button>
-                  </div>
+              const campo = (etiqueta, control, ayuda = '') => (
+                <div className="sf-mmc2-campo"><label>{etiqueta}</label>{control}{ayuda && <small>{ayuda}</small>}</div>
+              );
+              const tilde = (valor, cambiar, texto, ayuda = '') => (
+                <label className="sf-mmc2-tilde"><input type="checkbox" checked={valor} onChange={(e) => cambiar(e.target.checked)} /><span>{texto}{ayuda && <small>{ayuda}</small>}</span></label>
+              );
+              // Una celda editable por producto elegido: costo, precio o código.
+              const tablaPorProducto = (titulo, valores, cambiar, { actual, numerico = true, placeholder = 'Sin cambio' }) => (
+                <div className="sf-mmc2-tabla">
+                  <b>{titulo}</b>
+                  {!productosObjetivoPreview.length ? <p>Elegí productos en la lista para cargarlos acá.</p> : (
+                    <table><tbody>
+                      {productosObjetivoPreview.slice(0, limiteFilasMasivas).map((producto) => (
+                        <tr key={`mm-ind-${producto.id}`}>
+                          <td><strong>{producto.codigo || '-'}</strong> {producto.descripcion || 'Producto'}<small>{actual(producto)}</small></td>
+                          <td><input type="text" inputMode={numerico ? 'decimal' : 'text'} value={valores[producto.id] ?? ''} placeholder={placeholder} aria-label={`${titulo}: ${producto.descripcion || producto.codigo || ''}`} onChange={(e) => { const v = numerico ? e.target.value.replace(',', '.') : e.target.value; cambiar((prev) => ({ ...prev, [producto.id]: v })); }} /></td>
+                        </tr>
+                      ))}
+                    </tbody></table>
+                  )}
+                  {productosObjetivoPreview.length > limiteFilasMasivas && <button type="button" className="sf-mm-link" onClick={() => setLimiteFilasMasivas((n) => n + 100)}>Mostrar más ({productosObjetivoPreview.length - limiteFilasMasivas})</button>}
                 </div>
               );
-              return (<>{modMasivaSubvista === 'reemplazar_datos' ? (
+              const costoActualProveedor = (producto) => obtenerCostosProveedorProducto(producto).map((c, i) => normalizarProveedorCosto(c, i))
+                .find((c) => normalizarTextoBusqueda(c?.proveedor || '') === normalizarTextoBusqueda(modMasivaProveedor));
+              // Los mismos campos sirven para Asignar proveedor y para Multiplicar.
+              const camposProveedor = (
                 <>
-                  {muestraPreview && (
-                    <div className="bg-white rounded-2xl border border-fuchsia-100 shadow-sm overflow-hidden">
-                      <div className="p-3 border-b border-fuchsia-100 bg-fuchsia-50/50 flex items-center justify-between gap-2">
-                        <h3 className="font-black text-fuchsia-800 text-sm uppercase tracking-wider">Vista previa antes/después</h3>
-                        <span className="text-[10px] font-black px-2 py-1 rounded-md bg-white border border-fuchsia-200 text-fuchsia-700">
-                          {`sobre ${totalSeleccionados} seleccionados`}
-                        </span>
-                      </div>
-                      {filasPreview.length === 0 ? (
-                        <p className="p-3 text-xs font-bold text-gray-500">No hay productos para previsualizar.</p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-xs">
-                            <thead className="bg-fuchsia-900 text-white uppercase tracking-wider">
-                              <tr>
-                                <th className="px-3 py-2 text-left">Código</th>
-                                <th className="px-3 py-2 text-left">Descripción (antes)</th>
-                                <th className="px-3 py-2 text-left">Descripción (después)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (antes)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (después)</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-fuchsia-100">
-                              {filasPreview.map((fila) => (
-                                <tr key={`preview-masiva-${fila.id}`} className="hover:bg-fuchsia-50/40">
-                                  <td className="px-3 py-2 font-black text-gray-700">{fila.codigo}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.descripcionAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.descripcionAntes !== fila.descripcionDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>{fila.descripcionDespues || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.codigoAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.codigoAntes !== fila.codigoDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>
-                                    {modMasivaCodigoProveedorModo === 'manual_por_producto' ? (
-                                      <input
-                                        value={modMasivaCodigosProveedorManual[fila.id] ?? fila.codigoDespues ?? ''}
-                                        onChange={(e) => setModMasivaCodigosProveedorManual((prev) => ({ ...prev, [fila.id]: e.target.value }))}
-                                        placeholder="Código proveedor"
-                                        className="w-full min-w-[140px] px-2 py-1 rounded-md border border-fuchsia-200 bg-white text-[11px] font-black text-fuchsia-800 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                      />
-                                    ) : (
-                                      fila.codigoDespues || '-'
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                      {productosObjetivoPreview.length > filasPreview.length && (
-                        <p className="px-3 py-2 text-[11px] font-bold text-gray-500 border-t border-fuchsia-100 bg-fuchsia-50/20">
-                          Mostrando {filasPreview.length} de {productosObjetivoPreview.length} productos. Los cambios se aplicarán a todos.
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {filtrosModMasivaPanel}
-
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
-                    {encabezadoControlesMasivos}
-                    {controlesMasivosAbiertos && (
-                      <>
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Modo de cambio</label>
-                        <SelectSF
-                          value={modMasivaModoDescripcion}
-                          onChange={(e) => setModMasivaModoDescripcion(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="reemplazar">Reemplazar texto</option>
-                          <option value="agregar_inicio">Agregar al inicio</option>
-                          <option value="agregar_final">Agregar al final</option>
+                  {campo('Proveedor', (
+                    <SelectSF value={modMasivaProveedor} onChange={(e) => setModMasivaProveedor(e.target.value)}>
+                      <option value="">Seleccionar proveedor...</option>
+                      {proveedoresInventario.map((nombre) => <option key={`mod-masiva-proveedor-${nombre}`} value={nombre}>{nombre}</option>)}
+                    </SelectSF>
+                  ))}
+                  {modMasivaProveedor && (
+                    <>
+                      {campo('Costo', (
+                        <SelectSF value={modMasivaCostoModo} onChange={(e) => setModMasivaCostoModo(e.target.value)}>
+                          <option value="todos">El mismo para todos</option>
+                          <option value="individual">Uno por producto</option>
                         </SelectSF>
-                      </div>
-                      {modMasivaModoDescripcion === 'reemplazar' ? (
-                        <>
-                          <div>
-                            <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Buscar palabra</label>
-                            <input
-                              value={modMasivaTextoBuscar}
-                              onChange={(e) => setModMasivaTextoBuscar(e.target.value)}
-                              placeholder="Ej: Kalop"
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Reemplazar por</label>
-                            <input
-                              value={modMasivaTextoReemplazo}
-                              onChange={(e) => setModMasivaTextoReemplazo(e.target.value)}
-                              placeholder="Ej: Trefilcon"
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          </div>
-                        </>
-                      ) : (
-                        <div className="xl:col-span-2">
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Texto a agregar</label>
-                          <input
-                            value={modMasivaTextoReemplazo}
-                            onChange={(e) => setModMasivaTextoReemplazo(e.target.value)}
-                            placeholder={modMasivaModoDescripcion === 'agregar_inicio' ? 'Texto que irá al inicio' : 'Texto que irá al final'}
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    </>
-                    )}
-                  </div>
-
-                  {tablaProductosBase}
-                </>
-              ) : modMasivaSubvista === 'asignar_proveedor' ? (
-                <>
-                  {muestraPreview && (
-                    <div className="bg-white rounded-2xl border border-fuchsia-100 shadow-sm overflow-hidden">
-                      <div className="p-3 border-b border-fuchsia-100 bg-fuchsia-50/50 flex items-center justify-between gap-2">
-                        <h3 className="font-black text-fuchsia-800 text-sm uppercase tracking-wider">Vista previa antes/después</h3>
-                        <span className="text-[10px] font-black px-2 py-1 rounded-md bg-white border border-fuchsia-200 text-fuchsia-700">
-                          {`sobre ${totalSeleccionados} seleccionados`}
-                        </span>
-                      </div>
-                      {filasPreview.length === 0 ? (
-                        <p className="p-3 text-xs font-bold text-gray-500">No hay productos para previsualizar.</p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-xs">
-                            <thead className="bg-fuchsia-900 text-white uppercase tracking-wider">
-                              <tr>
-                                <th className="px-3 py-2 text-left">Código</th>
-                                <th className="px-3 py-2 text-left">Descripción (antes)</th>
-                                <th className="px-3 py-2 text-left">Descripción (después)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (antes)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (después)</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-fuchsia-100">
-                              {filasPreview.map((fila) => (
-                                <tr key={`preview-masiva-${fila.id}`} className="hover:bg-fuchsia-50/40">
-                                  <td className="px-3 py-2 font-black text-gray-700">{fila.codigo}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.descripcionAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.descripcionAntes !== fila.descripcionDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>{fila.descripcionDespues || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.codigoAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.codigoAntes !== fila.codigoDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>
-                                    {modMasivaCodigoProveedorModo === 'manual_por_producto' ? (
-                                      <input
-                                        value={modMasivaCodigosProveedorManual[fila.id] ?? fila.codigoDespues ?? ''}
-                                        onChange={(e) => setModMasivaCodigosProveedorManual((prev) => ({ ...prev, [fila.id]: e.target.value }))}
-                                        placeholder="Código proveedor"
-                                        className="w-full min-w-[140px] px-2 py-1 rounded-md border border-fuchsia-200 bg-white text-[11px] font-black text-fuchsia-800 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                      />
-                                    ) : (
-                                      fila.codigoDespues || '-'
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                      {productosObjetivoPreview.length > filasPreview.length && (
-                        <p className="px-3 py-2 text-[11px] font-bold text-gray-500 border-t border-fuchsia-100 bg-fuchsia-50/20">
-                          Mostrando {filasPreview.length} de {productosObjetivoPreview.length} productos. Los cambios se aplicarán a todos.
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {filtrosModMasivaPanel}
-
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
-                    {encabezadoControlesMasivos}
-                    {controlesMasivosAbiertos && (
-                      <>
-                    <div className="grid grid-cols-1 xl:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Proveedor</label>
-                        <SelectSF
-                          value={modMasivaProveedor}
-                          onChange={(e) => setModMasivaProveedor(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="">Seleccionar proveedor...</option>
-                          {proveedoresInventario.map((nombre) => (
-                            <option key={`mod-masiva-proveedor-${nombre}`} value={nombre}>
-                              {nombre}
-                            </option>
-                          ))}
-                          {!!modMasivaProveedor && !proveedoresInventario.includes(modMasivaProveedor) && (
-                            <option value={modMasivaProveedor}>{modMasivaProveedor}</option>
-                          )}
-                        </SelectSF>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Código proveedor</label>
-                        <div className="space-y-1.5">
-                          <SelectSF
-                            value={modMasivaCodigoProveedorModo}
-                            onChange={(e) => setModMasivaCodigoProveedorModo(e.target.value)}
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-black text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                          >
-                            <option value="mantener">Mantener código por producto</option>
-                            <option value="completar_vacios">Completar solo vacíos</option>
-                            <option value="reemplazar_todos">Reemplazar todos con uno</option>
-                            <option value="codigo_producto">Generar desde código producto</option>
-                            <option value="manual_por_producto">Manual por producto (preview)</option>
+                      ))}
+                      <div className="sf-mmc2-dos">
+                        {modMasivaCostoModo === 'todos' && campo('Importe', <input type="text" inputMode="decimal" value={modMasivaCosto} placeholder="Sin cambio" onChange={(e) => setModMasivaCosto(e.target.value)} />)}
+                        {campo('Moneda', (
+                          <SelectSF value={modMasivaMoneda} onChange={(e) => setModMasivaMoneda(e.target.value)}>
+                            <option value="ARS">Pesos</option>
+                            <option value="USD_BNA">Dólar oficial</option>
+                            <option value="USD_BLUE">Dólar blue</option>
                           </SelectSF>
-                          {(modMasivaCodigoProveedorModo === 'completar_vacios' || modMasivaCodigoProveedorModo === 'reemplazar_todos') && (
-                            <input
-                              value={modMasivaCodigoProveedor}
-                              onChange={(e) => setModMasivaCodigoProveedor(e.target.value)}
-                              placeholder={modMasivaCodigoProveedorModo === 'completar_vacios' ? 'Código para completar vacíos' : 'Código único para todos'}
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          )}
-                          {modMasivaCodigoProveedorModo === 'codigo_producto' && (
-                            <input
-                              value={modMasivaCodigoProveedorPrefijo}
-                              onChange={(e) => setModMasivaCodigoProveedorPrefijo(e.target.value)}
-                              placeholder="Prefijo opcional (ej: JI-)"
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          )}
-                          {modMasivaCodigoProveedorModo === 'manual_por_producto' && (
-                            <p className="text-[10px] font-bold text-fuchsia-700 bg-fuchsia-50 border border-fuchsia-100 rounded-lg px-2.5 py-2">
-                              Editá cada código en la tabla de vista previa.
-                            </p>
-                          )}
-                        </div>
+                        ))}
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Costo proveedor</label>
-                        <input
-                          value={modMasivaCosto}
-                          onChange={(e) => setModMasivaCosto(e.target.value)}
-                          placeholder="0.00"
-                          inputMode="decimal"
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Aplicar costo</label>
-                        <SelectSF
-                          value={modMasivaCostoModo}
-                          onChange={(e) => setModMasivaCostoModo(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="todos">Un precio para todos</option>
-                          <option value="individual">Precio individual</option>
+                      {modMasivaCostoModo === 'individual' && tablaPorProducto('Costo por producto', modMasivaCostosIndividuales, setModMasivaCostosIndividuales, { actual: (p) => { const c = costoActualProveedor(p); return c ? `Actual: ${c.costo || 0} ${c.moneda || 'ARS'}` : 'Sin costo de este proveedor'; } })}
+                      {campo('Código del proveedor', (
+                        <SelectSF value={modMasivaCodigoProveedorModo} onChange={(e) => setModMasivaCodigoProveedorModo(e.target.value)}>
+                          <option value="mantener">Dejar el que tiene</option>
+                          <option value="completar_vacios">Completar solo los vacíos</option>
+                          <option value="reemplazar_todos">El mismo para todos</option>
+                          <option value="codigo_producto">Usar el código del producto</option>
+                          <option value="manual_por_producto">Uno por producto</option>
                         </SelectSF>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Moneda costo</label>
-                        <SelectSF
-                          value={modMasivaMoneda}
-                          onChange={(e) => setModMasivaMoneda(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="ARS">ARS</option>
-                          <option value="USD_BNA">DL O · dólar oficial</option>
-                          <option value="USD_BLUE">DL B · dólar blue</option>
-                        </SelectSF>
-                      </div>
-                    </div>
-
-                    {modMasivaCostoModo === 'individual' && (
-                      <div className="rounded-xl border border-fuchsia-100 bg-fuchsia-50/30 overflow-hidden">
-                        <div className="px-3 py-2 border-b border-fuchsia-100 bg-white">
-                          <p className="text-[10px] font-black text-fuchsia-800 uppercase tracking-wider">Precios costo individuales</p>
-                          <p className="text-[11px] font-bold text-gray-500">Ingresá el costo de cada producto. Los que queden vacíos mantienen su costo actual.</p>
-                        </div>
-                        <div className="max-h-56 overflow-auto">
-                          <table className="w-full text-xs">
-                            <tbody className="divide-y divide-fuchsia-100 bg-white">
-                              {productosObjetivoPreview.map((producto) => (
-                                <tr key={`costo-individual-${producto.id}`}>
-                                  <td className="px-3 py-2 font-black text-gray-700">{producto.codigo || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-700">{producto.descripcion || 'Producto'}</td>
-                                  <td className="px-3 py-2 w-36">
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      value={modMasivaCostosIndividuales[producto.id] ?? ''}
-                                      onChange={(e) => setModMasivaCostosIndividuales((prev) => ({ ...prev, [producto.id]: e.target.value.replace(',', '.') }))}
-                                      placeholder="Sin cambio"
-                                      className="w-full px-2 py-1.5 rounded-lg border border-fuchsia-100 bg-white text-right text-xs font-black outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                    />
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                      <div className="bg-fuchsia-50 border border-fuchsia-200 rounded-xl p-2.5 space-y-1.5">
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaProveedorPrincipal} onChange={(e) => setModMasivaProveedorPrincipal(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Marcar proveedor como principal</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaAplicarReemplazoDescripcion} onChange={(e) => setModMasivaAplicarReemplazoDescripcion(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Reemplazar texto en descripción</span>
-                        </label>
-                      </div>
-                      <div className="flex items-center gap-2 xl:justify-end">
-                        </div>
-                    </div>
-                      </>
-                    )}
-                  </div>
-
-                  {tablaProductosBase}
-                </>
-              ) : modMasivaSubvista === 'actualizar_precios' ? (
-                <>
-                  {filtrosModMasivaPanel}
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
-                    {encabezadoControlesMasivos}
-                    {controlesMasivosAbiertos && (
-                      <>
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">
-                          {modMasivaTipoAjustePrecio === 'venta' ? 'Ganancia' : 'Ajuste costo'}
-                        </label>
-                        <div className="grid grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setModMasivaTipoAjustePrecio('venta')}
-                            className={`px-3 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider ${modMasivaTipoAjustePrecio === 'venta' ? 'bg-fuchsia-600 text-white border-fuchsia-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
-                          >
-                            Venta
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setModMasivaTipoAjustePrecio('costo')}
-                            className={`px-3 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider ${modMasivaTipoAjustePrecio === 'costo' ? 'bg-fuchsia-600 text-white border-fuchsia-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
-                          >
-                            Costo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setModMasivaTipoAjustePrecio('precio_individual')}
-                            className={`px-3 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider ${modMasivaTipoAjustePrecio === 'precio_individual' ? 'bg-fuchsia-600 text-white border-fuchsia-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
-                          >
-                            Individual
-                          </button>
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">{modMasivaAjusteModo === 'monto' && modMasivaTipoAjustePrecio === 'venta' ? 'Monto a sumar o restar ($)' : 'Porcentaje'}</label>
-                        <div className="sf-mm-adj">
-                          <div className="sf-mm-seg">
-                            <button type="button" className={modMasivaAjusteModo !== 'monto' || modMasivaTipoAjustePrecio !== 'venta' ? 'is-on' : ''} onClick={() => setModMasivaAjusteModo('porcentaje')} disabled={modMasivaTipoAjustePrecio === 'precio_individual'}>%</button>
-                            <button type="button" className={modMasivaAjusteModo === 'monto' && modMasivaTipoAjustePrecio === 'venta' ? 'is-on' : ''} onClick={() => setModMasivaAjusteModo('monto')} disabled={modMasivaTipoAjustePrecio !== 'venta'} title="Solo disponible al ajustar el precio de venta">$</button>
-                          </div>
-                          {modMasivaAjusteModo === 'monto' && modMasivaTipoAjustePrecio === 'venta' ? (
-                            <input value={modMasivaAjusteMonto} onChange={(e) => setModMasivaAjusteMonto(e.target.value.replace(',', '.'))} placeholder="Ej: 500 o -200" inputMode="decimal" className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none" />
-                          ) : (
-                            <input value={modMasivaAjustePrecioPct} onChange={(e) => setModMasivaAjustePrecioPct(e.target.value)} placeholder="Ej: 8" inputMode="decimal" disabled={modMasivaTipoAjustePrecio === 'precio_individual'} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500" />
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">IVA</label>
-                        <SelectSF
-                          value={modMasivaIvaGeneral}
-                          onChange={(e) => setModMasivaIvaGeneral(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="">Sin cambios</option>
-                          <option value="21">21%</option>
-                          <option value="10.5">10.5%</option>
-                          <option value="0">0%</option>
-                        </SelectSF>
-                      </div>
-                    </div>
-
-                    {modMasivaTipoAjustePrecio === 'costo' && (
-                      <label className="sf-mm-check">
-                        <input type="checkbox" checked={modMasivaRecalcularPrecioCosto} onChange={(e) => setModMasivaRecalcularPrecioCosto(e.target.checked)} />
-                        <span><b>Recalcular también el precio de venta</b> con el margen (ganancia) y el IVA de cada producto. Si no lo tildás, cambia solo el costo y el precio queda igual.</span>
-                      </label>
-                    )}
-
-                    {modMasivaTipoAjustePrecio === 'venta' && (
-                      <div className="sf-mm-round">
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Redondeo del precio nuevo (hacia arriba)</label>
-                        <div className="sf-mm-chips">
-                          {[{ k: '', t: 'Sin redondeo' }, { k: '10', t: 'A $10' }, { k: '50', t: 'A $50' }, { k: '100', t: 'A $100' }, { k: '500', t: 'A $500' }, { k: '1000', t: 'A $1.000' }].map((o) => (
-                            <button key={`mm-red-${o.k || 'no'}`} type="button" className={`sf-mm-chip ${modMasivaRedondeo === o.k ? 'is-on' : ''}`} onClick={() => setModMasivaRedondeo(o.k)}>{o.t}</button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {modMasivaTipoAjustePrecio === 'precio_individual' && (
-                      <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/30 overflow-hidden">
-                        <div className="px-3 py-2 border-b border-fuchsia-100 bg-white flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-black text-fuchsia-800 uppercase tracking-wider">Precios individuales</p>
-                            <p className="text-[11px] font-bold text-gray-500">Carga solo los productos que querés modificar.</p>
-                          </div>
-                          <span className="text-[10px] font-black text-fuchsia-700 bg-fuchsia-50 border border-fuchsia-100 rounded-md px-2 py-1">
-                            {productosObjetivoPreview.length || productosActualizacionPreciosVisualizados.length}
-                          </span>
-                        </div>
-                        <div className="max-h-72 overflow-auto">
-                          <table className="w-full text-xs">
-                            <thead className="bg-fuchsia-900 text-white uppercase tracking-wider sticky top-0">
-                              <tr>
-                                <th className="px-3 py-2 text-left">Código</th>
-                                <th className="px-3 py-2 text-left">Producto</th>
-                                <th className="px-3 py-2 text-right">Actual</th>
-                                <th className="px-3 py-2 text-right w-40">Nuevo</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-fuchsia-100 bg-white">
-                              {(productosObjetivoPreview.length ? productosObjetivoPreview : productosActualizacionPreciosVisualizados).slice(0, 80).map((producto) => (
-                                <tr key={`precio-individual-${producto.id}`} className="hover:bg-fuchsia-50/40">
-                                  <td className="px-3 py-2 font-black text-gray-700 whitespace-nowrap">{producto.codigo || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-700">
-                                    <div className="line-clamp-1">{producto.descripcion || 'Producto'}</div>
-                                  </td>
-                                  <td className="px-3 py-2 text-right font-black text-gray-600 whitespace-nowrap">{formatearDinero(parseNumeroBasico(producto.precio) || 0)}</td>
-                                  <td className="px-3 py-2">
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      value={modMasivaPreciosIndividuales[producto.id] ?? ''}
-                                      onChange={(e) => setModMasivaPreciosIndividuales((prev) => ({ ...prev, [producto.id]: e.target.value.replace(',', '.') }))}
-                                      placeholder="Sin cambio"
-                                      className="w-full px-2 py-1.5 rounded-lg border border-fuchsia-100 bg-white text-right text-xs font-black outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                    />
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-
+                      ))}
+                      {['completar_vacios', 'reemplazar_todos'].includes(modMasivaCodigoProveedorModo) && campo('Código', <input type="text" value={modMasivaCodigoProveedor} onChange={(e) => setModMasivaCodigoProveedor(e.target.value)} />)}
+                      {modMasivaCodigoProveedorModo === 'codigo_producto' && campo('Prefijo (opcional)', <input type="text" value={modMasivaCodigoProveedorPrefijo} placeholder="Ej: JI-" onChange={(e) => setModMasivaCodigoProveedorPrefijo(e.target.value)} />)}
+                      {modMasivaCodigoProveedorModo === 'manual_por_producto' && tablaPorProducto('Código por producto', modMasivaCodigosProveedorManual, setModMasivaCodigosProveedorManual, { numerico: false, actual: (p) => `Actual: ${textoSeguroTrim(costoActualProveedor(p)?.codigoProveedor, '') || 'sin código'}` })}
+                      {tilde(modMasivaProveedorPrincipal, setModMasivaProveedorPrincipal, 'Es el proveedor principal', 'El costo del producto pasa a ser el de este proveedor.')}
+                      {(esSubvistaMultiplicar ? modMasivaMantenerProveedores : modMasivaProveedorPrincipal) && tilde(modMasivaRecalcularPrecio, setModMasivaRecalcularPrecio, 'Recalcular el precio de venta', 'Con el margen y el IVA de cada producto.')}
                     </>
-                    )}
-                  </div>
-
-                  {tablaProductosBase}
-                </>
-              ) : (
-                <>
-                  {filtrosModMasivaPanel}
-
-                  {muestraPreview && (
-                    <div className="bg-white rounded-2xl border border-fuchsia-100 shadow-sm overflow-hidden">
-                      <div className="p-3 border-b border-fuchsia-100 bg-fuchsia-50/50 flex items-center justify-between gap-2">
-                        <h3 className="font-black text-fuchsia-800 text-sm uppercase tracking-wider">Vista previa antes/después</h3>
-                        <span className="text-[10px] font-black px-2 py-1 rounded-md bg-white border border-fuchsia-200 text-fuchsia-700">
-                          {`sobre ${totalSeleccionados} seleccionados`}
-                        </span>
-                      </div>
-                      {filasPreview.length === 0 ? (
-                        <p className="p-3 text-xs font-bold text-gray-500">No hay productos para previsualizar.</p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-xs">
-                            <thead className="bg-fuchsia-900 text-white uppercase tracking-wider">
-                              <tr>
-                                <th className="px-3 py-2 text-left">Código</th>
-                                <th className="px-3 py-2 text-left">Descripción (antes)</th>
-                                <th className="px-3 py-2 text-left">Descripción (después)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (antes)</th>
-                                <th className="px-3 py-2 text-left">Cod. prov. (después)</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-fuchsia-100">
-                              {filasPreview.map((fila) => (
-                                <tr key={`preview-masiva-${fila.id}`} className="hover:bg-fuchsia-50/40">
-                                  <td className="px-3 py-2 font-black text-gray-700">{fila.codigo}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.descripcionAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.descripcionAntes !== fila.descripcionDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>{fila.descripcionDespues || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-600">{fila.codigoAntes || '-'}</td>
-                                  <td className={`px-3 py-2 font-black ${fila.codigoAntes !== fila.codigoDespues ? 'text-fuchsia-700' : 'text-gray-600'}`}>
-                                    {modMasivaCodigoProveedorModo === 'manual_por_producto' ? (
-                                      <input
-                                        value={modMasivaCodigosProveedorManual[fila.id] ?? fila.codigoDespues ?? ''}
-                                        onChange={(e) => setModMasivaCodigosProveedorManual((prev) => ({ ...prev, [fila.id]: e.target.value }))}
-                                        placeholder="Código proveedor"
-                                        className="w-full min-w-[140px] px-2 py-1 rounded-md border border-fuchsia-200 bg-white text-[11px] font-black text-fuchsia-800 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                      />
-                                    ) : (
-                                      fila.codigoDespues || '-'
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                      {productosObjetivoPreview.length > filasPreview.length && (
-                        <p className="px-3 py-2 text-[11px] font-bold text-gray-500 border-t border-fuchsia-100 bg-fuchsia-50/20">
-                          Mostrando {filasPreview.length} de {productosObjetivoPreview.length} productos. Los cambios se aplicarán a todos.
-                        </p>
-                      )}
-                    </div>
                   )}
-
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-4">
-                    {encabezadoControlesMasivos}
-                    {controlesMasivosAbiertos && (
-                      <>
-                    <div className="grid grid-cols-1 xl:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Proveedor</label>
-                        <SelectSF
-                          value={modMasivaProveedor}
-                          onChange={(e) => setModMasivaProveedor(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="">Seleccionar proveedor...</option>
-                          {proveedoresInventario.map((nombre) => (
-                            <option key={`mod-masiva-proveedor-${nombre}`} value={nombre}>
-                              {nombre}
-                            </option>
-                          ))}
-                          {!!modMasivaProveedor && !proveedoresInventario.includes(modMasivaProveedor) && (
-                            <option value={modMasivaProveedor}>{modMasivaProveedor}</option>
-                          )}
-                        </SelectSF>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Código proveedor</label>
-                        <div className="space-y-1.5">
-                          <SelectSF
-                            value={modMasivaCodigoProveedorModo}
-                            onChange={(e) => setModMasivaCodigoProveedorModo(e.target.value)}
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-black text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                          >
-                            <option value="mantener">Mantener código por producto</option>
-                            <option value="completar_vacios">Completar solo vacíos</option>
-                            <option value="reemplazar_todos">Reemplazar todos con uno</option>
-                            <option value="codigo_producto">Generar desde código producto</option>
-                            <option value="manual_por_producto">Manual por producto (preview)</option>
-                          </SelectSF>
-                          {(modMasivaCodigoProveedorModo === 'completar_vacios' || modMasivaCodigoProveedorModo === 'reemplazar_todos') && (
-                            <input
-                              value={modMasivaCodigoProveedor}
-                              onChange={(e) => setModMasivaCodigoProveedor(e.target.value)}
-                              placeholder={modMasivaCodigoProveedorModo === 'completar_vacios' ? 'Código para completar vacíos' : 'Código único para todos'}
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          )}
-                          {modMasivaCodigoProveedorModo === 'codigo_producto' && (
-                            <input
-                              value={modMasivaCodigoProveedorPrefijo}
-                              onChange={(e) => setModMasivaCodigoProveedorPrefijo(e.target.value)}
-                              placeholder="Prefijo opcional (ej: JI-)"
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                            />
-                          )}
-                          {modMasivaCodigoProveedorModo === 'manual_por_producto' && (
-                            <p className="text-[10px] font-bold text-fuchsia-700 bg-fuchsia-50 border border-fuchsia-100 rounded-lg px-2.5 py-2">
-                              Editá cada código en la tabla de vista previa.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Costo proveedor</label>
-                        <input
-                          value={modMasivaCosto}
-                          onChange={(e) => setModMasivaCosto(e.target.value)}
-                          placeholder="0.00"
-                          inputMode="decimal"
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Moneda costo</label>
-                        <SelectSF
-                          value={modMasivaMoneda}
-                          onChange={(e) => setModMasivaMoneda(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="ARS">ARS</option>
-                          <option value="USD_BNA">DL O · dólar oficial</option>
-                          <option value="USD_BLUE">DL B · dólar blue</option>
-                        </SelectSF>
-                      </div>
+                </>
+              );
+              const selectorIva = campo('IVA', (
+                <SelectSF value={modMasivaIvaGeneral} onChange={(e) => setModMasivaIvaGeneral(e.target.value)}>
+                  <option value="">Sin cambio</option>
+                  <option value="21">21%</option>
+                  <option value="10.5">10,5%</option>
+                  <option value="0">0%</option>
+                </SelectSF>
+              ));
+              const ajustaMonto = modMasivaAjusteModo === 'monto' && modMasivaTipoAjustePrecio === 'venta';
+              const controles = {
+                actualizar_precios: (
+                  <>
+                    <div className="sf-fac-seg">
+                      {[['venta', 'Precio'], ['costo', 'Costo'], ['precio_individual', 'Uno por uno']].map(([k, texto]) => (
+                        <button key={`mm-tipo-${k}`} type="button" className={modMasivaTipoAjustePrecio === k ? 'is-on' : ''} onClick={() => setModMasivaTipoAjustePrecio(k)}>{texto}</button>
+                      ))}
                     </div>
-
-                    <div className="rounded-xl border border-fuchsia-100 bg-fuchsia-50/30 p-3 space-y-2">
-                      <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider">Aplicar costo</label>
-                      <SelectSF
-                        value={modMasivaCostoModo}
-                        onChange={(e) => setModMasivaCostoModo(e.target.value)}
-                        className="w-full max-w-sm px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                      >
-                        <option value="todos">Un precio para todos</option>
-                        <option value="individual">Precio individual</option>
+                    {modMasivaTipoAjustePrecio !== 'precio_individual' && (
+                      <div className="sf-mmc2-dos">
+                        {campo('Ajustar por', (
+                          <SelectSF value={ajustaMonto ? 'monto' : 'porcentaje'} onChange={(e) => setModMasivaAjusteModo(e.target.value)}>
+                            <option value="porcentaje">Porcentaje</option>
+                            {modMasivaTipoAjustePrecio === 'venta' && <option value="monto">Monto en pesos</option>}
+                          </SelectSF>
+                        ))}
+                        {ajustaMonto
+                          ? campo('Monto', <input type="text" inputMode="decimal" value={modMasivaAjusteMonto} placeholder="Ej: 500 o -200" onChange={(e) => setModMasivaAjusteMonto(e.target.value.replace(',', '.'))} />)
+                          : campo('Porcentaje', <input type="text" inputMode="decimal" value={modMasivaAjustePrecioPct} placeholder="Ej: 8 o -5" onChange={(e) => setModMasivaAjustePrecioPct(e.target.value)} />)}
+                      </div>
+                    )}
+                    {modMasivaTipoAjustePrecio === 'venta' && campo('Redondear hacia arriba', (
+                      <SelectSF value={modMasivaRedondeo} onChange={(e) => setModMasivaRedondeo(e.target.value)}>
+                        <option value="">Sin redondeo</option>
+                        {['10', '50', '100', '500', '1000'].map((k) => <option key={`mm-red-${k}`} value={k}>A ${Number(k).toLocaleString('es-AR')}</option>)}
                       </SelectSF>
-                      {modMasivaCostoModo === 'individual' && (
-                        <div className="max-h-56 overflow-auto rounded-lg border border-fuchsia-100 bg-white">
-                          <table className="w-full text-xs">
-                            <tbody className="divide-y divide-fuchsia-100">
-                              {productosObjetivoPreview.map((producto) => (
-                                <tr key={`costo-individual-multiplicar-${producto.id}`}>
-                                  <td className="px-3 py-2 font-black text-gray-700">{producto.codigo || '-'}</td>
-                                  <td className="px-3 py-2 font-bold text-gray-700">{producto.descripcion || 'Producto'}</td>
-                                  <td className="px-3 py-2 w-36">
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      value={modMasivaCostosIndividuales[producto.id] ?? ''}
-                                      onChange={(e) => setModMasivaCostosIndividuales((prev) => ({ ...prev, [producto.id]: e.target.value.replace(',', '.') }))}
-                                      placeholder="Sin cambio"
-                                      className="w-full px-2 py-1.5 rounded-lg border border-fuchsia-100 bg-white text-right text-xs font-black outline-none focus:ring-2 focus:ring-fuchsia-500"
-                                    />
-                                  </td>
-                                </tr>
-                              ))}
+                    ))}
+                    {modMasivaTipoAjustePrecio === 'costo' && tilde(modMasivaRecalcularPrecioCosto, setModMasivaRecalcularPrecioCosto, 'Recalcular también el precio de venta', 'Con el margen y el IVA de cada producto. Sin tildar, cambia solo el costo.')}
+                    {modMasivaTipoAjustePrecio === 'precio_individual' && tablaPorProducto('Precio nuevo', modMasivaPreciosIndividuales, setModMasivaPreciosIndividuales, { actual: (p) => `Actual: ${formatearDinero(parseNumeroBasico(p.precio) || 0)}` })}
+                    {selectorIva}
+                  </>
+                ),
+                asignar_proveedor: camposProveedor,
+                reemplazar_datos: (
+                  <>
+                    {campo('Qué hacer con la descripción', (
+                      <SelectSF value={modMasivaModoDescripcion} onChange={(e) => setModMasivaModoDescripcion(e.target.value)}>
+                        <option value="reemplazar">Reemplazar un texto</option>
+                        <option value="agregar_inicio">Agregar al inicio</option>
+                        <option value="agregar_final">Agregar al final</option>
+                      </SelectSF>
+                    ))}
+                    {modMasivaModoDescripcion === 'reemplazar' && campo('Buscar', <input type="text" value={modMasivaTextoBuscar} placeholder="Ej: Kalop" onChange={(e) => setModMasivaTextoBuscar(e.target.value)} />)}
+                    {campo(modMasivaModoDescripcion === 'reemplazar' ? 'Reemplazar por' : 'Texto a agregar', <input type="text" value={modMasivaTextoReemplazo} placeholder={modMasivaModoDescripcion === 'reemplazar' ? 'Ej: Trefilcon' : ''} onChange={(e) => setModMasivaTextoReemplazo(e.target.value)} />)}
+                  </>
+                ),
+                multiplicar: (
+                  <>
+                    <p className="sf-mmc2-nota">Crea una copia de cada producto elegido, con código nuevo. El original no cambia.</p>
+                    {tilde(modMasivaMantenerProveedores, setModMasivaMantenerProveedores, 'Copiar también los proveedores del original', 'Sin tildar, la copia queda solo con el proveedor que elijas abajo.')}
+                    {camposProveedor}
+                    {campo('Marca', (
+                      <SelectSF value={modMasivaMarcaNueva} onChange={(e) => { const nombre = e.target.value; setModMasivaMarcaNueva(nombre); setModMasivaLogoMarcaNueva(marcasMapPorNombre.get(normalizarTextoBusqueda(nombre))?.logo || ''); }}>
+                        <option value="">La misma del original</option>
+                        {marcas.map((marca) => <option key={`mod-masiva-marca-${marca.id}`} value={marca.nombre}>{marca.nombre}</option>)}
+                      </SelectSF>
+                    ))}
+                    <div className="sf-mmc2-dos">
+                      {campo('Ganancia %', <input type="text" inputMode="decimal" value={modMasivaGananciaDuplicado} placeholder="La del original" onChange={(e) => setModMasivaGananciaDuplicado(e.target.value)} />)}
+                      {selectorIva}
+                    </div>
+                    {tilde(modMasivaAplicarReemplazoDescripcion, setModMasivaAplicarReemplazoDescripcion, 'Cambiar un texto de la descripción')}
+                    {modMasivaAplicarReemplazoDescripcion && (
+                      <div className="sf-mmc2-dos">
+                        {campo('Buscar', <input type="text" value={modMasivaTextoBuscar} placeholder="Ej: Kalop" onChange={(e) => setModMasivaTextoBuscar(e.target.value)} />)}
+                        {campo('Reemplazar por', <input type="text" value={modMasivaTextoReemplazo} placeholder="Ej: Trefilcon" onChange={(e) => setModMasivaTextoReemplazo(e.target.value)} />)}
+                      </div>
+                    )}
+                  </>
+                )
+              };
+              return (
+                <>
+                  <ol className="sf-mmw-steps">
+                    <li className={confirmacionMasiva || totalSeleccionados ? 'is-ok' : 'is-on'}><b>1</b> Elegir productos</li>
+                    <li className={confirmacionMasiva ? 'is-ok' : (totalSeleccionados ? 'is-on' : '')}><b>2</b> Definir el cambio</li>
+                    <li className={confirmacionMasiva ? 'is-on' : ''}><b>3</b> Revisar y aplicar</li>
+                  </ol>
+                  <div className="sf-mmc2">
+                    <section className="sf-mmc2-lista">
+                      <div className="sf-mmc2-filtros">
+                        <input type="search" className="sf-mmc2-buscar" value={busquedaModMasiva} onChange={(e) => setBusquedaModMasiva(e.target.value)} placeholder="Buscar por código, descripción, marca o proveedor" />
+                        <SelectSF value={modMasivaFiltroProveedorPrecio} onChange={(e) => setModMasivaFiltroProveedorPrecio(e.target.value)}>
+                          <option value="">Todos los proveedores</option>
+                          {proveedoresInventario.map((nombre) => <option key={`mm-f-prov-${nombre}`} value={nombre}>{nombre}</option>)}
+                        </SelectSF>
+                        <SelectSF value={modMasivaFiltroMarcaPrecio} onChange={(e) => setModMasivaFiltroMarcaPrecio(e.target.value)}>
+                          <option value="">Todas las marcas</option>
+                          {marcasInventario.map((marca) => <option key={`mm-f-marca-${marca}`} value={marca}>{marca}</option>)}
+                        </SelectSF>
+                        <SelectSF value={modMasivaFiltroCategoriaPrecio} onChange={(e) => setModMasivaFiltroCategoriaPrecio(e.target.value)}>
+                          <option value="">Todas las categorías</option>
+                          {categoriasInventario.map((cat) => <option key={`mm-f-cat-${cat}`} value={cat}>{cat}</option>)}
+                        </SelectSF>
+                        <SelectSF value={modMasivaFiltroEstado} onChange={(e) => setModMasivaFiltroEstado(e.target.value)}>
+                          <option value="">Cualquier estado</option>
+                          <option value="sin_proveedor">Sin proveedor</option>
+                          <option value="sin_precio">Sin precio</option>
+                          <option value="bajo_costo">Precio bajo el costo</option>
+                          <option value="sin_stock">Sin stock</option>
+                          <option value="con_stock">Con stock</option>
+                        </SelectSF>
+                      </div>
+                      <div className="sf-mmc2-cuenta">
+                        <label><input type="checkbox" checked={todosSeleccionados} onChange={toggleSeleccionTodosModMasiva} disabled={!totalFiltrados} /> Elegir los {totalFiltrados} de la lista</label>
+                        {hayFiltrosActivos && <button type="button" className="sf-mm-link" onClick={limpiarFiltrosMasivos}>Quitar filtros</button>}
+                      </div>
+                      <div className="sf-mmc2-scroll">
+                        {!totalFiltrados ? <p className="sf-fac-vacio">No hay productos con ese filtro.</p> : (
+                          <table>
+                            <thead><tr><th aria-label="Elegir" /><th>Código</th><th>Producto</th><th>Proveedores</th><th className="is-num">Costo</th><th className="is-num">Precio</th></tr></thead>
+                            <tbody>
+                              {productosModMasivaVisualizados.slice(0, limiteFilasMasivas).map((producto) => {
+                                const elegido = idsSeleccionados.has(producto.id);
+                                const mejor = obtenerMejorProveedorProducto(producto);
+                                const nombres = obtenerCostosProveedorProducto(producto).map((c) => c.proveedor).filter(Boolean);
+                                return (
+                                  <tr key={`mod-masiva-row-${producto.id}`} className={elegido ? 'is-on' : ''} onClick={(e) => { if (e.target.tagName !== 'INPUT') toggleSeleccionProductoModMasiva(producto.id); }}>
+                                    <td><input type="checkbox" checked={elegido} aria-label={`Elegir ${producto.descripcion || producto.codigo || 'producto'}`} onChange={() => toggleSeleccionProductoModMasiva(producto.id)} /></td>
+                                    <td>{producto.codigo || '-'}</td>
+                                    <td><strong>{producto.descripcion}</strong><small>{[producto.marca, obtenerCategoriaProducto(producto)].filter(Boolean).join(' · ')}</small></td>
+                                    <td>{nombres.length ? `${nombres.slice(0, 2).join(', ')}${nombres.length > 2 ? ` +${nombres.length - 2}` : ''}` : 'Sin proveedor'}</td>
+                                    <td className="is-num">{mejor ? formatearDinero(mejor.costoPesos || 0) : '-'}</td>
+                                    <td className="is-num">{formatearDinero(obtenerPrecioVentaProductoActualizado(producto))}</td>
+                                  </tr>
+                                );
+                              })}
                             </tbody>
                           </table>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Marca</label>
-                        <SelectSF
-                          value={modMasivaMarcaNueva}
-                          onChange={(e) => {
-                            const nombreMarca = e.target.value;
-                            const marcaSel = marcasMapPorNombre.get(normalizarTextoBusqueda(nombreMarca));
-                            setModMasivaMarcaNueva(nombreMarca);
-                            setModMasivaLogoMarcaNueva(marcaSel?.logo || '');
-                          }}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="">Seleccionar marca...</option>
-                          {marcas.map((marca) => (
-                            <option key={`mod-masiva-marca-${marca.id}`} value={marca.nombre}>
-                              {marca.nombre}
-                            </option>
-                          ))}
-                          {!!modMasivaMarcaNueva && !marcas.some((marca) => normalizarTextoBusqueda(marca.nombre) === normalizarTextoBusqueda(modMasivaMarcaNueva)) && (
-                            <option value={modMasivaMarcaNueva}>{modMasivaMarcaNueva}</option>
-                          )}
-                        </SelectSF>
+                        )}
+                        {totalFiltrados > limiteFilasMasivas && <button type="button" className="sf-mm-link sf-mmc2-mas" onClick={() => setLimiteFilasMasivas((n) => n + 100)}>Mostrar 100 más (se ven {limiteFilasMasivas} de {totalFiltrados})</button>}
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">IVA</label>
-                        <SelectSF
-                          value={modMasivaIvaGeneral}
-                          onChange={(e) => setModMasivaIvaGeneral(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        >
-                          <option value="">Sin cambios</option>
-                          <option value="21">21%</option>
-                          <option value="10.5">10.5%</option>
-                          <option value="0">0%</option>
-                        </SelectSF>
-                      </div>
-                      <div className="bg-fuchsia-50 border border-fuchsia-200 rounded-xl p-2.5 space-y-1">
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaDuplicar} onChange={(e) => setModMasivaDuplicar(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Duplicar productos seleccionados</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaMantenerProveedores} onChange={(e) => setModMasivaMantenerProveedores(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Mantener proveedores actuales</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaProveedorPrincipal} onChange={(e) => setModMasivaProveedorPrincipal(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Marcar proveedor como principal</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" checked={modMasivaRecalcularPrecio} onChange={(e) => setModMasivaRecalcularPrecio(e.target.checked)} className="w-4 h-4" />
-                          <span className="text-xs font-bold text-fuchsia-800">Recalcular precio venta con margen actual</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    {modMasivaDuplicar && (
-                      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Ganancia % nuevos duplicados</label>
-                          <input
-                            value={modMasivaGananciaDuplicado}
-                            onChange={(e) => setModMasivaGananciaDuplicado(e.target.value)}
-                            inputMode="decimal"
-                            placeholder="Vacío = mantener actual"
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">IVA nuevos duplicados</label>
-                          <SelectSF
-                            value={modMasivaIvaDuplicado}
-                            onChange={(e) => setModMasivaIvaDuplicado(e.target.value)}
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-500"
-                          >
-                            <option value="21">21%</option>
-                            <option value="10.5">10.5%</option>
-                            <option value="0">0%</option>
-                          </SelectSF>
-                        </div>
-                        <div className="bg-fuchsia-50 border border-fuchsia-100 rounded-xl px-3 py-2">
-                          <p className="text-[10px] font-black text-fuchsia-700 uppercase tracking-wider">Regla de duplicación</p>
-                          <p className="text-xs font-bold text-fuchsia-900 mt-1">
-                            {modMasivaMantenerProveedores
-                              ? 'Se copian los proveedores actuales y se suma/actualiza el proveedor elegido.'
-                              : 'Se crea el duplicado con el proveedor/costo seleccionado como base principal.'}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-                      <label className="flex items-center gap-2 mt-5 xl:mt-0">
-                        <input type="checkbox" checked={modMasivaAplicarReemplazoDescripcion} onChange={(e) => setModMasivaAplicarReemplazoDescripcion(e.target.checked)} className="w-4 h-4" />
-                        <span className="text-xs font-bold text-fuchsia-800">Reemplazar texto en descripción</span>
-                      </label>
-                      <input
-                        value={modMasivaTextoBuscar}
-                        onChange={(e) => setModMasivaTextoBuscar(e.target.value)}
-                        placeholder="Buscar (ej: Kalop)"
-                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        disabled={!modMasivaAplicarReemplazoDescripcion}
-                      />
-                      <input
-                        value={modMasivaTextoReemplazo}
-                        onChange={(e) => setModMasivaTextoReemplazo(e.target.value)}
-                        placeholder="Reemplazar por (ej: Trefilcon)"
-                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-fuchsia-500"
-                        disabled={!modMasivaAplicarReemplazoDescripcion}
-                      />
-                    </div>
-
-                    </>
-                    )}
+                    </section>
+                    <aside className="sf-mmc2-cambio">{controles[modMasivaSubvista]}</aside>
                   </div>
-
-                  {tablaProductosBase}
+                  <div className="sf-mm-bar">
+                    <div className="sf-mm-bar-count"><strong>{totalSeleccionados}</strong> {totalSeleccionados === 1 ? 'producto elegido' : 'productos elegidos'}</div>
+                    <div className="sf-mm-bar-actions">
+                      <button type="button" className="sf-bud-btn" onClick={() => setSeleccionProductosModMasiva([])} disabled={!totalSeleccionados}>Quitar selección</button>
+                      <button type="button" className="sf-bud-new" disabled={!totalSeleccionados} onClick={prepararConfirmacionMasiva}>Revisar y aplicar</button>
+                    </div>
+                  </div>
                 </>
-              )}{barraSeleccionMasiva}</>);
+              );
             })()}
                 </div>
               </div>
@@ -36991,10 +37496,15 @@ function obtenerCategoriaProducto(producto) {
               <form onSubmit={guardarConfiguracion} className="space-y-4">
                 <div className="sf-settings-section-header flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
                   <div><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Configuración</p><p className="text-sm font-black text-slate-800">{({ negocio: 'Datos del negocio', cobro: 'Medios de cobro', tarjetas: 'Tarjetas y planes', recargos: 'Recargos', inventario: 'Inventario', historialCaja: 'Caja', diagnostico: 'Diagnóstico', backup: 'Backup', actualizaciones: 'Actualizaciones' })[seccionConfiguracionActiva] || 'Ajustes'}</p></div>
-                  <div className="flex items-center gap-2">
-                    <button type="button" onClick={alternarEdicionConfiguracion} className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-black uppercase tracking-wider">{editandoConfiguracion ? 'Cancelar edición' : 'Editar'}</button>
-                    <button type="submit" disabled={!editandoConfiguracion || !configuracionEditada} className="px-3 py-2 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:opacity-50 disabled:cursor-not-allowed text-[11px] font-black uppercase tracking-wider">Guardar cambios</button>
-                  </div>
+                  {/* Backup, Diagnóstico y Actualizaciones no tienen campos de
+                      esta configuración: sus controles se guardan solos, así que
+                      mostrar «Editar» ahí confundía. */}
+                  {!['backup', 'diagnostico', 'actualizaciones'].includes(seccionConfiguracionActiva) && (
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={alternarEdicionConfiguracion} className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-black uppercase tracking-wider">{editandoConfiguracion ? 'Cancelar edición' : 'Editar'}</button>
+                      <button type="submit" disabled={!editandoConfiguracion || !configuracionEditada} className="px-3 py-2 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:opacity-50 disabled:cursor-not-allowed text-[11px] font-black uppercase tracking-wider">Guardar cambios</button>
+                    </div>
+                  )}
                 </div>
                 <div className={`space-y-4 ${!editandoConfiguracion ? 'opacity-95' : ''}`}>
 <div className={`border border-gray-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'negocio' ? '' : 'hidden'}`}>
@@ -37625,23 +38135,78 @@ function obtenerCategoriaProducto(producto) {
                 </div>
                 <div className={`border border-slate-300 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'backup' ? '' : 'hidden'}`}>
                   <div className="w-full px-4 py-3 bg-slate-800 flex items-center justify-between">
-                    <span className="text-xs font-black text-white uppercase tracking-wider">Backup y restauración</span>
+                    <span className="text-xs font-black text-white uppercase tracking-wider">Archivo de respaldo</span>
                     <Download size={16} className="text-white" />
                   </div>
                   <div className="bg-slate-50 border-t border-slate-200 p-4 space-y-4">
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                      <p className="text-xs font-black uppercase tracking-wider text-amber-900">Copia completa de seguridad</p>
-                      <p className="mt-1 text-[11px] font-bold leading-relaxed text-amber-800">Incluye inventario, clientes, proveedores, cuentas corrientes, remitos, caja, pagos, presupuestos y configuraciones. El archivo es JSON: se puede leer con cualquier editor y volver a importar en SeniorFlow.</p>
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <p className="text-xs font-black uppercase tracking-wider text-slate-700">Archivo de cuentas corrientes e inventario</p>
+                      <p className="mt-1 text-[11px] font-bold leading-relaxed text-slate-500">
+                        Arma una carpeta por cada cliente que debe, con su resumen de cuenta, sus remitos impagos y los recibos de los pagos que hizo.
+                        Suma el inventario en PDF y una planilla de Excel con todo. Se lee sin el sistema y no ocupa nada en la base.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => exportarArchivoClientesInventario({ soloCambios: true })}
+                          disabled={Boolean(exportacionArchivo?.activo)}
+                          className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-slate-900 disabled:opacity-60"
+                        >
+                          <FileDown size={15} /> Guardar cambios
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => exportarArchivoClientesInventario({ soloCambios: false })}
+                          disabled={Boolean(exportacionArchivo?.activo)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Rehacer todo
+                        </button>
+                      </div>
+                      <p className="mt-2 text-[10px] font-bold text-slate-400">
+                        «Guardar cambios» rehace solo las cuentas que se movieron desde la última copia; el inventario y la planilla se rehacen siempre.
+                        En Chrome recuerda la carpeta que elegiste; en Safari se descarga como un zip.
+                      </p>
+                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_140px]">
+                        <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(configuracionArchivo.habilitado)}
+                            onChange={(e) => guardarConfiguracionArchivo({ habilitado: e.target.checked, avisoPospuesto: '' })}
+                            className="h-4 w-4"
+                          />
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">Recordarme todos los días</span>
+                        </label>
+                        <label className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">Hora</span>
+                          <input
+                            type="time"
+                            value={configuracionArchivo.hora}
+                            onChange={(e) => guardarConfiguracionArchivo({ hora: e.target.value || '19:00' })}
+                            className="mt-1 w-full bg-transparent text-sm font-bold text-slate-800 outline-none"
+                          />
+                        </label>
+                      </div>
+                      {(() => {
+                        const estado = estadoAvisoArchivo();
+                        return (
+                          <div className={`sf-aviso-estado is-${estado.tono}`}>
+                            <span>{estado.texto}</span>
+                            <button
+                              type="button"
+                              onClick={() => setAvisoArchivoVisible(true)}
+                              disabled={avisoArchivoVisible}
+                            >
+                              {avisoArchivoVisible ? 'Aviso en pantalla' : 'Probar aviso ahora'}
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      <p className="mt-2 text-[10px] font-bold text-slate-400">
+                        Última copia: {configuracionArchivo.ultimo ? new Date(configuracionArchivo.ultimo).toLocaleString('es-AR') : 'todavía no se hizo'}.
+                      </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => generarBackup()} disabled={backupEnCurso || restauracionEnCurso} className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"><Download size={16} />{backupEnCurso ? 'Generando…' : 'Generar backup ahora'}</button>
-                      <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-700 hover:bg-slate-100 ${restauracionEnCurso ? 'pointer-events-none opacity-60' : ''}`}><Upload size={16} />{restauracionEnCurso ? 'Restaurando…' : 'Restaurar backup'}<input type="file" accept="application/json,.json" onChange={restaurarBackup} className="hidden" disabled={restauracionEnCurso} /></label>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_150px]">
-                      <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 cursor-pointer"><input type="checkbox" checked={Boolean(configuracionBackup.habilitado)} onChange={(e) => setConfiguracionBackup((prev) => ({ ...prev, habilitado: e.target.checked }))} className="h-4 w-4 accent-slate-800" /><span><span className="block text-xs font-black text-slate-800">Backup automático diario</span><span className="block text-[10px] font-bold text-slate-500">La aplicación debe permanecer abierta.</span></span></label>
-                      <label className="rounded-xl border border-slate-200 bg-white p-3"><span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">Horario</span><input type="time" value={configuracionBackup.hora || '23:00'} onChange={(e) => setConfiguracionBackup((prev) => ({ ...prev, hora: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-black text-slate-800" /></label>
-                    </div>
-                    <p className="text-[10px] font-bold text-slate-500">Último backup: {configuracionBackup.ultimoBackup ? new Date(configuracionBackup.ultimoBackup).toLocaleString('es-AR') : 'Todavía no se generó'}. El navegador guardará el archivo en la carpeta de descargas configurada; para elegir otra ruta, usá “Guardar como”.</p>
                   </div>
                 </div>
                 </div>
@@ -37982,6 +38547,105 @@ function obtenerCategoriaProducto(producto) {
           >
             Generar Remito R
           </button>
+        </div>
+      )}
+
+      {avisoArchivoVisible && !exportacionArchivo?.activo && (
+        <div className="fixed bottom-4 right-4 z-[410] w-[min(92vw,340px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl print:hidden">
+          <p className="text-sm font-black text-slate-800">Copia de cuentas corrientes</p>
+          <p className="mt-1 text-xs font-bold text-slate-500">
+            {(() => {
+              const cambios = contarClientesConCambios();
+              if (!cambios) return 'No hubo movimientos en las cuentas desde la última copia.';
+              return `${cambios} cuenta(s) cambiaron desde la última copia.`;
+            })()}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => { setAvisoArchivoVisible(false); exportarArchivoClientesInventario({ soloCambios: true }); }}
+              className="flex-1 rounded-xl bg-slate-800 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:bg-slate-900"
+            >
+              Guardar ahora
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                guardarConfiguracionArchivo({ avisoPospuesto: obtenerFechaInputLocal() });
+                setAvisoArchivoVisible(false);
+              }}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50"
+            >
+              Hoy no
+            </button>
+          </div>
+        </div>
+      )}
+
+      {avisoRecordatoriosVisible && !avisoArchivoVisible && !exportacionArchivo?.activo && (
+        <div className="fixed bottom-4 right-4 z-[409] w-[min(92vw,340px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl print:hidden">
+          <p className="text-sm font-black text-slate-800">Recordatorios de pago</p>
+          <p className="mt-1 text-xs font-bold text-slate-500">
+            {`Hoy le toca a ${recordatoriosPendientesHoy.length} ${recordatoriosPendientesHoy.length === 1 ? 'cliente' : 'clientes'} con saldo pendiente.`}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAvisoRecordatoriosVisible(false);
+                setVista('clientes');
+                setSeccionCuentasCorrientes('recordatorios');
+              }}
+              className="flex-1 rounded-xl bg-slate-800 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:bg-slate-900"
+            >
+              Ver la lista
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                guardarLocalRecordatorios({ avisoPospuesto: obtenerFechaInputLocal() });
+                setAvisoRecordatoriosVisible(false);
+              }}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50"
+            >
+              Hoy no
+            </button>
+          </div>
+        </div>
+      )}
+
+      {exportacionArchivo?.activo && (
+        <div className="fixed inset-0 z-[420] flex items-center justify-center bg-slate-900/40 p-4 print:hidden">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <p className="text-sm font-black text-slate-800">Armando el archivo</p>
+            <p className="mt-1 text-xs font-bold text-slate-500 truncate">{exportacionArchivo.etapa}</p>
+            <div className="mt-3 flex items-baseline justify-between">
+              <span className="text-2xl font-black text-slate-800">{exportacionArchivo.porcentaje || 0}%</span>
+              <span className="text-[11px] font-bold text-slate-500">{exportacionArchivo.documentos || 0} de {exportacionArchivo.totalDocumentos || 0} archivos</span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${exportacionArchivo.porcentaje || 0}%` }} />
+            </div>
+            <div className="mt-2 flex items-center justify-between text-[11px] font-bold text-slate-500">
+              <span>{exportacionArchivo.hechos} de {exportacionArchivo.total} clientes</span>
+              {exportacionArchivo.errores > 0 && <span className="text-amber-700">{exportacionArchivo.errores} con error</span>}
+            </div>
+            <p className="mt-3 text-[11px] font-semibold text-slate-400">No cierres esta ventana ni el navegador hasta que termine.</p>
+            <button
+              type="button"
+              onClick={() => {
+                // Cierra siempre, aunque el proceso ya haya terminado: antes
+                // solo avisaba al recorrido y, si no quedaba nada por recorrer,
+                // el botón no hacía nada.
+                cancelarExportacionRef.current = true;
+                cerrarVistasDeExportacion();
+                setExportacionArchivo(null);
+              }}
+              className="mt-4 w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-[11px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
 
@@ -42518,6 +43182,16 @@ function obtenerCategoriaProducto(producto) {
                   <button type="button" disabled={remitosFacturablesClienteSeleccionado.length === 0} onClick={() => abrirFacturacionVariosCliente(clienteSeleccionado)} className="sf-ca-btn"><FilePlus2 size={15} /> Facturar varios</button>
                   <button type="button" onClick={() => setModalActivo('facturas_cliente')} className="sf-ca-btn"><FileText size={15} /> Facturas ({facturasClienteSeleccionado.length})</button>
                   <button type="button" onClick={() => enviarRecordatorioCliente(clienteSeleccionado, estado)} disabled={!estado.tieneDeuda} className="sf-ca-btn"><Send size={15} /> Recordatorio ({recordatorios})</button>
+                  <button
+                    type="button"
+                    onClick={() => alternarNoMolestarCliente(clienteSeleccionado)}
+                    className={`sf-ca-btn ${clienteSeleccionado?.noMolestarWhatsapp ? 'is-silenciado' : ''}`}
+                    title={clienteSeleccionado?.noMolestarWhatsapp
+                      ? 'Hoy no aparece en la lista de recordatorios. Tocá para volver a incluirlo.'
+                      : 'Sacarlo de la lista de recordatorios automáticos'}
+                  >
+                    <Bell size={15} /> {clienteSeleccionado?.noMolestarWhatsapp ? 'No molestar activo' : 'No molestar'}
+                  </button>
                   <button type="button" onClick={() => setMostrarSeguimientoCuenta((actual) => !actual)} aria-pressed={mostrarSeguimientoCuenta} className={`sf-ca-btn ${mostrarSeguimientoCuenta ? 'is-on' : ''}`}><Bell size={15} /> Seguimiento ({seguimientosCuentaCorriente.filter((item) => item.clienteId === clienteSeleccionado.id).length})</button>
                   <button type="button" onClick={() => abrirWidgetCuentaCorrienteDisplay(clienteSeleccionado, estado)} disabled={!puedeAbonar} className="sf-ca-btn"><Monitor size={15} /> Display deuda</button>
                   {(() => {
@@ -43286,486 +43960,208 @@ function obtenerCategoriaProducto(producto) {
       )}
 
       {modalActivo === 'facturar_cuenta_corriente' && clienteSeleccionado && facturacionCuentaCorriente && (
-        <Modal
-          titulo={`Facturar ${clienteSeleccionado.nombre || 'Cliente'}`}
-          onClose={() => {
-            setModalActivo('cliente_detalle');
-            setFacturacionCuentaCorriente(null);
-            setFormFacturaCuentaCorriente(crearFormularioFacturaCuentaCorrienteVacio());
-          }}
-          customWidth="max-w-7xl"
-        >
+        <Modal titulo="Facturar cuenta corriente" onClose={cerrarFacturacionCuentaCorriente} customWidth="max-w-7xl">
           {(() => {
-            const remitosDisponibles = facturacionCuentaCorriente?.remitosDisponibles || remitosFacturablesClienteSeleccionado;
-            const remitosSeleccionadosFactura = remitosDisponibles.filter((mov) => (formFacturaCuentaCorriente.remitoIds || []).includes(mov.id));
-            const totalSeleccionadoFactura = remitosSeleccionadosFactura.reduce((acc, mov) => {
-              const tieneSeleccionExplicita = Object.prototype.hasOwnProperty.call(formFacturaCuentaCorriente.itemsPorRemito || {}, mov.id);
-              const clavesSeleccionadas = tieneSeleccionExplicita
-                ? (formFacturaCuentaCorriente.itemsPorRemito?.[mov.id] || [])
-                : null;
-              return acc + calcularTotalSeleccionadoRemitoFactura(mov, clavesSeleccionadas);
-            }, 0);
-            const tipoFacturaSugerida = obtenerTipoFacturaSugeridaCliente(clienteSeleccionado);
+            const form = formFacturaCuentaCorriente;
+            const setForm = (cambios) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, ...(typeof cambios === 'function' ? cambios(prev) : cambios) }));
+            const remitos = obtenerRemitosParaFacturar();
+            const seleccion = form.seleccion || {};
+            const totalRemito = (id) => redondearDosDecimales((lineasFacturablesPorRemito[id] || []).reduce((acc, l) => acc + montoSeleccionLinea(l, seleccion[id]?.[l.clave]), 0));
+            const elegidos = remitos.filter((mov) => totalRemito(mov.id) > 0.009);
+            const total = redondearDosDecimales(elegidos.reduce((acc, mov) => acc + totalRemito(mov.id), 0));
+            const todosElegidos = remitos.length > 0 && remitos.every((mov) => (lineasFacturablesPorRemito[mov.id] || []).every((l) => !(l.cantidad > 0) || (seleccion[mov.id]?.[l.clave]?.cantidad || 0) >= l.cantidad - 0.0005));
+            const porMonto = form.modoSeleccion === 'monto';
+            const montoPedido = redondearDosDecimales(parseImporteCajaHistorico(form.montoObjetivo));
+            const faltante = porMonto && montoPedido > 0 ? redondearDosDecimales(montoPedido - total) : 0;
+            const elegirTodo = (ids) => Object.fromEntries(ids.map((id) => [id, seleccionCompletaLineas(lineasFacturablesPorRemito[id] || [])]));
+            const aplicarMonto = (texto, incluirCobrados = form.incluirCobrados) => {
+              const lista = obtenerRemitosParaFacturar(incluirCobrados).map((mov) => ({ id: mov.id, lineas: lineasFacturablesPorRemito[mov.id] || [] }));
+              setForm({ montoObjetivo: texto, incluirCobrados, seleccion: seleccionarRemitosPorMonto(lista, parseImporteCajaHistorico(texto)).seleccion });
+            };
+            const cambiarLinea = (movId, clave, valor) => setForm((prev) => {
+              const delRemito = { ...(prev.seleccion?.[movId] || {}) };
+              if (valor) delRemito[clave] = valor; else delete delRemito[clave];
+              return { seleccion: { ...(prev.seleccion || {}), [movId]: delRemito } };
+            });
+            const tipoSugerido = obtenerTipoFacturaSugeridaCliente(clienteSeleccionado);
             return (
-              <form onSubmit={guardarFacturaCuentaCorriente} className="space-y-4">
-                <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">Cliente</p>
-                      <p className="text-lg font-black text-slate-900">{clienteSeleccionado.nombre}</p>
-                      <p className="text-xs font-bold text-slate-600">{clienteSeleccionado.whatsapp || 'Sin WhatsApp registrado'}</p>
-                      <p className="text-[11px] font-bold text-slate-500 mt-1">Condición fiscal: {textoCondicionFiscalCliente(clienteSeleccionado)}</p>
-                    </div>
-                    <div className="text-left lg:text-right">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">Total facturable</p>
-                      <p className="text-2xl font-black text-slate-900">{formatearDinero(totalSeleccionadoFactura)}</p>
-                      <p className="text-[10px] font-bold text-slate-500">{remitosSeleccionadosFactura.length} remito(s) seleccionados</p>
-                    </div>
+              <form onSubmit={guardarFacturaCuentaCorriente} className="sf-fac">
+                <div className="sf-fac-head">
+                  <div>
+                    <strong>{clienteSeleccionado.nombre}</strong>
+                    <span>Condición fiscal: {textoCondicionFiscalCliente(clienteSeleccionado)}</span>
+                  </div>
+                  <div className="sf-fac-seg" role="group" aria-label="Cómo elegir qué facturar">
+                    <button type="button" className={porMonto ? '' : 'is-on'} onClick={() => setForm({ modoSeleccion: 'remitos' })}>Elegir remitos</button>
+                    <button type="button" className={porMonto ? 'is-on' : ''} onClick={() => setForm({ modoSeleccion: 'monto', modoFactura: 'unica', montoObjetivo: '', seleccion: {} })}>Facturar un monto</button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">Cómo facturar</span>
-                  {[['unica', 'Todo en una sola factura'], ['por_remito', 'Una factura por remito']].map(([valor, etiqueta]) => (
-                    <button
-                      key={`modo-fact-${valor}`}
-                      type="button"
-                      onClick={() => setFormFacturaCuentaCorriente((prev) => ({ ...prev, modoFactura: valor }))}
-                      className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider border ${(formFacturaCuentaCorriente.modoFactura || 'unica') === valor ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
-                    >
-                      {etiqueta}
-                    </button>
-                  ))}
-                  {formFacturaCuentaCorriente.modoFactura === 'por_remito' && remitosSeleccionadosFactura.length > 1 && (
-                    <span className="text-[11px] font-bold text-blue-700">Se emitirán {remitosSeleccionadosFactura.length} facturas.</span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 xl:grid-cols-[1.3fr_0.9fr] gap-4">
-                  <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-                    <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-                      <div>
-                        <h4 className="text-sm font-black uppercase tracking-wider text-gray-800">Remitos a facturar</h4>
-                        <p className="text-[11px] font-bold text-gray-500">Podés marcar uno o varios remitos. Solo se muestran los impagos y no facturados.</p>
+                <div className="sf-fac-cols">
+                  <section className="sf-fac-panel">
+                    {porMonto ? (
+                      <div className="sf-fac-monto">
+                        <label>
+                          <span>Monto a facturar</span>
+                          <input type="text" inputMode="decimal" autoFocus placeholder="Ej: 1.000.000" value={form.montoObjetivo || ''} onChange={(e) => aplicarMonto(e.target.value.replace(/[^\d.,]/g, ''))} />
+                        </label>
+                        <p>
+                          {montoPedido <= 0
+                            ? 'Toma los remitos del más viejo al más nuevo. En el último descuenta solo las unidades o metros que hagan falta.'
+                            : (faltante > 0.009
+                              ? `Se llega a ${formatearDinero(total)}. Faltan ${formatearDinero(faltante)}: ${todosElegidos ? 'el cliente no tiene más remitos para facturar.' : 'lo que queda se vende por unidad entera y no entra.'}`
+                              : 'El monto quedó justo.')}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setFormFacturaCuentaCorriente((prev) => ({
-                          ...prev,
-                          remitoIds: remitosDisponibles.map((mov) => mov.id),
-                          itemsPorRemito: crearSeleccionItemsFactura(remitosDisponibles)
-                        }))}
-                        className="px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100"
-                      >
-                        Seleccionar todos los impagos
-                      </button>
-                    </div>
-                    <div className="max-h-[calc(58*var(--sf-1vh,1vh))] overflow-y-auto divide-y divide-gray-100">
-                      {remitosDisponibles.length === 0 ? (
-                        <div className="p-8 text-center text-gray-400">
-                          <FileText size={30} className="mx-auto mb-2 opacity-40" />
-                          <p className="font-bold text-sm">No hay remitos pendientes para facturar.</p>
-                        </div>
-                      ) : (
-                        remitosDisponibles.map((mov) => {
-                          const itemsRemito = obtenerItemsCuentaParaFacturacion(mov);
-                          const tieneSeleccionExplicita = Object.prototype.hasOwnProperty.call(formFacturaCuentaCorriente.itemsPorRemito || {}, mov.id);
-                          const clavesSeleccionadas = tieneSeleccionExplicita
-                            ? (formFacturaCuentaCorriente.itemsPorRemito?.[mov.id] || []).filter(Boolean)
-                            : itemsRemito.map((item, index) => obtenerClaveItemFactura(item, index));
-                          const keysSet = new Set(clavesSeleccionadas);
-                          const pendiente = Math.max(0, Number(pendientePorCargoIdSeleccionado[mov.id] ?? mov.monto ?? 0));
-                          const seleccionadoTotal = calcularTotalSeleccionadoRemitoFactura(mov, clavesSeleccionadas);
-                          const seleccionado = (formFacturaCuentaCorriente.remitoIds || []).includes(mov.id);
-                          const facturaMov = textoSeguroTrim(mov?.detalleFacturaId, '') ? facturasEmitidas.find((factura) => factura.id === mov.detalleFacturaId) : null;
-                          const facturaParcial = Boolean(mov?.detalleFacturaParcial && !mov?.detalleFacturaId && Number(mov?.facturaParcialMonto || 0) > 0);
-                          return (
-                            <div
-                              key={`factura-cc-${mov.id}`}
-                              className={`px-4 py-3 transition-colors ${seleccionado ? 'bg-blue-50/60' : 'hover:bg-slate-50'}`}
-                            >
-                              <div className="flex items-start gap-3">
-                                <input
-                                  type="checkbox"
-                                  checked={seleccionado}
-                                  onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({
-                                    ...prev,
-                                    remitoIds: e.target.checked
-                                      ? Array.from(new Set([...(prev.remitoIds || []), mov.id]))
-                                      : (prev.remitoIds || []).filter((id) => id !== mov.id),
-                                    itemsPorRemito: e.target.checked
-                                      ? {
-                                          ...(prev.itemsPorRemito || {}),
-                                          [mov.id]: (obtenerItemsCuentaParaFacturacion(mov) || []).map((item, index) => obtenerClaveItemFactura(item, index))
-                                        }
-                                      : {
-                                          ...(prev.itemsPorRemito || {}),
-                                          [mov.id]: []
-                                        }
-                                  }))}
-                                  className="mt-1 w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="text-sm font-black text-slate-900">{textoSeguroTrim(mov?.detallesPago?.tipoComprobante === 'remito_r' ? 'Remito R' : (mov?.detallesPago?.tipoComprobante === 'factura_a' ? 'Factura A' : 'Remito X'), 'Remito')}</p>
-                                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-200">
-                                      {textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '-') || '-'}
-                                    </span>
-                                    {facturaMov && (
-                                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">
-                                        Facturado
-                                      </span>
-                                    )}
-                                    {facturaParcial && (
-                                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">
-                                        Factura parcial
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-[11px] font-bold text-slate-600 mt-0.5">{textoSeguroTrim(mov?.detallesPago?.cliente, clienteSeleccionado.nombre || '')}</p>
-                                  <p className="text-[11px] font-bold text-slate-500 mt-0.5">{formatearFecha(mov.fecha)} · {formatearHora(mov.fecha)} · Pendiente {formatearDinero(pendiente)}</p>
-                                  <p className="text-[11px] font-bold text-slate-500 mt-0.5 line-clamp-2">{textoSeguroTrim(mov?.descripcion, 'Remito de cuenta corriente')}</p>
-                                  <details className="mt-2 rounded-xl border border-blue-100 bg-blue-50/40 overflow-hidden group">
-                                    <summary className="list-none cursor-pointer px-3 py-2 flex items-center justify-between gap-2 bg-white/70 border-b border-blue-100">
-                                      <div className="min-w-0">
-                                        <p className="text-[10px] font-black uppercase tracking-wider text-blue-800">
-                                          {itemsRemito.length ? `${clavesSeleccionadas.length || 0}/${itemsRemito.length} ítems` : 'Sin detalle de ítems'}
-                                        </p>
-                                        <p className="text-[11px] font-bold text-blue-700 truncate">
-                                          Seleccionado {formatearDinero(seleccionadoTotal || pendiente)}
-                                        </p>
-                                      </div>
-                                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-md border border-blue-200 text-blue-700 bg-white group-open:bg-blue-50">
-                                        Ver ítems
-                                      </span>
-                                    </summary>
-                                    <div className="px-3 py-2 bg-white/60 flex items-center gap-2 flex-wrap border-b border-blue-100">
-                                      <button
-                                        type="button"
-                                        onClick={() => setFormFacturaCuentaCorriente((prev) => ({
-                                          ...prev,
-                                          remitoIds: (prev.remitoIds || []).filter((id) => id !== mov.id),
-                                          itemsPorRemito: {
-                                            ...(prev.itemsPorRemito || {}),
-                                            [mov.id]: []
-                                          }
-                                        }))}
-                                        className="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-md border border-blue-200 text-blue-700 bg-white hover:bg-blue-50"
-                                      >
-                                        Ninguno
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setFormFacturaCuentaCorriente((prev) => ({
-                                          ...prev,
-                                          remitoIds: Array.from(new Set([...(prev.remitoIds || []), mov.id])),
-                                          itemsPorRemito: {
-                                            ...(prev.itemsPorRemito || {}),
-                                            [mov.id]: itemsRemito.map((item, index) => obtenerClaveItemFactura(item, index))
-                                          }
-                                        }))}
-                                        className="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-md border border-blue-200 text-blue-700 bg-white hover:bg-blue-50"
-                                      >
-                                        Todo
-                                      </button>
-                                      <p className="ml-auto text-[10px] font-black text-blue-700">
-                                        {itemsRemito.length ? `${clavesSeleccionadas.length || 0}/${itemsRemito.length} ítems` : 'Sin detalle de ítems'}
-                                      </p>
-                                    </div>
-                                    {itemsRemito.length > 0 ? (
-                                      <div className="max-h-40 overflow-y-auto divide-y divide-blue-100">
-                                        {itemsRemito.map((item, index) => {
-                                          const itemKey = obtenerClaveItemFactura(item, index);
-                                          const itemSeleccionado = keysSet.has(itemKey) || (keysSet.size === 0 && seleccionado);
-                                          const subtotalItem = calcularSubtotalItemFactura(mov, item, index, itemsRemito.length);
-                                          return (
-                                            <label key={`${mov.id}-${itemKey}`} className={`flex items-start gap-2 px-3 py-2 cursor-pointer ${itemSeleccionado ? 'bg-blue-50/70' : 'bg-transparent'}`}>
-                                              <input
-                                                type="checkbox"
-                                                checked={itemSeleccionado}
-                                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => {
-                                                  const actuales = new Set(Array.isArray(prev.itemsPorRemito?.[mov.id]) ? prev.itemsPorRemito[mov.id].filter(Boolean) : []);
-                                                  if (e.target.checked) {
-                                                    actuales.add(itemKey);
-                                                  } else {
-                                                    actuales.delete(itemKey);
-                                                  }
-                                                  return {
-                                                    ...prev,
-                                                    itemsPorRemito: {
-                                                      ...(prev.itemsPorRemito || {}),
-                                                      [mov.id]: Array.from(actuales)
-                                                    },
-                                                    remitoIds: actuales.size
-                                                      ? Array.from(new Set([...(prev.remitoIds || []), mov.id]))
-                                                      : (prev.remitoIds || []).filter((id) => id !== mov.id)
-                                                  };
-                                                })}
-                                                className="mt-1 w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                                              />
-                                              <div className="min-w-0 flex-1">
-                                                <p className="text-xs font-black text-slate-900 truncate">
-                                                  {textoSeguroTrim(item?.codigo, '') ? `${item.codigo} · ` : ''}{textoSeguroTrim(item?.descripcion, 'Ítem')}
-                                                </p>
-                                                <p className="text-[10px] font-bold text-slate-500">
-                                                  {formatearCantidad(item?.cantidad || 0)} {textoSeguroTrim(item?.unidad, 'unid')}
-                                                  {Number(item?.precio || item?.precioUnitario || 0) > 0 ? ` · ${formatearDinero(subtotalItem)}` : ''}
-                                                </p>
-                                              </div>
-                                            </label>
-                                          );
-                                        })}
-                                      </div>
-                                    ) : (
-                                      <div className="px-3 py-2 text-[11px] font-bold text-blue-700">
-                                        Este remito no trae ítems detallados. Se facturará el importe pendiente completo.
-                                      </div>
-                                    )}
-                                  </details>
-                                </div>
-                              </div>
-                              <div className="mt-3 flex justify-end">
-                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-500">Pendiente</p>
-                                <p className="ml-2 text-sm font-black text-emerald-700">{formatearDinero(pendiente)}</p>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-black uppercase tracking-wider text-gray-800">Datos de la factura</h4>
-                        <span className={`px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider border ${tipoFacturaSugerida === 'factura_a' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                          Sugerida: {obtenerEtiquetaFactura(tipoFacturaSugerida)}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Fecha factura</label>
-                          <input
-                            type="date"
-                            value={formFacturaCuentaCorriente.fechaFactura}
-                            onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, fechaFactura: e.target.value }))}
-                            className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Tipo</label>
-                          <SelectSF
-                            value={formFacturaCuentaCorriente.tipoComprobante}
-                            onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({
-                              ...prev,
-                              tipoComprobante: e.target.value,
-                              numeroFactura: obtenerSiguienteNumeroFacturaEmitida(e.target.value)
-                            }))}
-                            className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                          >
-                            {OPCIONES_FACTURA_CUENTA_CORRIENTE.map((op) => (
-                              <option key={`tipo-factura-${op.value}`} value={op.value}>{op.label}</option>
-                            ))}
-                          </SelectSF>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Número</label>
-                          <input
-                            type="text"
-                            value={formFacturaCuentaCorriente.numeroFactura}
-                            onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, numeroFactura: e.target.value }))}
-                            className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                            placeholder="000001"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Forma de cobro</label>
-                          <SelectSF
-                            value={formFacturaCuentaCorriente.metodoPago}
-                            onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, metodoPago: e.target.value }))}
-                            className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500 capitalize"
-                          >
-                            <option value="pendiente">Pendiente de cobro</option>
-                            <option value="transferencia">Transferencia</option>
-                            <option value="cheque">Cheque</option>
-                            <option value="efectivo">Efectivo</option>
-                            <option value="echeq">eCheq</option>
-                            <option value="cuenta_corriente">Cuenta corriente</option>
-                          </SelectSF>
+                    ) : (
+                      <div className="sf-fac-tools">
+                        <label><input type="checkbox" checked={todosElegidos} onChange={(e) => setForm({ seleccion: e.target.checked ? elegirTodo(remitos.map((m) => m.id)) : {} })} /> Todos los remitos</label>
+                        <div className="sf-fac-seg">
+                          <button type="button" className={form.modoFactura === 'por_remito' ? '' : 'is-on'} onClick={() => setForm({ modoFactura: 'unica' })}>Una sola factura</button>
+                          <button type="button" className={form.modoFactura === 'por_remito' ? 'is-on' : ''} onClick={() => setForm({ modoFactura: 'por_remito' })}>Una por remito</button>
                         </div>
                       </div>
-
-                      {formFacturaCuentaCorriente.metodoPago !== 'pendiente' && (
-                        <div className="space-y-3 pt-1 border-t border-gray-100">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Monto a cobrar</label>
+                    )}
+                    {!facturacionCuentaCorriente.remitoUnicoId && (
+                      <label className="sf-fac-cobrados">
+                        <input type="checkbox" checked={Boolean(form.incluirCobrados)} onChange={(e) => {
+                          if (porMonto) aplicarMonto(form.montoObjetivo || '', e.target.checked);
+                          else setForm({ incluirCobrados: e.target.checked, ...(e.target.checked ? {} : { seleccion: Object.fromEntries(obtenerRemitosParaFacturar(false).map((m) => [m.id, seleccion[m.id] || {}])) }) });
+                        }} />
+                        Incluir remitos ya cobrados que nunca se facturaron
+                      </label>
+                    )}
+                    <div className="sf-fac-lista">
+                      {remitos.length === 0 && <p className="sf-fac-vacio">No hay remitos para facturar.</p>}
+                      {remitos.map((mov) => {
+                        const lineas = (lineasFacturablesPorRemito[mov.id] || []).filter((l) => l.cantidad > 0);
+                        const parteElegida = totalRemito(mov.id);
+                        const disponible = redondearDosDecimales(lineas.reduce((acc, l) => acc + l.monto, 0));
+                        const yaParcial = (lineasFacturablesPorRemito[mov.id] || []).some((l) => l.cantidadFacturada > 0);
+                        const completo = parteElegida >= disponible - 0.009;
+                        const abierto = Boolean(form.abiertos?.[mov.id]);
+                        return (
+                          <div key={`fac-${mov.id}`} className={`sf-fac-rem ${parteElegida > 0.009 ? 'is-on' : ''}`}>
+                            <div className="sf-fac-fila">
                               <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={formFacturaCuentaCorriente.montoCobro}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, montoCobro: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                                type="checkbox"
+                                aria-label={`Facturar remito ${textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '')}`}
+                                checked={parteElegida > 0.009}
+                                ref={(nodo) => { if (nodo) nodo.indeterminate = parteElegida > 0.009 && !completo; }}
+                                onChange={(e) => setForm({ seleccion: { ...seleccion, [mov.id]: e.target.checked ? seleccionCompletaLineas(lineas) : {} } })}
                               />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Comprobante de pago</label>
-                              <input
-                                type="text"
-                                value={formFacturaCuentaCorriente.numeroComprobantePago}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, numeroComprobantePago: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="Número o referencia"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Banco / billetera</label>
-                              <input
-                                type="text"
-                                value={formFacturaCuentaCorriente.banco}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, banco: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="Opcional"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Emisor / titular</label>
-                              <input
-                                type="text"
-                                value={formFacturaCuentaCorriente.emisor}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, emisor: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="Opcional"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Fecha emisión</label>
-                              <input
-                                type="date"
-                                value={formFacturaCuentaCorriente.fechaEmision}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, fechaEmision: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Fecha cobro</label>
-                              <input
-                                type="date"
-                                value={formFacturaCuentaCorriente.fechaCobro}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, fechaCobro: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Plazo</label>
-                              <SelectSF
-                                value={formFacturaCuentaCorriente.plazoDias}
-                                onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, plazoDias: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                              >
-                                <option value="">Sin plazo</option>
-                                {[15, 30, 45, 60, 90, 120].map((dias) => (
-                                  <option key={`plazo-factura-${dias}`} value={dias}>{dias} días</option>
-                                ))}
-                              </SelectSF>
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-black text-gray-500 uppercase tracking-wider mb-1">Notas</label>
-                            <textarea
-                              rows={3}
-                              value={formFacturaCuentaCorriente.notas}
-                              onChange={(e) => setFormFacturaCuentaCorriente((prev) => ({ ...prev, notas: e.target.value }))}
-                              className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                              placeholder="Observaciones del comprobante / pago"
-                            />
-                          </div>
-
-                          <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3">
-                            <div className="flex items-center justify-between gap-3">
-                              <div>
-                                <p className="text-[10px] font-black uppercase tracking-wider text-sky-700">Adjuntos del pago</p>
-                                <p className="text-[11px] font-bold text-sky-700">Podés sumar foto del comprobante, cheque o eCheq.</p>
+                              <div className="sf-fac-rem-dato">
+                                <strong>{mov?.detallesPago?.tipoComprobante === 'remito_r' ? 'Remito R' : 'Remito X'} {textoSeguroTrim(mov?.detallesPago?.numeroComprobante, 'S/N')}</strong>
+                                <span>{formatearFecha(mov.fecha)}{yaParcial ? ' · Ya facturado en parte' : ''}</span>
                               </div>
-                              <label className="px-3 py-2 rounded-xl border border-sky-300 text-sky-700 bg-white hover:bg-sky-100 text-[11px] font-black uppercase tracking-wider cursor-pointer">
-                                Adjuntar
-                                <input
-                                  type="file"
-                                  accept="image/*,.pdf"
-                                  multiple
-                                  className="hidden"
-                                  onChange={(e) => manejarAdjuntosFacturaCuentaCorriente(e.target.files)}
-                                />
-                              </label>
+                              {parteElegida > 0.009 && !completo && <em className="sf-fac-tag">Parcial</em>}
+                              <b>{formatearDinero(parteElegida > 0.009 ? parteElegida : disponible)}</b>
+                              <button type="button" className="sf-fac-ver" aria-expanded={abierto} onClick={() => setForm((prev) => ({ abiertos: { ...(prev.abiertos || {}), [mov.id]: !abierto } }))}>
+                                {abierto ? 'Ocultar' : 'Ver ítems'}
+                              </button>
                             </div>
-                            {Array.isArray(formFacturaCuentaCorriente.adjuntos) && formFacturaCuentaCorriente.adjuntos.length > 0 && (
-                              <div className="mt-3 grid grid-cols-1 gap-2 max-h-36 overflow-y-auto">
-                                {formFacturaCuentaCorriente.adjuntos.map((adj, index) => (
-                                  <div key={`adj-factura-${index}`} className="flex items-center justify-between gap-2 bg-white border border-sky-200 rounded-xl px-3 py-2">
-                                    <div className="min-w-0">
-                                      <p className="text-xs font-black text-slate-900 truncate">{textoSeguroTrim(adj?.nombre, 'Adjunto')}</p>
-                                      <p className="text-[10px] font-bold text-slate-500 truncate">{textoSeguroTrim(adj?.tipo, 'archivo')}</p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => quitarAdjuntoFacturaCuentaCorriente(index)}
-                                      className="p-1.5 rounded-md border border-red-200 text-red-700 bg-red-50 hover:bg-red-100"
-                                      title="Quitar adjunto"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
+                            {abierto && (
+                              <table className="sf-fac-items">
+                                <thead><tr><th>Producto</th><th>Quedan</th><th>A facturar</th><th>Importe</th></tr></thead>
+                                <tbody>
+                                  {lineas.map((l) => {
+                                    const sel = seleccion[mov.id]?.[l.clave];
+                                    return (
+                                      <tr key={`fac-${mov.id}-${l.clave}`}>
+                                        <td>{l.esImporte ? 'Importe del remito (sin detalle de productos)' : `${l.item?.codigo ? `${l.item.codigo} · ` : ''}${textoSeguroTrim(l.item?.descripcion, 'Ítem')}`}</td>
+                                        <td>{l.esImporte ? formatearDinero(l.monto) : `${formatearCantidad(l.cantidad)} ${textoSeguroTrim(l.item?.unidad, 'unid')}`}</td>
+                                        <td>
+                                          {l.esImporte ? (
+                                            <input type="checkbox" aria-label="Facturar importe" checked={Boolean(sel)} onChange={(e) => cambiarLinea(mov.id, l.clave, e.target.checked ? { cantidad: 1 } : null)} />
+                                          ) : (
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              max={l.cantidad}
+                                              step={l.fraccionable ? '0.001' : '1'}
+                                              aria-label={`Cantidad a facturar de ${textoSeguroTrim(l.item?.descripcion, 'ítem')}`}
+                                              value={sel?.cantidad ?? ''}
+                                              placeholder="0"
+                                              onChange={(e) => {
+                                                const numero = Math.min(l.cantidad, Math.max(0, Number(e.target.value) || 0));
+                                                const cantidad = l.fraccionable ? redondearCantidadFactura(numero) : Math.floor(numero + 1e-6);
+                                                cambiarLinea(mov.id, l.clave, cantidad > 0 ? { cantidad } : null);
+                                              }}
+                                            />
+                                          )}
+                                        </td>
+                                        <td>{formatearDinero(montoSeleccionLinea(l, sel))}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
                             )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })}
                     </div>
+                  </section>
 
-                    <div className="bg-green-50 border border-green-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-black uppercase tracking-wider text-green-700">Resumen</p>
-                        <p className="text-xs font-bold text-green-700">La factura no duplica la deuda. El cobro es el que cancela los remitos seleccionados.</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] font-black uppercase tracking-wider text-green-700">Total factura</p>
-                        <p className="text-2xl font-black text-green-800">{formatearDinero(totalSeleccionadoFactura)}</p>
-                      </div>
+                  <aside className="sf-fac-panel sf-fac-datos">
+                    <h4>Datos de la factura</h4>
+                    <div className="sf-fac-grid">
+                      <label><span>Fecha</span><input type="date" value={form.fechaFactura} onChange={(e) => setForm({ fechaFactura: e.target.value })} /></label>
+                      <label><span>Tipo</span>
+                        <SelectSF value={form.tipoComprobante} onChange={(e) => setForm({ tipoComprobante: e.target.value, numeroFactura: obtenerSiguienteNumeroFacturaEmitida(e.target.value) })}>
+                          {OPCIONES_FACTURA_CUENTA_CORRIENTE.map((op) => <option key={`tipo-factura-${op.value}`} value={op.value}>{op.label}{op.value === tipoSugerido ? ' (sugerida)' : ''}</option>)}
+                        </SelectSF>
+                      </label>
+                      <label><span>Número</span><input type="text" value={form.numeroFactura} placeholder="000001" onChange={(e) => setForm({ numeroFactura: e.target.value })} /></label>
+                      <label><span>Cobro</span>
+                        <SelectSF value={form.metodoPago} onChange={(e) => setForm({ metodoPago: e.target.value })}>
+                          <option value="pendiente">No registrar cobro</option>
+                          <option value="transferencia">Transferencia</option>
+                          <option value="cheque">Cheque</option>
+                          <option value="efectivo">Efectivo</option>
+                          <option value="echeq">eCheq</option>
+                        </SelectSF>
+                      </label>
                     </div>
-                  </div>
+                    {form.metodoPago !== 'pendiente' && (
+                      <>
+                        <p className="sf-fac-nota">Junto con la factura se registra el cobro. Si ya lo cargaste en la cuenta, dejá «No registrar cobro».</p>
+                        <div className="sf-fac-grid">
+                          <label><span>Monto cobrado</span><input type="text" inputMode="decimal" value={form.montoCobro} placeholder={formatearDinero(total)} onChange={(e) => setForm({ montoCobro: e.target.value.replace(/[^\d.,]/g, '') })} /></label>
+                          <label><span>N° de comprobante</span><input type="text" value={form.numeroComprobantePago} onChange={(e) => setForm({ numeroComprobantePago: e.target.value })} /></label>
+                          <label><span>Banco o billetera</span><input type="text" value={form.banco} onChange={(e) => setForm({ banco: e.target.value })} /></label>
+                          <label><span>Titular</span><input type="text" value={form.emisor} onChange={(e) => setForm({ emisor: e.target.value })} /></label>
+                          {['cheque', 'echeq'].includes(form.metodoPago) && <label><span>Fecha de emisión</span><input type="date" value={form.fechaEmision} onChange={(e) => setForm({ fechaEmision: e.target.value })} /></label>}
+                          <label><span>Fecha de cobro</span><input type="date" value={form.fechaCobro} onChange={(e) => setForm({ fechaCobro: e.target.value })} /></label>
+                          {['cheque', 'echeq'].includes(form.metodoPago) && (
+                            <label><span>Plazo</span>
+                              <SelectSF value={form.plazoDias} onChange={(e) => setForm({ plazoDias: e.target.value })}>
+                                <option value="">Sin plazo</option>
+                                {[15, 30, 45, 60, 90, 120].map((dias) => <option key={`plazo-factura-${dias}`} value={dias}>{dias} días</option>)}
+                              </SelectSF>
+                            </label>
+                          )}
+                        </div>
+                        <div className="sf-fac-adj">
+                          <label className="sf-bud-btn">Adjuntar comprobante<input type="file" accept="image/*,.pdf" multiple hidden onChange={(e) => manejarAdjuntosFacturaCuentaCorriente(e.target.files)} /></label>
+                          {(form.adjuntos || []).map((adj, index) => (
+                            <span key={`adj-factura-${index}`}>{textoSeguroTrim(adj?.nombre, 'Adjunto')} <button type="button" title="Quitar adjunto" aria-label="Quitar adjunto" onClick={() => quitarAdjuntoFacturaCuentaCorriente(index)}><Trash2 size={13} /></button></span>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <label className="sf-fac-notas"><span>Notas (opcional)</span><textarea rows={2} value={form.notas} onChange={(e) => setForm({ notas: e.target.value })} /></label>
+                  </aside>
                 </div>
 
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModalActivo('cliente_detalle');
-                      setFacturacionCuentaCorriente(null);
-                      setFormFacturaCuentaCorriente(crearFormularioFacturaCuentaCorrienteVacio());
-                    }}
-                    className="px-4 py-3 rounded-xl bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-black uppercase tracking-wider"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cargarRemitosFacturaEnPuntoVenta}
-                    disabled={remitosSeleccionadosFactura.length === 0}
-                    className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-black uppercase tracking-wider"
-                  >
-                    Cargar en Punto de venta
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={remitosSeleccionadosFactura.length === 0}
-                    className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-black uppercase tracking-wider"
-                  >
-                    Guardar factura
-                  </button>
+                <div className="sf-fac-pie">
+                  <div>
+                    <span>{form.modoFactura === 'por_remito' && elegidos.length > 1 ? `${elegidos.length} facturas, una por remito` : `Total de la factura · ${elegidos.length} ${elegidos.length === 1 ? 'remito' : 'remitos'}`}</span>
+                    <strong>{formatearDinero(total)}</strong>
+                  </div>
+                  <button type="button" className="sf-bud-btn" onClick={cerrarFacturacionCuentaCorriente}>Cancelar</button>
+                  <button type="button" className="sf-bud-btn" onClick={cargarRemitosFacturaEnPuntoVenta} disabled={!elegidos.length}>Cargar en Punto de venta</button>
+                  <button type="submit" className="sf-bud-new" disabled={!elegidos.length}>Guardar factura</button>
                 </div>
               </form>
             );
@@ -44556,7 +44952,7 @@ function obtenerCategoriaProducto(producto) {
                       return (
                         <div className="sf-pvw-suggest" style={{ padding: 6, overflow: 'visible', maxHeight: 'none', boxShadow: '0 8px 24px rgba(0,0,0,.16)' }}>
                           {pareceDocumento && !padronVenta.mensaje && (
-                            <button type="button" onClick={buscarClienteVentaEnArca} className="w-full px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-black text-left">
+                            <button type="button" onClick={buscarClienteVentaEnArca} className="sf-pvw-accion w-full px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-black text-left">
                               Buscar {digitos.length === 11 ? `CUIT ${formatearCuitTexto(digitos)}` : `DNI ${digitos}`} en ARCA y cargar el cliente
                             </button>
                           )}
