@@ -5294,7 +5294,7 @@ html body .sf-app-shell:not(#_a) :is(.sf-main, .sf-modal-panel) :is(.sf-inv-cost
 
 /* Botones de fila ocultos: se usa el clic derecho (solo con mouse) */
 @media screen and (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  html.sf-sin-botones body .sf-app-shell :is(.sf-main, .sf-w-modal) tbody > tr > td:last-child:not(:first-child):not(:has(input, select, textarea)) :is(button, details):not(.sf-w-precio) { display: none !important; }
+  html.sf-sin-botones body .sf-app-shell :is(.sf-main, .sf-w-modal) tbody > tr > td:last-child:not(:first-child):not(:has(input, select, textarea)) :is(button, details):not(.sf-w-precio, .sf-w-siempre) { display: none !important; }
 }
 
 html body .sf-app-shell .sf-solo-menu { display: none !important; }
@@ -5354,3 +5354,45 @@ html body .sf-app-shell .sf-fac-concepto > b { margin-left: auto; font-size: 14p
   html.sf-oscuro:has(.sf-auth-screen) { filter: none; }
   html.sf-oscuro:not(.sf-capturando):has(.sf-auth-screen) :is(img, video, canvas):not(#_a):not(#_b):not(#_c) { filter: none !important; }
 }
+
+html body .sf-app-shell .sf-w-menu-lista .sf-w-menu-nota { margin-left: auto; padding-left: 20px; font-size: 12px; line-height: 16px; color: var(--sfw-text-2); }
+
+/* Listas a pantalla completa: ocupan lo que queda debajo del cartel de caja.
+   Antes medían el 100 % y el cartel las empujaba fuera de la pantalla, con el
+   paginador incluido. */
+@media screen and (min-width: 768px) {
+  html body .sf-app-shell .sf-main:not(#_a) { display: flex !important; flex-direction: column; max-width: none !important; }
+  html body .sf-app-shell .sf-main > * { flex-shrink: 0; }
+  html body .sf-app-shell .sf-main > .sf-status-bar { order: -1; }
+  html body .sf-app-shell .sf-main > :is(.h-full, .sf-module-page, [class*="sf-module-"], .sf-reports-page, .space-y-5, .space-y-6):not(#_a) { flex: 1 1 0 !important; height: auto !important; max-height: none !important; min-height: 0 !important; }
+  html body .sf-app-shell .sf-main > :not(.sf-status-bar, .sf-cash-closed, .sf-cash-history):not(.h-full):not([class*="sf-module-"]):not(.sf-reports-page):not(.space-y-5):not(.space-y-6):last-child:not(#_a),
+  html body .sf-app-shell .sf-main > .sf-help:not(#_a) { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto; }
+}
+
+html body .sf-app-shell .sf-inv-data-table th:has(.sf-w-orden) { white-space: nowrap; }
+html body .sf-app-shell .sf-w-orden { display: inline-flex; vertical-align: middle; }
+html body .sf-app-shell .sf-inv-data-table .sf-w-orden:not(#_a) > button { display: inline-flex; align-items: center; justify-content: center; width: 20px !important; min-width: 0 !important; height: 20px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 4px; background: transparent; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-w-orden > button:is(:hover, .is-on) { background: rgba(0, 0, 0, .08); color: var(--sfw-text); }
+html body .sf-app-shell .sf-w-menu-lista [aria-current] .sf-w-menu-ico { color: var(--sfw-accent); }
+/* El botón del chat flota en esa esquina */
+@media screen and (min-width: 768px) { html body .sf-app-shell .sf-main .sf-pagination { padding-right: 60px !important; } }
+@media screen and (max-width: 1250px) { html body .sf-app-shell .sf-inv-data-table .sf-inv-th-sort-ghost { display: none; } html body .sf-app-shell .sf-inv-data-table td .sf-row-actions { gap: 0 !important; } html body .sf-app-shell .sf-inv-data-table td .sf-icon-btn { width: 27px !important; min-width: 27px !important; } }
+
+html body .sf-app-shell .sf-prov-aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid #f2d589; border-radius: 6px; background: #fff8e6; color: #5c4300; font-size: 12px; line-height: 16px; }
+html body .sf-app-shell .sf-prov-aviso button { min-height: 28px; padding: 3px 10px; border: 1px solid var(--sfw-border-strong); border-radius: 4px; background: #fff; color: var(--sfw-text); font-size: 12px; white-space: nowrap; }
+
+html body .sf-app-shell .sf-w-opcion { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border: 1px solid var(--sfw-border); border-radius: 8px; background: #fff; font-size: 14px; line-height: 20px; }
+html body .sf-app-shell .sf-w-opcion input { margin-top: 3px; }
+html body .sf-app-shell .sf-w-opcion small { display: block; font-size: 12px; line-height: 16px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-w-historial p.sf-w-alerta { padding: 10px 14px; border: 1px solid #f2d589; border-radius: 8px; background: #fff8e6; color: #5c4300; font-size: 14px; line-height: 20px; }
+html body .sf-app-shell .sf-w-historial p.sf-w-mas { padding: 10px 16px; }
+html body .sf-app-shell .sf-mmw-overlay:not(#_a) { margin: 0 !important; }
+
+html body .sf-app-shell :is(.sf-cash-closed, .sf-cash-history):not(#_a) { width: 100%; max-width: none; margin: 0 !important; flex: none !important; }
+html body .sf-app-shell .sf-cash-history:not(#_a) { margin-top: 16px !important; }
+
+html body .sf-app-shell .sf-imp-cuenta { margin: 10px 0 0 !important; padding: 10px 14px; border: 1px solid var(--sfw-border); border-radius: 8px; background: var(--sfw-accent-soft); font-size: 14px; line-height: 20px; }
+html body .sf-app-shell .sf-imp-cuenta.is-aviso { background: #fff8e6; border-color: #f2d589; color: #5c4300; }
+html body .sf-app-shell .sf-imp-field input[type="text"] { height: 32px; padding: 0 8px; border: 1px solid var(--sfw-border-strong); border-radius: 4px; background: #fff; font-size: 14px; }
+/* El pie queda pegado abajo aunque el contenido sea más corto que la ventana. */
+html body .sf-app-shell .sf-modal-panel > .sf-modal-body:has(+ .sf-modal-footer):not(#_a) { flex: 1 1 auto; }
