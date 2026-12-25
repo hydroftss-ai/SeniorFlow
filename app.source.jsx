@@ -1595,6 +1595,74 @@ const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'J
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
   {
+    version: '2026.12.22-281',
+    fecha: '2026-12-25',
+    titulo: 'Proveedores renovado',
+    cambios: [
+      'El listado muestra cuánto le debés a cada proveedor, cuándo vence, la última compra y cuántos productos te vende. Arriba, el total que debés, lo vencido y cuándo hay que pagar.',
+      'Ficha al costado con lo que falta pagar, el contacto con acceso a WhatsApp, las condiciones y las compras de los últimos 6 meses.',
+      'La cuenta corriente se abre desde el proveedor. Muestra el saldo después de cada movimiento, un filtro de lo que falta pagar y el detalle al tocar la fila. Cada compra se puede pagar desde ahí.',
+      'PDF con toda la deuda a proveedores y Excel del listado. En Marcas se ve cuántos productos usa cada una.',
+      'Corregido: cambiar el teléfono u otro dato de un proveedor recalculaba el precio de todos sus productos y los marcaba como actualizados.',
+      'Corregido: al eliminar un proveedor no avisaba que todavía le debías ni cuántos productos afectaba.'
+    ]
+  },
+  {
+    version: '2026.12.22-280',
+    fecha: '2026-12-25',
+    titulo: 'Rastreo de cheques renovado',
+    cambios: [
+      'Pantalla nueva: resumen por estado, cuándo se cobra lo que tenés en cartera, listado ordenable y una ficha con los datos, el recorrido y las fotos de cada cheque.',
+      'Estados reales: En cartera, Para depositar, Depositado, Cobrado, Entregado, Rechazado y Sin confirmar, con fecha, aclaración y quién lo marcó. Se pueden marcar varios juntos.',
+      'Los datos de un cheque se corrigen desde su ficha. Avisa si hay dos cheques con el mismo número y banco. PDF y Excel de cualquier listado.',
+      'Corregido: a los 30 días el sistema daba por depositado un cheque que nadie había depositado. Ahora queda «Sin confirmar».',
+      'Corregido: avisaba «cheque para cobrar hoy» por cheques ya entregados a proveedores, y un día de más en la cuenta de los días.',
+      'Corregido: un cheque cobrado se podía usar para pagar a un proveedor, y uno con la fecha cumplida pero vigente no aparecía.',
+      'Corregido: al editar una venta con cheque se perdía si estaba cobrado o entregado.'
+    ]
+  },
+  {
+    version: '2026.12.22-279',
+    fecha: '2026-12-25',
+    titulo: 'No se vende con la caja cerrada',
+    cambios: [
+      'Con la caja cerrada no se puede vender, con ningún medio de pago y para ningún usuario, tampoco el administrador. Antes esas ventas no entraban en ningún cierre de caja.',
+      'El aviso permite abrir la caja en el momento y volver a la venta sin perder lo cargado.',
+      'Corregir ventas ya hechas, facturar remitos y hacer presupuestos sigue permitido.'
+    ]
+  },
+  {
+    version: '2026.12.22-278',
+    fecha: '2026-12-25',
+    titulo: 'Ajustes con diseño nuevo',
+    cambios: [
+      'Ajustes se rediseñó al estilo de una aplicación de escritorio: secciones agrupadas, un ajuste por renglón y los datos como texto hasta que tocás Editar.',
+      'Editar, Cancelar y Guardar en un solo lugar, con aviso de cambios sin guardar. Si salís sin guardar, el sistema pregunta.',
+      'Corregido en todo el sistema: en un formulario que quedaba abierto, el segundo «Guardar» no hacía nada y no avisaba.',
+      'Corregido: al borrar el alias, el CBU u otro dato de cobro, o el último plan de tarjeta, el dato volvía a aparecer después de guardar.',
+      'Corregido: eliminar un plan de tarjeta, un vendedor o un retiro no daba la opción de cancelar.',
+      'Corregido: si otra computadora guardaba ajustes mientras estabas editando, se perdía lo que habías escrito.'
+    ]
+  },
+  {
+    version: '2026.12.22-277',
+    fecha: '2026-12-25',
+    titulo: 'Reportes: un solo formato para imprimir',
+    cambios: ['Se quitó el botón Imprimir de Reportes, que sacaba un formato distinto. Para imprimir, usá el PDF.']
+  },
+  {
+    version: '2026.12.22-276',
+    fecha: '2026-12-25',
+    titulo: 'Reportes: PDF nuevo con gráficos',
+    cambios: [
+      'Los PDF de Reportes traen los números clave, gráfico de torta, barras o evolución, importes con signo pesos y miles, fila de total y número de página.',
+      'Gráficos de torta también en pantalla: ventas por medio de pago, en qué salió la plata, deuda, proveedores, vendedores, tarjetas e inventario.',
+      'Corregido: con «Todo el histórico» el PDF decía «31/12/1969» y el gráfico de evolución no aparecía si había un solo mes de datos.',
+      'Corregido: el PDF y el Excel del balance no listaban los pagos a proveedores que no pasaron por la caja, y no cerraban con los totales. La evolución tampoco los contaba.',
+      'Cuentas corrientes: la deuda vencida respeta los días de vencimiento de cada cliente.'
+    ]
+  },
+  {
     version: '2026.12.22-275',
     fecha: '2026-12-23',
     titulo: 'Descarga de PDF desde la cuenta corriente',
@@ -3680,7 +3748,7 @@ const AYUDA_SECCIONES = [
       { titulo: 'Cómo retirar dinero de la caja', pasos: ['Tocá "Retiro".', 'Indicá el importe y el motivo.', 'Confirmá. El retiro baja el efectivo disponible pero no cuenta como gasto del negocio.'] },
       { titulo: 'Cómo cerrar la caja', pasos: ['Tocá "Cerrar caja".', 'Ingresá el efectivo que contaste.', 'Revisá la diferencia y confirmá el cierre.', 'El cierre queda guardado en el historial de cierres.'] }
     ],
-    claves: ['Sin caja abierta no se pueden registrar movimientos.', 'Las devoluciones en efectivo salen de la caja abierta.']
+    claves: ['Sin caja abierta no se puede vender ni cargar gastos, ingresos o retiros.', 'Las devoluciones en efectivo salen de la caja abierta.']
   },
   {
     id: 'ventas', titulo: 'Ventas y devoluciones', icono: 'ClipboardList',
@@ -5049,6 +5117,37 @@ const diasEntreFechasInput = (desde = '', hasta = '') => (
     ? Math.round((new Date(`${hasta}T12:00:00`) - new Date(`${desde}T12:00:00`)) / MS_POR_DIA)
     : null
 );
+const DIAS_PRESENTACION_CHEQUE = 30;
+const ESTADOS_CHEQUE = { cartera: 'En cartera', depositar: 'Para depositar', depositado: 'Depositado', cobrado: 'Cobrado', entregado: 'Entregado a proveedor', rechazado: 'Rechazado', sin_confirmar: 'Sin confirmar' };
+const ACCIONES_CHEQUE = {
+  depositado: { titulo: 'Depositar', boton: 'Depositar', etiqueta: 'Banco o cuenta', ayuda: 'Queda como depositado hasta que confirmes que se acreditó.' },
+  cobrado: { titulo: 'Marcar como cobrado', boton: 'Marcar cobrado', etiqueta: 'Aclaración', ayuda: 'La plata ya entró. El cheque sale de la cartera.' },
+  rechazado: { titulo: 'Marcar como rechazado', boton: 'Marcar rechazado', etiqueta: 'Motivo', ayuda: 'Queda registrado el rechazo. La deuda del cliente no cambia sola: cargala desde su cuenta corriente.' },
+  deshacer: { titulo: 'Deshacer el último paso', boton: 'Deshacer', etiqueta: '', ayuda: 'El cheque vuelve al estado que tenía antes.' }
+};
+const sumarDiasAFechaInput = (fecha = '', dias = 0) => {
+  const base = new Date(`${fecha}T12:00:00`);
+  base.setDate(base.getDate() + dias);
+  return obtenerFechaInputLocal(base);
+};
+const plazoCheque = (registro) => {
+  const { estado, diasHastaCobro: cobro, diasHastaVencimiento: vence } = registro;
+  if (cobro === null) return 'Sin fecha de cobro';
+  if (estado === 'cartera') return cobro === 1 ? 'Se cobra mañana' : `Se cobra en ${formatearTextoDias(cobro)}`;
+  if (estado === 'depositar') return vence === 0 ? 'Último día para depositar' : `${cobro === 0 ? 'Se cobra hoy' : `Quedan ${formatearTextoDias(vence)}`}`;
+  if (estado === 'sin_confirmar') return `Venció hace ${formatearTextoDias(-vence)}`;
+  return '';
+};
+const nombreComprobanteCompra = (cargo = {}) => (cargo.numeroComprobanteProveedor
+  ? `${/^[abcm]$/i.test(cargo.tipoComprobanteProveedor || '') || !cargo.tipoComprobanteProveedor ? `Factura ${cargo.tipoComprobanteProveedor || ''}`.trim() : cargo.tipoComprobanteProveedor} ${cargo.numeroComprobanteProveedor}`
+  : (cargo.remitoProveedor ? `Remito ${cargo.remitoProveedor}` : `Compra PC-${cargo.numero || '000000'}`));
+// Dígito verificador del CUIT: detecta un número mal copiado.
+const cuitValido = (valor = '') => {
+  const d = String(valor).replace(/\D/g, '');
+  if (d.length !== 11) return false;
+  const resto = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((acc, peso, i) => acc + peso * Number(d[i]), 0) % 11;
+  return (resto === 0 ? 0 : 11 - resto) === Number(d[10]);
+};
 const textoVencimiento = (fecha = '') => {
   const dias = diasEntreFechasInput(obtenerFechaInputLocal(), fecha);
   if (dias === null) return '';
@@ -5299,6 +5398,110 @@ const SFBarras = ({ filas = [], formato = 'dinero', vacio = 'Sin datos en el per
         );
       })}
     </ul>
+  );
+};
+
+// Piezas de la pantalla de Ajustes. Van afuera del componente principal para que
+// los campos no pierdan el foco al escribir.
+const GrupoAjuste = ({ titulo = '', children }) => (
+  <section className="sf-aj-grupo">
+    {titulo && <h3>{titulo}</h3>}
+    <div className="sf-aj-tarjeta">{children}</div>
+  </section>
+);
+const FilaAjuste = ({ icono: Icono = null, titulo, detalle = '', children = null, ancha = false }) => (
+  <div className={`sf-aj-fila ${ancha ? 'is-ancha' : ''}`}>
+    <span className="sf-aj-fila-icono">{Icono && <Icono size={18} />}</span>
+    <div className="sf-aj-fila-texto"><strong>{titulo}</strong>{detalle && <small>{detalle}</small>}</div>
+    {children !== null && <div className="sf-aj-fila-control">{children}</div>}
+  </div>
+);
+// En lectura se ve el dato como texto; al editar aparece la caja para escribir.
+const CampoAjuste = ({ editando = false, valor = '', onCambio, tipo = 'text', etiqueta = '', sufijo = '', mostrar = null, vacio = 'Sin cargar', ...resto }) => {
+  if (!editando) {
+    const texto = mostrar !== null ? mostrar : (String(valor ?? '').trim() ? `${valor}${sufijo ? ` ${sufijo}` : ''}` : '');
+    return <span className={`sf-aj-valor ${texto ? '' : 'is-vacio'}`}>{texto || vacio}</span>;
+  }
+  return <span className={`sf-aj-campo ${sufijo ? 'con-sufijo' : ''}`}><input type={tipo} aria-label={etiqueta} value={valor ?? ''} onChange={(e) => onCambio(e.target.value)} {...resto} />{sufijo && <em>{sufijo}</em>}</span>;
+};
+// Mientras se escribe guarda el texto tal cual: así se puede borrar y poner otro número.
+const NumeroAjuste = ({ valor, onCambio, ...resto }) => {
+  const [texto, setTexto] = useState(null);
+  return <CampoAjuste {...resto} tipo="number" valor={texto ?? valor} onFocus={() => setTexto(String(valor ?? ''))} onBlur={() => setTexto(null)} onCambio={(v) => { setTexto(v); if (v !== '') onCambio(v); }} />;
+};
+const InterruptorAjuste = ({ activo = false, editando = true, onCambio, etiqueta = '' }) => (
+  <label className={`sf-aj-interruptor ${activo ? 'is-on' : ''} ${editando ? '' : 'is-lectura'}`}>
+    <span>{activo ? 'Activado' : 'Desactivado'}</span>
+    <input type="checkbox" role="switch" aria-label={etiqueta} checked={Boolean(activo)} disabled={!editando} onChange={(e) => onCambio(e.target.checked)} />
+    <i aria-hidden="true" />
+  </label>
+);
+const SECCIONES_AJUSTES = [
+  { grupo: 'Empresa', items: [
+    { clave: 'negocio', nombre: 'Negocio', icono: Store, detalle: 'Los datos que salen en comprobantes, presupuestos y mensajes.' },
+    { clave: 'cobro', nombre: 'Datos de cobro', icono: Banknote, detalle: 'Se agregan solos al recordatorio de WhatsApp de cuenta corriente.' },
+    { clave: 'tarjetas', nombre: 'Tarjetas y planes', icono: CreditCard, detalle: 'Tarjetas, cuotas y descuentos que se ofrecen en el punto de ventas.' },
+    { clave: 'recargos', nombre: 'Recargos por mora', icono: Percent, detalle: 'Qué pasa con los remitos que no se pagan a tiempo.' },
+    { clave: 'arca', nombre: 'Facturación ARCA', icono: Receipt, detalle: 'Facturas, notas de crédito y de débito electrónicas.' }
+  ] },
+  { grupo: 'Uso diario', items: [
+    { clave: 'inventario', nombre: 'Inventario', icono: Package, detalle: 'Avisos de costos viejos y app de stock para el celular.' },
+    { clave: 'historialCaja', nombre: 'Caja', icono: History, detalle: 'Quién puede ver el historial de caja.' },
+    { clave: 'accesos', nombre: 'Usuarios', icono: Users, detalle: 'Quién entra al sistema y con qué permisos.' }
+  ] },
+  { grupo: 'Sistema', items: [
+    { clave: 'backup', nombre: 'Copia de seguridad', icono: Download, detalle: 'Cuentas corrientes e inventario en archivos que se leen sin el sistema.' },
+    { clave: 'diagnostico', nombre: 'Diagnóstico', icono: Info, detalle: 'Datos técnicos para soporte.' },
+    { clave: 'actualizaciones', nombre: 'Novedades', icono: RefreshCw, detalle: '' }
+  ] }
+];
+
+// Colores de los gráficos de torta, siempre en este orden; «Otros» va en gris.
+const COLORES_TORTA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+const COLOR_TORTA_OTROS = '#8a9695';
+// Deja las 5 partes más grandes y junta el resto. Solo entran valores positivos.
+const armarPartesTorta = (filas = []) => {
+  const positivas = (filas || []).map((fila) => ({ ...fila, valor: Number(fila.valor) || 0 })).filter((fila) => fila.valor > 0.009).sort((a, b) => b.valor - a.valor);
+  const total = positivas.reduce((acc, fila) => acc + fila.valor, 0);
+  const corte = positivas.length > 6 ? 5 : positivas.length;
+  const partes = positivas.slice(0, corte).map((fila, i) => ({ ...fila, color: COLORES_TORTA[i] || COLOR_TORTA_OTROS }));
+  const resto = positivas.slice(corte);
+  if (resto.length) partes.push({ clave: 'otros', etiqueta: `Otros (${resto.length})`, valor: resto.reduce((acc, fila) => acc + fila.valor, 0), color: COLOR_TORTA_OTROS });
+  return { total, partes: partes.map((parte) => ({ ...parte, pct: total > 0 ? (parte.valor / total) * 100 : 0 })) };
+};
+const puntosAnillo = (desde, hasta, cx, cy, radio, interno) => {
+  const pasos = Math.max(2, Math.ceil((hasta - desde) * 90));
+  const punto = (t, rr) => { const a = t * 2 * Math.PI - Math.PI / 2; return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]; };
+  const afuera = Array.from({ length: pasos + 1 }, (_, i) => punto(desde + ((hasta - desde) * i) / pasos, radio));
+  const adentro = Array.from({ length: pasos + 1 }, (_, i) => punto(hasta - ((hasta - desde) * i) / pasos, interno));
+  return [...afuera, ...adentro];
+};
+const porcentajeTorta = (pct) => `${pct < 0.1 ? '<0,1' : pct.toFixed(1).replace('.', ',')}%`;
+const SFTorta = ({ filas = [], vacio = 'Sin datos en el período.' }) => {
+  const [activa, setActiva] = useState('');
+  const { total, partes } = armarPartesTorta(filas);
+  if (!partes.length) return <p className="sf-chart-empty">{vacio}</p>;
+  let acumulado = 0;
+  const elegida = partes.find((parte) => parte.clave === activa);
+  return (
+    <div className="sf-torta" onMouseLeave={() => setActiva('')}>
+      <div className="sf-torta-grafico">
+        <svg viewBox="0 0 100 100" role="img" aria-label={partes.map((parte) => `${parte.etiqueta} ${porcentajeTorta(parte.pct)}`).join(', ')}>
+          {partes.map((parte) => {
+            const desde = acumulado; acumulado += parte.valor / total;
+            return <polygon key={parte.clave} points={puntosAnillo(desde, acumulado, 50, 50, 48, 31).map((q) => q.map((n) => n.toFixed(2)).join(',')).join(' ')} fill={parte.color} opacity={elegida && elegida.clave !== parte.clave ? 0.3 : 1} onMouseEnter={() => setActiva(parte.clave)} />;
+          })}
+        </svg>
+        <div className="sf-torta-centro"><strong>{elegida ? porcentajeTorta(elegida.pct) : formatearDinero(total).replace(/,\d{2}$/, '')}</strong><span>{elegida ? elegida.etiqueta : 'Total'}</span></div>
+      </div>
+      <ul>
+        {partes.map((parte) => (
+          <li key={parte.clave} className={elegida?.clave === parte.clave ? 'is-activa' : ''} onMouseEnter={() => setActiva(parte.clave)}>
+            <i style={{ background: parte.color }} /><span title={parte.etiqueta}>{parte.etiqueta}</span><b>{porcentajeTorta(parte.pct)}</b><em>{formatearDinero(parte.valor)}</em>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 
@@ -6428,6 +6631,7 @@ function AppInterna() {
   const [configuracion, setConfiguracion] = useState(CONFIG_DEFAULT);
   const [configuracionPersistida, setConfiguracionPersistida] = useState(CONFIG_DEFAULT);
   const [editandoConfiguracion, setEditandoConfiguracion] = useState(false);
+  const [guardadoConfiguracion, setGuardadoConfiguracion] = useState('');
   // Resultado visible de "Probar conexión" con ARCA: el cartel se va solo y no
   // deja ver qué contestó el servidor.
   const [pruebaArca, setPruebaArca] = useState({ estado: 'inicial' });
@@ -6512,7 +6716,6 @@ function AppInterna() {
 	        ], termino);
       });
   }, [busquedaPlanesTarjetaConfiguracion, tarjetasPlanesConfiguracion]);
-  const [gestionAccesosAbierta, setGestionAccesosAbierta] = useState(true);
   const [usuarios, setUsuarios] = useState([]);
   const [filtrosDevoluciones, setFiltrosDevoluciones] = useState({ busqueda: '', destino: 'todos', desde: '', hasta: '', buscarRemito: '' });
   const [caja, setCaja] = useState({ estado: 'cerrada', efectivoInicial: 0, chequesInicial: 0, fechaApertura: null });
@@ -6704,7 +6907,14 @@ function AppInterna() {
     if (modalActivo !== 'punto_venta' && asignacionVendedorPuntoVentaAbierta) setAsignacionVendedorPuntoVentaAbierta(false);
   }, [modalActivo, asignacionVendedorPuntoVentaAbierta]);
   const [busquedaRastreoCheques, setBusquedaRastreoCheques] = useState('');
-  const [filtroEstadoRastreoCheques, setFiltroEstadoRastreoCheques] = useState('todos');
+  const [filtroEstadoRastreoCheques, setFiltroEstadoRastreoCheques] = useState('en_mano');
+  const [tipoRastreoCheques, setTipoRastreoCheques] = useState('');
+  const [ordenRastreoCheques, setOrdenRastreoCheques] = useState({ campo: 'fechaCobro', asc: true });
+  const [chequeActivoId, setChequeActivoId] = useState('');
+  const [chequesMarcados, setChequesMarcados] = useState([]);
+  const [accionCheque, setAccionCheque] = useState(null);
+  const [edicionCheque, setEdicionCheque] = useState(null);
+  const [fotoCheque, setFotoCheque] = useState(null);
   const [rastreoVista, setRastreoVista] = useState('cartera');
   const [filtroInformeEntregados, setFiltroInformeEntregados] = useState({ proveedor: '', desde: '', hasta: '' });
   const [busquedaAvanzada, setBusquedaAvanzada] = useState({ tipo: 'cliente', texto: '' });
@@ -6724,7 +6934,6 @@ function AppInterna() {
   const [cantidadesReponer, setCantidadesReponer] = useState({});
   const [minimosNuevos, setMinimosNuevos] = useState({});
   const [guardandoMinimos, setGuardandoMinimos] = useState(false);
-  const [rastreoChequesAbiertos, setRastreoChequesAbiertos] = useState({});
 
   const [formData, setFormData] = useState({ monto: '', efectivo: '', cheques: '', tieneCheques: false, descripcion: '', metodoPago: 'efectivo', detallesPago: {}, impactaCajaReportes: true });
   const [montoCierreReal, setMontoCierreReal] = useState('');
@@ -7101,8 +7310,6 @@ function AppInterna() {
   // Cliente cuya cuenta se está mostrando en la pantalla del cliente.
   const [cuentaEnDisplay, setCuentaEnDisplay] = useState('');
   const [busquedaProveedores, setBusquedaProveedores] = useState('');
-  const [busquedaCuentaProveedor, setBusquedaCuentaProveedor] = useState('');
-  const [mostrarSugerenciasCuentaProveedor, setMostrarSugerenciasCuentaProveedor] = useState(false);
   const [selectorProveedoresCuentaAbierto, setSelectorProveedoresCuentaAbierto] = useState(false);
   const [busquedaSelectorProveedoresCuenta, setBusquedaSelectorProveedoresCuenta] = useState('');
   const [proveedorCuentaSeleccionado, setProveedorCuentaSeleccionado] = useState(null);
@@ -7318,6 +7525,11 @@ function AppInterna() {
   const [formMarca, setFormMarca] = useState(FORM_MARCA_VACIO);
   const [marcaAEditar, setMarcaAEditar] = useState(null);
   const [seccionProveedoresActiva, setSeccionProveedoresActiva] = useState('proveedores');
+  const [filtroProveedores, setFiltroProveedores] = useState('todos');
+  const [ordenProveedores, setOrdenProveedores] = useState({ campo: 'saldo', asc: false });
+  const [proveedorFichaClave, setProveedorFichaClave] = useState('');
+  const [filtroCuentaProveedor, setFiltroCuentaProveedor] = useState('todo');
+  const [movProveedorAbierto, setMovProveedorAbierto] = useState('');
   const [mostrarSugerenciasClientePresupuesto, setMostrarSugerenciasClientePresupuesto] = useState(false);
   const [presupuestoSeleccionado, setPresupuestoSeleccionado] = useState(null);
   const [presupuestosSubvista, setPresupuestosSubvista] = useState('listado');
@@ -7347,6 +7559,8 @@ function AppInterna() {
   const guardandoPuntoVentaRef = useRef(false);
   const operacionCajaRef = useRef(null);
   const configuracionSnapshotRef = useRef(false);
+  const edicionConfiguracionRef = useRef({ editando: false, base: CONFIG_DEFAULT });
+  edicionConfiguracionRef.current = { editando: editandoConfiguracion, base: configuracionPersistida };
   const cajaSnapshotRef = useRef(false);
   const ultimaCajaPersistidaRef = useRef(null);
   const proteccionAccionesRef = useRef({ elemento: null, formulario: null, instante: 0 });
@@ -7459,7 +7673,8 @@ function AppInterna() {
     tipo: opciones.tipo || 'info',
     titulo: opciones.titulo || 'Notificación',
     mensaje,
-    confirmar: false,
+    // Las preguntas llevan Cancelar siempre: sin él, «Eliminar» no tenía vuelta atrás.
+    confirmar: opciones.tipo === 'confirm',
     textoAceptar: opciones.textoAceptar || 'Aceptar'
   });
 
@@ -7666,7 +7881,11 @@ function AppInterna() {
         if (d.exists()) {
           if (d.metadata?.fromCache && configuracionSnapshotRef.current) return;
           const configDB = { ...CONFIG_DEFAULT, ...d.data() };
-          setConfiguracion(configDB);
+          // Si justo se está editando, entra lo nuevo pero se conserva lo que ya se escribió.
+          const { editando, base } = edicionConfiguracionRef.current;
+          setConfiguracion((prev) => (editando
+            ? { ...configDB, ...Object.fromEntries(Object.entries(prev || {}).filter(([clave, valor]) => JSON.stringify(valor) !== JSON.stringify(base?.[clave]))) }
+            : configDB));
           setConfiguracionPersistida(configDB);
           configuracionSnapshotRef.current = true;
         } else {
@@ -8382,7 +8601,9 @@ function AppInterna() {
 
     // Serie por día (o por mes si el rango es largo) para el gráfico de evolución.
     const serieEvolucion = (() => {
-      const dias = Math.max(1, Math.ceil((fin - inicio) / (24 * 60 * 60 * 1000)));
+      // Con «Todo el histórico» el rango arranca en 1970: se mide desde el primer movimiento.
+      const primera = movsFiltrados.reduce((min, m) => { const t = new Date(m?.fecha || 0).getTime(); return t > 0 && t < min ? t : min; }, fin.getTime());
+      const dias = Math.max(1, Math.ceil((fin - Math.max(inicio.getTime(), primera)) / (24 * 60 * 60 * 1000)));
       const agruparPorMes = dias > 92;
       const mapa = new Map();
       movsFiltrados.forEach((m) => {
@@ -8394,7 +8615,18 @@ function AppInterna() {
         const punto = mapa.get(clave) || { clave, ventas: 0, egresos: 0 };
         const monto = Math.max(0, parseNumeroBasico(m?.monto) || 0);
         if (m.tipo === 'venta') punto.ventas += obtenerSignoPuntoVenta(m) * monto;
-        if (m.tipo === 'gasto' || m.tipo === 'retiro_caja') punto.egresos += monto;
+        // El pago a proveedor se suma abajo, desde su registro: acá sería dos veces.
+        const pagoId = textoSeguroTrim(m?.pagoProveedorId || m?.detallesPago?.pagoProveedorId, '');
+        if ((m.tipo === 'gasto' || m.tipo === 'retiro_caja') && !(pagoId && pagosProveedorIdsReporte.has(pagoId))) punto.egresos += monto;
+        mapa.set(clave, punto);
+      });
+      pagosProveedoresReporte.forEach((pago) => {
+        const fecha = new Date(pago?.fecha || pago?.fechaCreacion || 0);
+        if (Number.isNaN(fecha.getTime())) return;
+        const mes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+        const clave = agruparPorMes ? mes : `${mes}-${String(fecha.getDate()).padStart(2, '0')}`;
+        const punto = mapa.get(clave) || { clave, ventas: 0, egresos: 0 };
+        punto.egresos += Math.max(0, parseNumeroBasico(pago?.monto) || 0);
         mapa.set(clave, punto);
       });
       return {
@@ -8731,7 +8963,7 @@ function AppInterna() {
   useEffect(() => { setReporteMovPagina(1); }, [reporteTipo, reporteTiempo, reporteMesSeleccionado, reporteFechaDesdeReporte, reporteFechaHastaReporte]);
 
   const construirDetalleIndicadorReporte = (clave) => {
-    const periodo = `Período: ${formatearFecha(datosReporte.inicio)} al ${formatearFecha(datosReporte.fin)}`;
+    const periodo = `Período: ${rangoReporteTexto()}`;
     const movimientosOrdenados = [...(datosReporte.movimientos || [])].sort((a, b) => new Date(a.fecha || 0) - new Date(b.fecha || 0));
     const tipoMovimiento = (mov) => {
       const esProveedor = mov?.tipo === 'gasto' && Boolean(mov?.pagoProveedorId || mov?.detallesPago?.origen === 'pago_proveedor' || normalizarTextoBusqueda(mov?.categoria || '').includes('pago a proveedor'));
@@ -8909,6 +9141,7 @@ function AppInterna() {
     });
   };
 
+  const hoyInput = obtenerFechaInputLocal();
   const obtenerRegistrosRastreoCheques = useMemo(() => {
     // Un cheque entregado queda registrado en el pago al proveedor (pagos_proveedores.chequesRecibidosIds).
     // Se toma de ahí además de la marca guardada en el cheque, para que figure aunque esa marca no se haya podido escribir.
@@ -8929,9 +9162,10 @@ function AppInterna() {
           detalles.cliente,
           textoSeguroTrim(recibo.clienteNombre, textoSeguroTrim(clienteDoc?.nombre, textoSeguroTrim(detalles.clienteNombre, 'Sin cliente')))
         );
+        // En una venta el número de comprobante es el del remito, no el del cheque.
         const numeroCheque = textoSeguroTrim(
           detalles.numeroCheque,
-          textoSeguroTrim(detalles.numeroComprobante, textoSeguroTrim(detalles.comprobante, textoSeguroTrim(detalles.referencia, '')))
+          mov.tipo === 'venta' ? '' : textoSeguroTrim(detalles.numeroComprobante, textoSeguroTrim(detalles.comprobante, textoSeguroTrim(detalles.referencia, '')))
         );
         const itemsAplicados = Array.isArray(recibo.itemsAplicados) ? recibo.itemsAplicados : [];
         const remitosProveedorTexto = textoSeguroTrim(detalles.pedidoCompraNumero, Array.isArray(detalles.pedidoCompraIds) && detalles.pedidoCompraIds.length ? detalles.pedidoCompraIds.join(', ') : '');
@@ -8940,14 +9174,20 @@ function AppInterna() {
           : textoSeguroTrim(remitosProveedorTexto, textoSeguroTrim(detalles.numeroComprobante, textoSeguroTrim(mov.descripcion, '')));
         const adjuntos = obtenerAdjuntosChequeMovimiento(mov);
         const fechaCobroValor = textoSeguroTrim(detalles.fechaCobro, textoSeguroTrim(recibo.fechaCobro, ''));
-        const fechaCobroDate = fechaCobroValor ? new Date(`${fechaCobroValor}T23:59:59`) : null;
-        const fechaVencimientoDate = fechaCobroDate && !Number.isNaN(fechaCobroDate.getTime()) ? new Date(fechaCobroDate.getTime() + (30 * MS_POR_DIA)) : null;
-        const diasHastaCobro = fechaCobroDate && !Number.isNaN(fechaCobroDate.getTime()) ? Math.max(0, Math.ceil((fechaCobroDate.getTime() - Date.now()) / MS_POR_DIA)) : null;
-        const diasHastaVencimiento = fechaVencimientoDate && !Number.isNaN(fechaVencimientoDate.getTime()) ? Math.ceil((fechaVencimientoDate.getTime() - Date.now()) / MS_POR_DIA) : null;
-        const vencido = diasHastaVencimiento !== null && diasHastaVencimiento < 0;
+        // Los días se cuentan por fecha, no por hora: el que se cobra hoy da 0.
+        const fechaCobroOk = esFechaInputValida(fechaCobroValor);
+        const fechaVencimiento = fechaCobroOk ? sumarDiasAFechaInput(fechaCobroValor, DIAS_PRESENTACION_CHEQUE) : '';
+        const diasHastaCobro = fechaCobroOk ? diasEntreFechasInput(hoyInput, fechaCobroValor) : null;
+        const diasHastaVencimiento = fechaCobroOk ? diasEntreFechasInput(hoyInput, fechaVencimiento) : null;
         const pagoEntrega = pagoPorCheque.get(mov.id) || null;
         const entregadoProveedor = Boolean(detalles.entregadoAProveedor || detalles.proveedorEntregaId || pagoEntrega);
-        const estadoCheque = detalles.estadoChequeManual === 'cobrado' ? 'Cobrado' : (entregadoProveedor ? 'Entregado a proveedor' : (vencido ? 'Depositado' : 'Disponible'));
+        // Nunca se da por depositado un cheque solo porque pasó el tiempo.
+        const manual = ['depositado', 'cobrado', 'rechazado'].includes(detalles.estadoChequeManual) ? detalles.estadoChequeManual : '';
+        const estado = ['cobrado', 'rechazado'].includes(manual) ? manual
+          : entregadoProveedor ? 'entregado'
+            : manual || (diasHastaVencimiento !== null && diasHastaVencimiento < 0 ? 'sin_confirmar'
+              : (diasHastaCobro !== null && diasHastaCobro <= 0 ? 'depositar' : 'cartera'));
+        const historial = Array.isArray(detalles.historialCheque) ? detalles.historialCheque : [];
         const aplicacionesEntrega = Array.isArray(pagoEntrega?.aplicacionesComprobantes) ? pagoEntrega.aplicacionesComprobantes : [];
         const remitosEntregaTexto = aplicacionesEntrega.length
           ? aplicacionesEntrega.map((aplicacion) => `${aplicacion.comprobante || aplicacion.pedidoCompraNumero || '-'} (${formatearDinero(Number(aplicacion.montoAplicado || 0))})`).join(', ')
@@ -8969,12 +9209,14 @@ function AppInterna() {
           fechaEntrega: textoSeguroTrim(detalles.fechaEntregaProveedor, textoSeguroTrim(pagoEntrega?.fecha, '')),
           remitosEntregaTexto,
           pagoProveedorId: textoSeguroTrim(detalles.pagoProveedorId, textoSeguroTrim(pagoEntrega?.id, '')),
-          diasRestantes: diasHastaCobro,
+          cuit: textoSeguroTrim(detalles.cuitEmisor, ''),
           diasHastaCobro,
           diasHastaVencimiento,
-          fechaVencimiento: fechaVencimientoDate ? fechaVencimientoDate.toISOString() : '',
-          estadoCheque,
-          cobradoManualmente: detalles.estadoChequeManual === 'cobrado',
+          fechaVencimiento,
+          estado,
+          estadoManual: manual,
+          estadoCheque: ESTADOS_CHEQUE[estado],
+          historial: historial.length || !manual ? historial : [{ estado: manual, fecha: textoSeguroTrim(detalles.fechaCobroManual, '').slice(0, 10) }],
           monto: Math.max(0, Number(mov.monto || recibo.cobroTotal || 0)),
           descripcion: textoSeguroTrim(mov.descripcion, 'Cheque recibido'),
           remitosTexto,
@@ -8983,39 +9225,61 @@ function AppInterna() {
         };
       })
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
-  }, [movimientos, clientes, pagosProveedores]);
+  }, [movimientos, clientes, pagosProveedores, hoyInput]);
 
-  const claseEstadoRastreoCheque = (registro) => (
-    registro?.estadoCheque === 'Entregado a proveedor' ? 'entregado'
-      : (['Depositado', 'Cobrado'].includes(registro?.estadoCheque) ? 'depositado' : 'vigente')
-  );
+  // Mismo número y mismo banco en dos cobros: casi siempre es el mismo cheque cargado dos veces.
+  const chequesRepetidos = useMemo(() => {
+    const vistos = new Map();
+    obtenerRegistrosRastreoCheques.forEach((registro) => {
+      const numero = String(registro.numeroCheque || '').replace(/\D/g, '').replace(/^0+/, '');
+      if (!numero) return;
+      const clave = `${numero}|${normalizarTextoBusqueda(registro.banco)}`;
+      vistos.set(clave, [...(vistos.get(clave) || []), registro.id]);
+    });
+    return new Set(Array.from(vistos.values()).filter((ids) => ids.length > 1).flat());
+  }, [obtenerRegistrosRastreoCheques]);
 
   const registrosRastreoChequesFiltrados = useMemo(() => {
     const query = textoSeguroTrim(busquedaRastreoChequesDiferida, '');
+    const { campo, asc } = ordenRastreoCheques;
+    const valor = (registro) => (campo === 'monto' ? registro.monto : campo === 'cliente' ? normalizarTextoBusqueda(registro.clienteNombre) : campo === 'fecha' ? new Date(registro.fecha).getTime() : registro.fechaCobro);
     return obtenerRegistrosRastreoCheques.filter((registro) => {
-      if (filtroEstadoRastreoCheques !== 'todos' && claseEstadoRastreoCheque(registro) !== filtroEstadoRastreoCheques) return false;
-      if (!query) return true;
-      return coincideBusquedaCompuesta([
-        registro.numeroCheque,
-        registro.clienteNombre,
-        registro.titular,
-        registro.banco,
-        registro.descripcion,
-        registro.remitosTexto,
-        formatearDinero(registro.monto)
-      ], query);
+      if (tipoRastreoCheques && registro.tipo !== tipoRastreoCheques) return false;
+      // Al buscar se mira en todos los estados: si no, un cheque cobrado parece no existir.
+      if (query) {
+        return coincideBusquedaCompuesta([
+          registro.numeroCheque, registro.clienteNombre, registro.titular, registro.cuit, registro.banco, registro.proveedorEntrega,
+          registro.descripcion, registro.remitosTexto, registro.estadoCheque, formatearDinero(registro.monto)
+        ], query);
+      }
+      if (filtroEstadoRastreoCheques === 'todos') return true;
+      if (filtroEstadoRastreoCheques === 'en_mano') return ['cartera', 'depositar'].includes(registro.estado);
+      return registro.estado === filtroEstadoRastreoCheques;
+    }).sort((a, b) => {
+      const x = valor(a); const y = valor(b);
+      if (x === y) return new Date(b.fecha) - new Date(a.fecha);
+      if (x === '' || y === '') return x === '' ? 1 : -1;
+      return (x > y ? 1 : -1) * (asc ? 1 : -1);
     });
-  }, [obtenerRegistrosRastreoCheques, busquedaRastreoChequesDiferida, filtroEstadoRastreoCheques]);
+  }, [obtenerRegistrosRastreoCheques, busquedaRastreoChequesDiferida, filtroEstadoRastreoCheques, tipoRastreoCheques, ordenRastreoCheques]);
 
   const resumenRastreoCheques = useMemo(() => {
-    const resumen = { total: 0, importe: 0, vigente: { cantidad: 0, importe: 0 }, depositado: { cantidad: 0, importe: 0 }, entregado: { cantidad: 0, importe: 0 } };
+    const resumen = Object.fromEntries(['todos', 'en_mano', ...Object.keys(ESTADOS_CHEQUE)].map((clave) => [clave, { cantidad: 0, importe: 0 }]));
+    const agenda = [
+      { clave: 'ya', etiqueta: 'Hoy o antes', hasta: 0 }, { clave: 'd7', etiqueta: 'En 7 días', hasta: 7 }, { clave: 'd15', etiqueta: '8 a 15 días', hasta: 15 },
+      { clave: 'd30', etiqueta: '16 a 30 días', hasta: 30 }, { clave: 'd60', etiqueta: '31 a 60 días', hasta: 60 }, { clave: 'mas', etiqueta: 'Más de 60', hasta: Infinity }
+    ].map((tramo) => ({ ...tramo, importe: 0, cantidad: 0 }));
+    let proximoVencimiento = null;
     obtenerRegistrosRastreoCheques.forEach((registro) => {
-      const clase = claseEstadoRastreoCheque(registro);
-      const monto = Math.max(0, Number(registro?.monto || 0));
-      resumen.total += 1; resumen.importe += monto;
-      resumen[clase].cantidad += 1; resumen[clase].importe += monto;
+      const enMano = ['cartera', 'depositar'].includes(registro.estado);
+      ['todos', registro.estado, enMano && 'en_mano'].filter(Boolean).forEach((clave) => { resumen[clave].cantidad += 1; resumen[clave].importe += registro.monto; });
+      if (enMano && registro.diasHastaCobro !== null) {
+        const tramo = agenda.find((t) => registro.diasHastaCobro <= t.hasta);
+        tramo.importe += registro.monto; tramo.cantidad += 1;
+      }
+      if (registro.estado === 'depositar' && (proximoVencimiento === null || registro.diasHastaVencimiento < proximoVencimiento)) proximoVencimiento = registro.diasHastaVencimiento;
     });
-    return resumen;
+    return { ...resumen, agenda, proximoVencimiento };
   }, [obtenerRegistrosRastreoCheques]);
 
   const informeChequesEntregados = useMemo(() => {
@@ -9111,10 +9375,9 @@ function AppInterna() {
 
   const chequesDisponiblesParaPagoProveedor = useMemo(() => (
     obtenerRegistrosRastreoCheques.filter((registro) => {
-      const fechaCobro = registro.fechaCobro ? new Date(`${registro.fechaCobro}T23:59:59`) : null;
-      const vigente = !fechaCobro || Number.isNaN(fechaCobro.getTime()) || fechaCobro.getTime() >= Date.now();
+      // Hasta 30 días después de la fecha de cobro el cheque todavía se puede entregar.
       const seleccionadoActual = (formPagoProveedor?.chequesRecibidosIds || []).includes(registro.id);
-      return vigente && registro.monto > 0 && (!registro.entregadoAProveedor || seleccionadoActual);
+      return registro.monto > 0 && (seleccionadoActual || ['cartera', 'depositar'].includes(registro.estado));
     })
   ), [obtenerRegistrosRastreoCheques, formPagoProveedor?.chequesRecibidosIds]);
 
@@ -9126,19 +9389,94 @@ function AppInterna() {
     ], query));
   }, [chequesDisponiblesParaPagoProveedor, busquedaChequesPagoProveedor]);
 
-  const cambiarEstadoChequeManual = async (registro = null, cobrado = true) => {
-    if (!registro?.movimiento?.id) return;
-    const detalles = { ...(registro.movimiento.detallesPago || {}) };
-    if (cobrado) {
-      detalles.estadoChequeManual = 'cobrado';
-      detalles.fechaCobroManual = new Date().toISOString();
-    } else {
-      delete detalles.estadoChequeManual;
-      delete detalles.fechaCobroManual;
-    }
-    await updateDoc(doc(db, 'movimientos', registro.movimiento.id), { detallesPago: limpiarDatoFirestore(detalles) });
+  const accionesPosiblesCheque = (registro) => [
+    ['cartera', 'depositar', 'sin_confirmar'].includes(registro?.estado) && 'depositado',
+    !['cobrado', 'rechazado'].includes(registro?.estado) && 'cobrado',
+    !['rechazado'].includes(registro?.estado) && 'rechazado',
+    registro?.estadoManual && 'deshacer'
+  ].filter(Boolean);
+  const abrirAccionCheque = (tipo, registros = []) => {
     setMenuContextualCheque(null);
-    await notificarSistema(cobrado ? 'El cheque fue marcado como cobrado manualmente.' : 'Se deshizo el estado cobrado del cheque.', { tipo: 'success', titulo: 'Estado actualizado' });
+    setAccionCheque({ tipo, registros, fecha: obtenerFechaInputLocal(), detalle: '', guardando: false });
+  };
+  // «deshacer» vuelve al estado anterior; el resto agrega un paso al historial.
+  const guardarAccionCheque = async (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!accionCheque || accionCheque.guardando) return;
+    const { tipo, registros, fecha, detalle } = accionCheque;
+    if (tipo !== 'deshacer' && (!esFechaInputValida(fecha) || fecha > obtenerFechaInputLocal())) {
+      await notificarSistema('La fecha no puede ser posterior a hoy.', { tipo: 'warning', titulo: 'Revisá la fecha' });
+      return;
+    }
+    setAccionCheque((prev) => ({ ...prev, guardando: true }));
+    try {
+      await Promise.all(registros.map((registro) => {
+        const detalles = { ...(registro.movimiento.detallesPago || {}) };
+        const historial = tipo === 'deshacer'
+          ? registro.historial.slice(0, -1)
+          : [...registro.historial, { estado: tipo, fecha, detalle: textoSeguroTrim(detalle, ''), usuario: usuarioActual?.nombre || usuarioActual?.username || '' }];
+        const actual = historial[historial.length - 1] || null;
+        detalles.historialCheque = historial;
+        if (actual) detalles.estadoChequeManual = actual.estado; else delete detalles.estadoChequeManual;
+        if (actual?.estado === 'cobrado') detalles.fechaCobroManual = actual.fecha; else delete detalles.fechaCobroManual;
+        return updateDoc(doc(db, 'movimientos', registro.id), { detallesPago: limpiarDatoFirestore(detalles) });
+      }));
+      setAccionCheque(null);
+      setChequesMarcados([]);
+    } catch (error) {
+      console.error('No se pudo cambiar el estado del cheque', error);
+      setAccionCheque((prev) => (prev ? { ...prev, guardando: false } : prev));
+      await notificarSistema('No se pudo guardar el cambio. Revisá la conexión e intentá de nuevo.', { tipo: 'error', titulo: 'Cheque sin cambios' });
+    }
+  };
+
+  const guardarDatosCheque = async (e) => {
+    e.preventDefault();
+    if (!edicionCheque || edicionCheque.guardando) return;
+    const { registro, numeroCheque, banco, emisor, cuitEmisor, fechaEmision, fechaCobro } = edicionCheque;
+    if (fechaEmision && fechaCobro && fechaCobro < fechaEmision) {
+      await notificarSistema('La fecha de cobro no puede ser anterior a la de emisión.', { tipo: 'warning', titulo: 'Revisá las fechas' });
+      return;
+    }
+    setEdicionCheque((prev) => ({ ...prev, guardando: true }));
+    try {
+      await updateDoc(doc(db, 'movimientos', registro.id), { detallesPago: limpiarDatoFirestore({ ...(registro.movimiento.detallesPago || {}), numeroCheque: numeroCheque.trim(), banco: banco.trim(), emisor: emisor.trim(), cuitEmisor: cuitEmisor.trim(), fechaEmision, fechaCobro }) });
+      setEdicionCheque(null);
+    } catch (error) {
+      console.error('No se pudieron guardar los datos del cheque', error);
+      setEdicionCheque((prev) => (prev ? { ...prev, guardando: false } : prev));
+      await notificarSistema('No se pudieron guardar los datos del cheque.', { tipo: 'error', titulo: 'No se guardó' });
+    }
+  };
+
+  const tituloListadoCheques = () => (textoSeguroTrim(busquedaRastreoCheques, '') ? `Búsqueda: ${busquedaRastreoCheques.trim()}` : ({ todos: 'Todos los cheques', en_mano: 'Cheques en cartera', depositar: 'Cheques para depositar' })[filtroEstadoRastreoCheques] || `Cheques: ${ESTADOS_CHEQUE[filtroEstadoRastreoCheques].toLowerCase()}`);
+  const filasListadoCheques = () => registrosRastreoChequesFiltrados.map((registro) => [
+    registro.fechaCobro ? formatearFechaInputLocal(registro.fechaCobro) : '', registro.tipo === 'echeq' ? 'E-Cheq' : 'Cheque', registro.numeroCheque, registro.banco, registro.titular, registro.cuit,
+    registro.clienteNombre, formatearFecha(registro.fecha), registro.estadoCheque, registro.proveedorEntrega
+  ]);
+  const exportarExcelListadoCheques = () => descargarCsvSimple(`cheques_${obtenerFechaInputLocal()}.csv`, [
+    ['Fecha de cobro', 'Tipo', 'N° cheque', 'Banco', 'Emisor', 'CUIT', 'Cliente', 'Recibido', 'Estado', 'Entregado a', 'Importe'],
+    ...filasListadoCheques().map((fila, i) => [...fila, numeroParaPlanilla(registrosRastreoChequesFiltrados[i].monto)])
+  ]);
+  const generarPdfListadoCheques = async () => {
+    const docPdf = crearPdfA4('landscape', { titulo: 'Cheques' });
+    const total = registrosRastreoChequesFiltrados.reduce((acc, registro) => acc + registro.monto, 0);
+    dibujarEncabezadoDocumentoApp(docPdf, { tipo: tituloListadoCheques(), numero: '', lineasDoc: [`Emitido: ${formatearFecha(new Date())} ${formatearHora(new Date())}`, `${registrosRastreoChequesFiltrados.length} cheque(s) por ${formatearDinero(total)}`.replace(/\u00a0/g, ' ')] });
+    autoTable(docPdf, {
+      startY: 44,
+      head: [['Cobro', 'Tipo', 'N° cheque', 'Banco', 'Emisor', 'CUIT', 'Cliente', 'Recibido', 'Estado', 'Entregado a', { content: 'Importe', styles: { halign: 'right' } }]],
+      body: filasListadoCheques().map((fila, i) => [...fila.map((valor) => valor || '-'), formatearDinero(registrosRastreoChequesFiltrados[i].monto).replace(/\u00a0/g, ' ')]),
+      foot: [['Total', '', '', '', '', '', '', '', '', '', { content: formatearDinero(total).replace(/\u00a0/g, ' '), styles: { halign: 'right' } }]], showFoot: 'lastPage',
+      footStyles: { fillColor: [244, 246, 247], textColor: [17, 24, 39], fontStyle: 'bold' },
+      styles: { fontSize: 8, cellPadding: 1.8, overflow: 'linebreak' }, columnStyles: { 10: { halign: 'right', overflow: 'visible' } }, rowPageBreak: 'avoid',
+      margin: { left: 10, right: 10, bottom: 14 }
+    });
+    const paginas = docPdf.getNumberOfPages();
+    for (let pagina = 1; pagina <= paginas; pagina += 1) {
+      docPdf.setPage(pagina); docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); docPdf.setTextColor(90, 100, 112);
+      docPdf.text(`Página ${pagina} de ${paginas}`, 287, 204, { align: 'right' });
+    }
+    guardarPdfConPreview(docPdf, `cheques_${obtenerFechaInputLocal()}.pdf`);
   };
 
   const generarPdfRastreoCheque = async (registro = null) => {
@@ -9162,6 +9500,10 @@ function AppInterna() {
         ['Fecha emisión', registro.fechaEmision ? formatearFecha(`${registro.fechaEmision}T12:00:00`) : '-'],
         ['Fecha cobro', registro.fechaCobro ? formatearFecha(`${registro.fechaCobro}T12:00:00`) : '-'],
         ['Importe recibido', formatearDinero(registro.monto)],
+        ['CUIT', registro.cuit || '-'],
+        ['Estado', registro.estadoCheque],
+        ...registro.historial.map((paso) => [`${ESTADOS_CHEQUE[paso.estado] || paso.estado}`, [formatearFechaInputLocal(paso.fecha), paso.detalle, paso.usuario].filter(Boolean).join(' · ')]),
+        ...(registro.entregadoAProveedor ? [['Entregado a', [registro.proveedorEntrega, registro.fechaEntrega && formatearFecha(registro.fechaEntrega), registro.remitosEntregaTexto].filter(Boolean).join(' · ')]] : []),
         ['Movimiento', registro.descripcion || '-'],
         ['Aplicación', registro.remitosTexto || '-']
       ],
@@ -9725,7 +10067,7 @@ function AppInterna() {
   // arrastra su comprobante más viejo sin cancelar.
   const reporteAntiguedadDeuda = useMemo(() => {
     const tramos = [
-      { clave: 'alDia', etiqueta: 'Por vencer (0 a 30 días)', desde: 0, hasta: 30, total: 0, clientes: 0 },
+      { clave: 'alDia', etiqueta: 'Hasta 30 días', desde: 0, hasta: 30, total: 0, clientes: 0 },
       { clave: 't31', etiqueta: '31 a 60 días', desde: 31, hasta: 60, total: 0, clientes: 0 },
       { clave: 't61', etiqueta: '61 a 90 días', desde: 61, hasta: 90, total: 0, clientes: 0 },
       { clave: 't90', etiqueta: 'Más de 90 días', desde: 91, hasta: Infinity, total: 0, clientes: 0 }
@@ -9738,9 +10080,12 @@ function AppInterna() {
       saldoAFavor += Math.max(0, Number(estado?.saldoFavor || 0));
       if (saldo <= 0.009) return;
       total += saldo;
-      const dias = Number.isFinite(Number(estado?.diasDeuda)) ? Number(estado.diasDeuda) : null;
+      // Con plazo se cuenta desde el vencimiento; sin plazo, desde la venta y se
+      // considera vencida a los 30 días.
+      const atraso = estado?.conPlazo ? estado?.diasAtraso : estado?.diasDeuda;
+      const dias = Number.isFinite(atraso) ? atraso : null;
       if (dias === null) { sinFecha += saldo; return; }
-      if (dias > 30) totalVencido += saldo;
+      if (estado?.conPlazo ? dias > 0 : dias > 30) totalVencido += saldo;
       const tramo = tramos.find((t) => dias >= t.desde && dias <= t.hasta) || tramos[tramos.length - 1];
       tramo.total += saldo; tramo.clientes += 1;
       filas.push({
@@ -11374,12 +11719,6 @@ function AppInterna() {
     }) || null;
   };
 
-  const proveedoresVisualizados = useMemo(() => {
-    return (proveedores || []).filter((prov) => {
-      return coincideBusquedaCompuesta([prov?.nombre, prov?.cuit, prov?.direccion, prov?.telefono, prov?.email, prov?.notas], busquedaProveedoresDiferida);
-    });
-  }, [proveedores, busquedaProveedores]);
-
   const obtenerPedidoCompraPorId = (pedidoId = '') => (
     (pedidosCompra || []).find((pedido) => pedido?.id === pedidoId) || null
   );
@@ -11669,12 +12008,94 @@ function AppInterna() {
     return mapa;
   }, [proveedoresConCuentaCorriente, pedidosCompra, pagosProveedores]);
 
+  // Una fila por proveedor con todo lo que hace falta para decidir a quién pagarle.
+  // Los que tienen compras o pagos pero no tienen ficha también entran: se les puede deber plata.
+  const filasProveedores = useMemo(() => {
+    const productosPorProveedor = new Map();
+    (productos || []).forEach((producto) => {
+      const claves = new Set([producto?.proveedor, ...(Array.isArray(producto?.proveedoresCostos) ? producto.proveedoresCostos : []).map((costo) => costo?.proveedor)].map((nombre) => normalizarClaveProveedorFlexible(nombre || '')).filter(Boolean));
+      claves.forEach((clave) => productosPorProveedor.set(clave, (productosPorProveedor.get(clave) || 0) + 1));
+    });
+    const fichas = new Set((proveedores || []).map((prov) => prov?.id));
+    const ahora = new Date();
+    return (proveedoresConCuentaCorriente || []).map((prov) => {
+      const estado = estadosCuentaProveedores[textoSeguroTrim(prov?.nombre, '')] || {};
+      const recibidas = (estado.cargosProcesados || []).filter((cargo) => cargo.imputableSaldo);
+      const pendientes = recibidas.filter((cargo) => Number(cargo.pendiente || 0) > 0.009)
+        .map((cargo) => ({ ...cargo, dias: diasEntreFechasInput(hoyInput, cargo.vencimientoPago) }))
+        .sort((a, b) => (a.dias === null) - (b.dias === null) || a.dias - b.dias || new Date(a.fecha) - new Date(b.fecha));
+      const suma = (lista) => lista.reduce((acc, cargo) => acc + Number(cargo.pendiente || 0), 0);
+      const meses = Array.from({ length: 6 }, (_, i) => { const d = new Date(ahora.getFullYear(), ahora.getMonth() - 5 + i, 1); return { clave: `${d.getFullYear()}-${d.getMonth()}`, etiqueta: NOMBRES_MESES[d.getMonth()].slice(0, 3).toLowerCase(), total: 0 }; });
+      let ultimaCompra = '';
+      recibidas.forEach((cargo) => {
+        const d = new Date(cargo.fecha);
+        const mes = meses.find((m) => m.clave === `${d.getFullYear()}-${d.getMonth()}`);
+        if (mes) mes.total += Number(cargo.monto || 0);
+        if (!ultimaCompra || d > new Date(ultimaCompra)) ultimaCompra = cargo.fecha;
+      });
+      return {
+        clave: normalizarTextoBusqueda(prov?.nombre || ''), prov, sinFicha: !fichas.has(prov?.id),
+        saldo: Number(estado.saldoPendiente || 0), favor: Number(estado.saldoFavor || 0), anticipos: Number(estado.totalAnticiposSinVincular || 0),
+        pendientes, vencido: suma(pendientes.filter((cargo) => cargo.dias !== null && cargo.dias < 0)),
+        proximo: pendientes.find((cargo) => cargo.dias !== null) || null,
+        ultimaCompra, meses, movimientos: (estado.movimientosDesc || []).length,
+        productos: productosPorProveedor.get(normalizarClaveProveedorFlexible(prov?.nombre || '')) || 0
+      };
+    }).filter((fila) => !fila.sinFicha || fila.movimientos > 0 || fila.anticipos > 0);
+  }, [proveedoresConCuentaCorriente, estadosCuentaProveedores, proveedores, productos, hoyInput]);
+
+  const resumenProveedores = useMemo(() => {
+    const agenda = [
+      { clave: 'vencido', etiqueta: 'Vencido', hasta: -1 }, { clave: 'd7', etiqueta: 'En 7 días', hasta: 7 }, { clave: 'd15', etiqueta: '8 a 15 días', hasta: 15 },
+      { clave: 'd30', etiqueta: '16 a 30 días', hasta: 30 }, { clave: 'mas', etiqueta: 'Más de 30', hasta: Infinity }, { clave: 'sin', etiqueta: 'Sin fecha', hasta: null }
+    ].map((tramo) => ({ ...tramo, importe: 0, cantidad: 0 }));
+    filasProveedores.forEach((fila) => fila.pendientes.forEach((cargo) => {
+      const tramo = cargo.dias === null ? agenda[5] : agenda.find((t) => t.hasta !== null && cargo.dias <= t.hasta);
+      tramo.importe += Number(cargo.pendiente || 0); tramo.cantidad += 1;
+    }));
+    const suma = (campo) => ({ importe: filasProveedores.reduce((acc, fila) => acc + fila[campo], 0), cantidad: filasProveedores.filter((fila) => fila[campo] > 0.009).length });
+    return { deuda: suma('saldo'), vencido: suma('vencido'), semana: agenda[1], favor: { importe: suma('favor').importe + suma('anticipos').importe, cantidad: filasProveedores.filter((fila) => fila.favor + fila.anticipos > 0.009).length }, agenda };
+  }, [filasProveedores]);
+
+  const filasProveedoresVisibles = useMemo(() => {
+    const { campo, asc } = ordenProveedores;
+    const valor = (fila) => (campo === 'nombre' ? fila.clave : campo === 'compra' ? (fila.ultimaCompra ? new Date(fila.ultimaCompra).getTime() : '') : campo === 'vence' ? (fila.proximo ? fila.proximo.dias : '') : fila[campo]);
+    return filasProveedores.filter((fila) => {
+      if (textoSeguroTrim(busquedaProveedoresDiferida, '')) return coincideBusquedaCompuesta([fila.prov?.nombre, fila.prov?.cuit, fila.prov?.direccion, fila.prov?.telefono, fila.prov?.email, fila.prov?.notas], busquedaProveedoresDiferida);
+      return filtroProveedores === 'deuda' ? fila.saldo > 0.009
+        : filtroProveedores === 'vencido' ? fila.vencido > 0.009
+          : filtroProveedores === 'semana' ? fila.pendientes.some((cargo) => cargo.dias !== null && cargo.dias >= 0 && cargo.dias <= 7)
+            : filtroProveedores === 'favor' ? fila.favor + fila.anticipos > 0.009
+              : filtroProveedores === 'sin_ficha' ? fila.sinFicha : true;
+    }).sort((a, b) => {
+      const x = valor(a); const y = valor(b);
+      if (x === y) return a.clave.localeCompare(b.clave, 'es');
+      if (x === '' || y === '') return x === '' ? 1 : -1;
+      return (typeof x === 'string' ? x.localeCompare(y, 'es') : x - y) * (asc ? 1 : -1);
+    });
+  }, [filasProveedores, busquedaProveedoresDiferida, filtroProveedores, ordenProveedores]);
+
+  const usoMarcas = useMemo(() => {
+    const mapa = new Map();
+    (productos || []).forEach((producto) => {
+      const clave = normalizarTextoBusqueda(producto?.marca || '');
+      if (!clave) return;
+      const uso = mapa.get(clave) || { productos: 0, proveedores: new Map() };
+      uso.productos += 1;
+      const nombre = textoSeguroTrim(producto?.proveedor, '');
+      if (nombre) uso.proveedores.set(nombre, (uso.proveedores.get(nombre) || 0) + 1);
+      mapa.set(clave, uso);
+    });
+    return mapa;
+  }, [productos]);
+
   const notificacionesBase = useMemo(() => {
     if (configuracion?.notificacionesActivas === false) return [];
     const alertas = [];
     const hoy = obtenerFechaInputLocal();
     obtenerRegistrosRastreoCheques.forEach((cheque) => {
-      if (['Depositado', 'Cobrado'].includes(cheque.estadoCheque)) return;
+      // Solo los que siguen en la mano: antes también avisaba por los entregados a proveedores.
+      if (!['cartera', 'depositar'].includes(cheque.estado)) return;
       if (cheque.fechaCobro === hoy) alertas.push({ id: `cheque-cobro-${cheque.id}`, prioridad: 'urgente', vista: 'rastreo', titulo: 'Cheque para cobrar hoy', detalle: `${cheque.clienteNombre} · ${formatearDinero(cheque.monto)}` });
       if (cheque.diasHastaVencimiento !== null && cheque.diasHastaVencimiento >= 0 && cheque.diasHastaVencimiento <= 10) alertas.push({ id: `cheque-vencimiento-${cheque.id}`, prioridad: cheque.diasHastaVencimiento <= 3 ? 'urgente' : 'atencion', vista: 'rastreo', titulo: `Cheque vence en ${cheque.diasHastaVencimiento} día(s)`, detalle: `${cheque.numeroCheque ? `N° ${cheque.numeroCheque} · ` : ''}${cheque.clienteNombre}` });
     });
@@ -12961,7 +13382,28 @@ function AppInterna() {
     setModalActivo('cargar_cuenta_cliente');
   };
 
-const abrirPuntoVenta = () => {
+  // Sin caja abierta no se vende, con ningún medio de pago y sea quien sea: la
+  // venta quedaría afuera de todos los cierres. Devuelve true si se puede seguir.
+  const continuarTrasAbrirCajaRef = useRef(null);
+  const exigirCajaAbierta = async (continuar = null) => {
+    if (caja?.estado === 'abierta') return true;
+    if (!usuarioPuedeVerModulo('caja')) {
+      await notificarSistema('Para vender, la caja tiene que estar abierta. Pedile a quien la maneja que la abra.', { tipo: 'warning', titulo: 'Caja cerrada' });
+      return false;
+    }
+    const abre = await confirmarSistema('Para vender, la caja tiene que estar abierta.', { titulo: 'Caja cerrada', textoAceptar: 'Abrir caja', textoCancelar: 'Cancelar' });
+    if (abre) { prepararAperturaCaja(); continuarTrasAbrirCajaRef.current = continuar; }
+    return false;
+  };
+  const terminarAperturaCaja = (abierta = false) => {
+    const continuar = continuarTrasAbrirCajaRef.current;
+    continuarTrasAbrirCajaRef.current = null;
+    setModalActivo(null);
+    if (continuar) continuar(abierta);
+  };
+
+const abrirPuntoVenta = async (cajaVerificada = false) => {
+    if (cajaVerificada !== true && !(await exigirCajaAbierta((abierta) => { if (abierta) abrirPuntoVenta(true); }))) return;
     const siguienteNumero = obtenerSiguienteNumeroComprobanteVenta('remito_x');
     if (displayInventarioTimerRef.current) {
       clearTimeout(displayInventarioTimerRef.current);
@@ -13842,6 +14284,10 @@ const abrirPuntoVenta = () => {
   const guardarPuntoVentaBase = async (e, opciones = {}) => {
     try {
       if (e?.preventDefault) e.preventDefault();
+    // Corregir una venta ya hecha y las devoluciones siguen permitidas (la que
+    // reintegra efectivo tiene su propio control más abajo). Al terminar vuelve a la venta.
+    if (!formPuntoVenta.idMovimiento && formPuntoVenta.tipoComprobante !== 'nota_credito'
+      && !(await exigirCajaAbierta(() => setModalActivo('punto_venta')))) return;
     let itemsNormalizados = (formPuntoVenta.items || [])
       .map((item) => ({
         ...item,
@@ -14358,7 +14804,10 @@ const abrirPuntoVenta = () => {
           cuitEmisor: textoSeguroTrim(formPuntoVenta.cheque.cuit, ''),
           fechaEmision: esFechaInputValida(formPuntoVenta.cheque.fechaEmision) ? formPuntoVenta.cheque.fechaEmision : '',
           fechaCobro: textoSeguroTrim(formPuntoVenta.cheque.fechaCobro, ''),
-          adjuntos: (Array.isArray(formPuntoVenta.cheque.adjuntos) ? formPuntoVenta.cheque.adjuntos : []).slice(0, 2)
+          adjuntos: (Array.isArray(formPuntoVenta.cheque.adjuntos) ? formPuntoVenta.cheque.adjuntos : []).slice(0, 2),
+          // Corregir la venta no puede borrar qué pasó después con el cheque.
+          ...Object.fromEntries(['estadoChequeManual', 'fechaCobroManual', 'historialCheque', 'entregadoAProveedor', 'proveedorEntrega', 'proveedorEntregaId', 'pagoProveedorId', 'pedidoCompraNumero', 'pedidoCompraIds', 'fechaEntregaProveedor']
+            .filter((clave) => movimientoOriginal?.detallesPago?.[clave] !== undefined).map((clave) => [clave, movimientoOriginal.detallesPago[clave]]))
         } : {}),
         ...(usaTarjetaManualVenta ? {
           tarjetaManual: true,
@@ -16598,6 +17047,7 @@ const abrirPuntoVenta = () => {
   };
 
   const prepararAperturaCaja = () => {
+    continuarTrasAbrirCajaRef.current = null;
     const ultimoCierre = obtenerUltimoCierreCaja();
     setFormData({ ...formData, efectivo: ultimoCierre.efectivo.toFixed(2), cheques: ultimoCierre.cheques.toFixed(2), tieneCheques: ultimoCierre.cheques > 0 });
     setModalActivo('abrir');
@@ -16634,7 +17084,7 @@ const abrirPuntoVenta = () => {
         aperturaCheques: chequesApertura
       }, { merge: true });
       setFormData({ monto: '', efectivo: '', cheques: '', tieneCheques: false, descripcion: '', metodoPago: 'efectivo', detallesPago: {} });
-      setModalActivo(null);
+      terminarAperturaCaja(true);
     } catch (error) {
       console.error('Error al abrir caja', error);
       await notificarSistema('No se pudo abrir la caja. Revisa tu conexión e intenta nuevamente.', {
@@ -16847,10 +17297,8 @@ const abrirPuntoVenta = () => {
     }
     const porcentajeRecargo = obtenerPorcentajeRecargoConfigurado(configuracion);
     const configuracionAnterior = configuracionPersistida || {};
-    const conservarTexto = (actual, anterior, fallback = '') => {
-      const valorActual = textoSeguroTrim(actual, '');
-      return valorActual || textoSeguroTrim(anterior, '') || textoSeguroTrim(fallback, '');
-    };
+    // Un dato borrado a propósito queda borrado; solo se recupera el que no llegó a cargarse.
+    const conservarTexto = (actual, anterior) => textoSeguroTrim(actual === undefined || actual === null ? anterior : actual, '');
     const planesActuales = Array.isArray(configuracion?.tarjetasPlanes) ? configuracion.tarjetasPlanes : [];
     const planesAnteriores = Array.isArray(configuracionAnterior?.tarjetasPlanes) ? configuracionAnterior.tarjetasPlanes : [];
     const payloadConfiguracion = {
@@ -16861,7 +17309,7 @@ const abrirPuntoVenta = () => {
       pagoTitular: conservarTexto(configuracion?.pagoTitular, configuracionAnterior?.pagoTitular),
       pagoBanco: conservarTexto(configuracion?.pagoBanco, configuracionAnterior?.pagoBanco),
       pagoDetalle: conservarTexto(configuracion?.pagoDetalle, configuracionAnterior?.pagoDetalle),
-      tarjetasPlanes: (planesActuales.length ? planesActuales : planesAnteriores)
+      tarjetasPlanes: (Array.isArray(configuracion?.tarjetasPlanes) ? planesActuales : planesAnteriores)
         .map(normalizarPlanTarjeta)
         .filter((plan) => plan.tarjeta && plan.plan),
       recargosAutomaticosActivos: Boolean(configuracion?.recargosAutomaticosActivos),
@@ -16870,14 +17318,22 @@ const abrirPuntoVenta = () => {
       // Compatibilidad con versiones anteriores
       recargoMoraPorcentaje: porcentajeRecargo
     };
-    await setDoc(doc(db, 'sistema', 'configuracion'), payloadConfiguracion);
-    setConfiguracion(payloadConfiguracion);
-    setConfiguracionPersistida(payloadConfiguracion);
-    setEditandoConfiguracion(false);
-    await notificarSistema('Configuración guardada exitosamente.', {
-      tipo: 'success',
-      titulo: 'Cambios guardados'
-    });
+    setGuardadoConfiguracion('guardando');
+    try {
+      const guardado = setDoc(doc(db, 'sistema', 'configuracion'), payloadConfiguracion).then(() => 'ok');
+      guardado.catch(() => {});
+      const resultado = await Promise.race([guardado, new Promise((resolver) => setTimeout(() => resolver('demora'), 10000))]);
+      setConfiguracion(payloadConfiguracion);
+      setConfiguracionPersistida(payloadConfiguracion);
+      setEditandoConfiguracion(false);
+      setGuardadoConfiguracion(resultado === 'ok' ? 'ok' : '');
+      if (resultado === 'ok') setTimeout(() => setGuardadoConfiguracion((actual) => (actual === 'ok' ? '' : actual)), 4000);
+      else await notificarSistema('La nube todavía no confirmó el cambio. Si no hay internet, dejá el sistema abierto: se sube cuando vuelva la conexión.', { tipo: 'warning', titulo: 'Guardado sin confirmar' });
+    } catch (error) {
+      console.error('No se pudo guardar la configuración', error);
+      setGuardadoConfiguracion('');
+      await notificarSistema('No se pudieron guardar los cambios. Siguen en pantalla: volvé a intentar.', { tipo: 'error', titulo: 'No se guardó' });
+    }
   };
 
   const alternarEdicionConfiguracion = () => {
@@ -16888,6 +17344,18 @@ const abrirPuntoVenta = () => {
     }
     setEditandoConfiguracion(true);
   };
+
+  // Al salir de Ajustes con cambios sin guardar se pregunta: antes quedaban
+  // aplicados en la pantalla aunque nunca se hubieran guardado.
+  const vistaAjustesRef = useRef('ajustes');
+  useEffect(() => {
+    if (['ajustes', 'configuracion', 'usuarios', 'tarjetas_planes'].includes(vista)) { vistaAjustesRef.current = vista; return; }
+    if (!editandoConfiguracion) return;
+    const descartar = () => { setConfiguracion((prev) => ({ ...prev, ...edicionConfiguracionRef.current.base })); setEditandoConfiguracion(false); };
+    if (!configuracionEditada || !usuarioActual) { descartar(); return; }
+    confirmarSistema('Hiciste cambios en Ajustes y no los guardaste.', { titulo: 'Cambios sin guardar', textoAceptar: 'Descartar', textoCancelar: 'Volver a Ajustes' })
+      .then((descarta) => { if (descarta) descartar(); else setVista(vistaAjustesRef.current); });
+  }, [vista]);
 
   const alternarSeccionConfiguracion = (clave) => {
     setSeccionesConfiguracionAbiertas((prev) => ({ ...prev, [clave]: !prev[clave] }));
@@ -17211,7 +17679,7 @@ const abrirPuntoVenta = () => {
   };
 
   const estadoAvisoArchivo = () => {
-    if (!configuracionArchivo.habilitado) return { texto: 'El aviso está apagado. Tildá «Recordarme todos los días» para activarlo.', tono: 'off' };
+    if (!configuracionArchivo.habilitado) return { texto: 'El aviso está apagado. Activá «Recordarme todos los días» para recibirlo.', tono: 'off' };
     const ahora = new Date();
     const hoy = obtenerFechaInputLocal(ahora);
     const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
@@ -19495,6 +19963,7 @@ const abrirPuntoVenta = () => {
 
   const abrirVentaDesdePresupuesto = async (presupuesto = null, opciones = {}) => {
     if (!presupuesto) return;
+    if (!opciones?.cajaVerificada && !(await exigirCajaAbierta((abierta) => { if (abierta) abrirVentaDesdePresupuesto(presupuesto, { ...opciones, cajaVerificada: true }); }))) return;
     const itemsPresupuesto = Array.isArray(presupuesto?.items) ? presupuesto.items : [];
     const items = itemsPresupuesto
       .map((item, index) => {
@@ -19923,7 +20392,11 @@ const abrirPuntoVenta = () => {
     impuestos: 'Impuestos'
   })[reporteTipo] || 'Reporte';
 
-  const rangoReporteTexto = () => `${formatearFecha(datosReporte.inicio)} al ${formatearFecha(datosReporte.fin)}`;
+  const rangoReporteTexto = () => {
+    if (new Date(datosReporte.inicio).getFullYear() >= 2000) return `${formatearFecha(datosReporte.inicio)} al ${formatearFecha(datosReporte.fin)}`;
+    const primera = [...(datosReporte.movimientos || []), ...(datosReporte.pagosProveedoresDetalle || [])].reduce((min, m) => { const t = new Date(m?.fecha || 0).getTime(); return t > 0 && t < min ? t : min; }, Infinity);
+    return Number.isFinite(primera) ? `Todo, desde el ${formatearFecha(primera)}` : 'Todo el histórico';
+  };
 
   const numeroParaPlanilla = (valor) => {
     const numero = Number(valor);
@@ -19936,14 +20409,21 @@ const abrirPuntoVenta = () => {
   const construirFilasExportacionReporte = () => {
     const r = datosReporte;
     if (reporteTipo === 'general') {
+      const filaDe = (m) => {
+        const signo = m.tipo === 'venta' ? obtenerSignoPuntoVenta(m) : 1;
+        const salida = ['gasto', 'retiro_caja'].includes(m.tipo) || signo < 0;
+        const esProveedor = m.tipo === 'gasto' && Boolean(m?.pagoProveedorId || m?.detallesPago?.origen === 'pago_proveedor' || normalizarTextoBusqueda(m?.categoria || '').includes('pago a proveedor'));
+        const tipo = signo < 0 ? 'Nota de crédito' : esProveedor ? 'Pago a proveedor' : m?.detallesPago?.origen === 'retiro_vendedor' ? 'Pago a vendedor'
+          : ({ venta: 'Venta', cobro: 'Cobro', gasto: 'Gasto', ingreso_extra: 'Otro ingreso', retiro_caja: 'Retiro de caja' })[m.tipo] || textoSeguroTrim(m.tipo, '').replace(/_/g, ' ');
+        return [formatearFecha(m.fecha), formatearHora(m.fecha), tipo, textoSeguroTrim(m.descripcion, ''), obtenerEtiquetaMetodoPago(m?.metodoPago), textoSeguroTrim(m.usuario, '-'), numeroParaPlanilla(Math.max(0, Number(m?.monto || 0)) * (salida ? -1 : 1))];
+      };
+      // Los pagos a proveedores que no pasaron por la caja también restan arriba:
+      // sin ellos la lista no cierra con los totales.
+      const enCaja = new Set((r.movimientos || []).map((m) => textoSeguroTrim(m?.pagoProveedorId || m?.detallesPago?.pagoProveedorId, '')).filter(Boolean));
+      const pagosAparte = (r.pagosProveedoresDetalle || []).filter((pago) => !enCaja.has(pago.id)).map((pago) => ({ tipo: 'gasto', pagoProveedorId: pago.id, fecha: pago.fecha || pago.fechaCreacion, descripcion: `Pago a ${textoSeguroTrim(pago.proveedor, 'proveedor')}`, metodoPago: pago.metodoPago, usuario: pago.usuario || pago.usuarioNombre, monto: pago.monto }));
       return [
         ['Fecha', 'Hora', 'Tipo', 'Descripción', 'Medio de pago', 'Usuario', 'Importe'],
-        ...(r.movimientos || []).map((m) => {
-          const signo = m.tipo === 'venta' ? obtenerSignoPuntoVenta(m) : 1;
-          const salida = ['gasto', 'retiro_caja'].includes(m.tipo) || signo < 0;
-          const importe = Math.max(0, Number(m?.monto || 0)) * (salida ? -1 : 1);
-          return [formatearFecha(m.fecha), formatearHora(m.fecha), signo < 0 ? 'Nota de crédito' : textoSeguroTrim(m.tipo, '').replace('_', ' '), textoSeguroTrim(m.descripcion, ''), obtenerEtiquetaMetodoPago(m?.metodoPago), textoSeguroTrim(m.usuario, '-'), numeroParaPlanilla(importe)];
-        })
+        ...[...(r.movimientos || []), ...pagosAparte].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)).map(filaDe)
       ];
     }
     if (reporteTipo === 'rentabilidad') {
@@ -20004,8 +20484,63 @@ const abrirPuntoVenta = () => {
     }
     descargarCsvSimple(
       `reporte_${normalizarTextoArchivo(etiquetaReporteActivo())}_${obtenerFechaInputLocal()}.csv`,
-      [[etiquetaReporteActivo().toUpperCase()], [`Período: ${rangoReporteTexto()}`], [], ...filas]
+      [[etiquetaReporteActivo().toUpperCase()], [['clientes', 'inventario'].includes(reporteTipo) ? `Situación al ${formatearFecha(new Date())}` : `Período: ${rangoReporteTexto()}`], [], ...filas]
     );
+  };
+
+  // Números clave y gráficos de cada solapa. Los usan la pantalla y el PDF, así
+  // los dos muestran siempre lo mismo.
+  const construirGraficosReporte = (tipo = reporteTipo) => {
+    const r = datosReporte;
+    const pct = (n) => (n === null || n === undefined ? '' : `${Number(n).toFixed(1).replace('.', ',')}%`);
+    const fila = (etiqueta, valor, clave = etiqueta) => ({ clave, etiqueta, valor });
+    if (tipo === 'general') return {
+      kpis: [['Ventas', r.ventas, `${r.cantidadVentas} comprobantes`], ['Cobros de cuenta', r.cobros, 'De ventas anteriores'], ['Gastos y proveedores', r.egresos, 'Sin contar retiros'], ['Resultado', r.neto, 'Ventas + ingresos - egresos'], ['Flujo disponible', r.flujoNeto, 'Lo cobrado menos lo que salió']],
+      torta: { titulo: 'Ventas por medio de pago', filas: r.ventasPorMedio.map((f) => fila(f.etiqueta, f.total, f.clave)) },
+      torta2: { titulo: 'En qué salió la plata', filas: [fila('Proveedores', r.pagosProveedores), fila('Gastos', r.gastosOperativos), fila('Retiros de caja', r.retiros)] },
+      evolucion: r.serieEvolucion
+    };
+    if (tipo === 'rentabilidad') return {
+      kpis: [['Facturado', r.rentabilidad.ingreso, 'Mercadería, con IVA'], ['Costo de lo vendido', r.rentabilidad.costo, 'Con IVA, el costo del día de la venta'], ['Margen bruto', r.rentabilidad.margen, r.rentabilidad.margenPct === null ? '' : `${pct(r.rentabilidad.margenPct)} de lo facturado`]],
+      torta: { titulo: 'Margen por categoría', filas: r.rentabilidad.porCategoria.map((f) => fila(f.etiqueta, f.margen, f.clave)) },
+      barras: { titulo: 'Productos que más dejan', filas: r.rentabilidad.porProducto.map((f) => fila(f.etiqueta, f.margen, f.clave)) },
+      nota: r.rentabilidad.itemsSinCosto > 0 ? `${r.rentabilidad.itemsSinCosto} ítem(s) vendidos no tienen costo cargado: el margen real es más bajo.` : ''
+    };
+    if (tipo === 'clientes') return {
+      kpis: [['Deuda total', reporteAntiguedadDeuda.total, `${reporteAntiguedadDeuda.filas.length} clientes`], ['Vencida', reporteAntiguedadDeuda.totalVencido, `${pct(reporteAntiguedadDeuda.morosidadPct) || '0%'} de la deuda`], ['Saldo a favor de clientes', reporteAntiguedadDeuda.saldoAFavor, '']],
+      torta: { titulo: 'Deuda por antigüedad', filas: reporteAntiguedadDeuda.tramos.map((t) => fila(t.etiqueta, t.total, t.clave)) },
+      barras: { titulo: 'Clientes que más deben', filas: [...reporteAntiguedadDeuda.filas].sort((a, b) => b.saldo - a.saldo).map((f) => fila(f.nombre, f.saldo, f.id)) }
+    };
+    if (tipo === 'vendedores') return {
+      kpis: [['Ventas', r.vendedores.ventas, ''], ['Comisiones', r.vendedores.comisiones, ''], ['Pagado', r.vendedores.pagos, ''], ['Balance', r.vendedores.balancePeriodo, 'Comisiones menos pagos']],
+      torta: { titulo: 'Ventas por vendedor', filas: r.vendedores.filas.map((f) => fila(f.vendedorNombre, f.ventas, f.vendedorId)) },
+      barras: { titulo: 'Comisiones', filas: [...r.vendedores.filas].sort((a, b) => b.comisiones - a.comisiones).map((f) => fila(f.vendedorNombre, f.comisiones, f.vendedorId)) }
+    };
+    if (tipo === 'proveedores') {
+      const resumen = r.proveedoresResumen || {};
+      return {
+        kpis: [['Total pagado', r.pagosProveedores, `${(r.pagosProveedoresDetalle || []).length} pagos`], ['Anticipos', resumen.anticipos || 0, ''], ['Bonificaciones', resumen.bonificaciones || 0, '']],
+        torta: { titulo: 'Pagos por proveedor', filas: (resumen.filas || []).map((f) => fila(f.proveedor, f.total)) },
+        barras: { titulo: 'Por medio de pago', filas: (resumen.porMetodo || []).map(([clave, total]) => fila(clave === 'sin_especificar' ? 'Sin especificar' : obtenerEtiquetaMetodoPago(clave), total, clave)) }
+      };
+    }
+    if (tipo === 'tarjetas') return {
+      kpis: [['Cobrado con tarjeta', r.tarjetas.totalPosnet, `${r.tarjetas.operaciones} operaciones`], ['Neto estimado', r.tarjetas.netoEstimado, ''], ['Pendiente de acreditar', reporteAcreditacionTarjetas.totalPendiente, reporteAcreditacionTarjetas.sinPlazo > 0.009 ? 'Hay ventas sin plazo cargado' : ''], ['Acreditado', reporteAcreditacionTarjetas.totalAcreditado, '']],
+      torta: { titulo: 'Cobrado por tarjeta y plan', filas: r.tarjetas.filas.map((f) => fila([f.tarjeta, f.plan].filter(Boolean).join(' · '), f.totalPosnet, f.clave)) },
+      barras: { titulo: 'Próximas acreditaciones', filas: reporteAcreditacionTarjetas.calendario.map((f) => fila(formatearFecha(f.fecha), f.total, f.clave)) }
+    };
+    if (tipo === 'inventario') return {
+      kpis: [['Capital en mercadería', reporteInventario.costoTotal, 'Al costo, con IVA'], ['Valor de venta', reporteInventario.ventaTotal, 'A precio de venta, con IVA'], ['Productos con stock', reporteInventario.productosConStock, `${reporteInventario.bajoMinimo} bajo el mínimo`, 'numero'], ['Sin stock', reporteInventario.sinStock, reporteInventario.negativos ? `${reporteInventario.negativos} en negativo` : '', 'numero']],
+      torta: { titulo: 'Capital por categoría', filas: reporteInventario.porCategoria.map((f) => fila(f.etiqueta, f.costo, f.clave)) },
+      barras: { titulo: 'Productos con más capital', filas: reporteInventario.filas.map((f) => fila(f.descripcion, f.costo, f.id)) },
+      nota: reporteInventario.sinCosto > 0 ? `${reporteInventario.sinCosto} producto(s) con stock no tienen costo cargado: el capital real es mayor.` : ''
+    };
+    if (tipo === 'impuestos') return {
+      kpis: [['IVA ventas', r.impuestos.totalVentas, 'Débito fiscal'], ['IVA compras', r.impuestos.totalCompras, 'Crédito fiscal'], [r.impuestos.totalVentas >= r.impuestos.totalCompras ? 'IVA a pagar' : 'IVA a favor', Math.abs(r.impuestos.totalVentas - r.impuestos.totalCompras), 'Estimado']],
+      barras: { titulo: 'IVA de ventas y de compras', filas: [fila('Ventas (débito)', r.impuestos.totalVentas), fila('Compras (crédito)', r.impuestos.totalCompras)] },
+      nota: [r.impuestos.comprasExcluidas > 0 ? `${r.impuestos.comprasExcluidas} compra(s) quedaron afuera por no estar recibidas o no tener número o fecha de comprobante (${formatearDinero(r.impuestos.comprasExcluidasMonto)} de IVA).` : '', r.impuestos.ventasSinAlicuotaGuardada > 0 ? `${r.impuestos.ventasSinAlicuotaGuardada} ítem(s) vendidos no tenían alícuota guardada: se usó la del producto.` : '', 'Es una estimación para control interno.'].filter(Boolean).join(' ')
+    };
+    return { kpis: [] };
   };
 
   const exportarReportePdf = async () => {
@@ -20015,29 +20550,162 @@ const abrirPuntoVenta = () => {
       return;
     }
     const [encabezados, ...cuerpo] = filas;
-    const docPdf = crearPdfA4('landscape', { titulo: etiquetaReporteActivo() });
+    const esFoto = ['clientes', 'inventario'].includes(reporteTipo);
+    const titulo = reporteTipo === 'rentabilidad' ? `Rentabilidad por ${({ producto: 'producto', categoria: 'categoría', marca: 'marca', vendedor: 'vendedor' })[reporteRentabilidadVista]}` : etiquetaReporteActivo();
+    const graficos = construirGraficosReporte();
+    const docPdf = crearPdfA4('landscape', { titulo });
+    const limpio = (texto) => String(texto ?? '').replace(/\u00a0/g, ' ');
+    const dinero = (n) => limpio(formatearDinero(n));
+    const tinta = () => docPdf.setTextColor(17, 24, 39);
+    const gris = () => docPdf.setTextColor(90, 100, 112);
+    const rgb = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16));
+    const recortar = (texto, ancho) => { let t = limpio(texto); if (docPdf.getTextWidth(t) <= ancho) return t; while (t && docPdf.getTextWidth(`${t}...`) > ancho) t = t.slice(0, -1); return `${t.trim()}...`; };
     dibujarEncabezadoDocumentoApp(docPdf, {
-      tipo: etiquetaReporteActivo(),
-      numero: '',
-      lineasDoc: [`Período: ${rangoReporteTexto()}`, `Emitido: ${formatearFecha(new Date())} ${formatearHora(new Date())} · ${usuarioActual?.nombre || ''}`]
+      tipo: '', numero: '',
+      lineasDoc: [esFoto ? `Situación al ${formatearFecha(new Date())}` : `Período: ${rangoReporteTexto()}`, `Emitido: ${formatearFecha(new Date())} ${formatearHora(new Date())} · ${usuarioActual?.nombre || ''}`].map(limpio),
+      reglaY: 31
     });
-    // Las columnas de importe se alinean a la derecha para que se puedan leer de un vistazo.
-    const columnStyles = {};
-    encabezados.forEach((titulo, indice) => {
-      if (/importe|total|saldo|costo|precio|margen|ventas|comisiones|pagado|balance|capital|valor|neto|cobrado|facturado|unidades|%/i.test(String(titulo))) {
-        columnStyles[indice] = { halign: 'right' };
+    docPdf.setFont('helvetica', 'bold'); docPdf.setFontSize(16); tinta();
+    docPdf.text(titulo, 283, 18, { align: 'right' });
+
+    // Números clave.
+    const x0 = 14; const ancho = 269; let y = 36;
+    const kpis = graficos.kpis || [];
+    if (kpis.length) {
+      const w = (ancho - (kpis.length - 1) * 4) / kpis.length;
+      kpis.forEach(([nombre, valor, detalle, formato], i) => {
+        const x = x0 + i * (w + 4);
+        docPdf.setFillColor(244, 246, 247); docPdf.roundedRect(x, y, w, 21, 1.6, 1.6, 'F');
+        docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8.5); gris(); docPdf.text(recortar(nombre, w - 8), x + 4, y + 5.6);
+        docPdf.setFont('helvetica', 'bold'); docPdf.setFontSize(13.5);
+        if (formato !== 'numero' && valor < -0.009) docPdf.setTextColor(179, 38, 30); else tinta();
+        docPdf.text(formato === 'numero' ? formatearCantidad(valor) : dinero(valor), x + 4, y + 12.4);
+        if (detalle) { docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(7.5); gris(); docPdf.text(recortar(detalle, w - 8), x + 4, y + 17.4); }
+      });
+      y += 26;
+    }
+
+    // Gráficos.
+    const altoPanel = reporteTipo === 'impuestos' ? 28 : 56;
+    const marco = (x, w, nombre) => {
+      docPdf.setDrawColor(222, 227, 230); docPdf.setLineWidth(0.2); docPdf.roundedRect(x, y, w, altoPanel, 1.6, 1.6, 'S');
+      docPdf.setFont('helvetica', 'bold'); docPdf.setFontSize(9.5); tinta(); docPdf.text(recortar(nombre, w - 10), x + 5, y + 7);
+    };
+    const sinDatos = (x) => { docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8.5); gris(); docPdf.text('Sin datos en el período.', x + 5, y + 16); };
+    const dibujarTorta = (x, w, { titulo: nombre, filas: datos }) => {
+      marco(x, w, nombre);
+      const { total, partes } = armarPartesTorta(datos);
+      if (!partes.length) { sinDatos(x); return; }
+      const radio = w < 100 ? 15 : 19; const cx = x + radio + 5; const cy = y + 32; const lx = x + radio * 2 + 10; let acumulado = 0;
+      docPdf.setDrawColor(255, 255, 255); docPdf.setLineWidth(partes.length > 1 ? 0.6 : 0.01);
+      partes.forEach((parte) => {
+        const puntos = puntosAnillo(acumulado, acumulado + parte.valor / total, cx, cy, radio, radio * 0.6); acumulado += parte.valor / total;
+        docPdf.setFillColor(...rgb(parte.color));
+        docPdf.lines(puntos.slice(1).map((q, k) => [q[0] - puntos[k][0], q[1] - puntos[k][1]]), puntos[0][0], puntos[0][1], [1, 1], partes.length > 1 ? 'FD' : 'F', true);
+      });
+      const altoFila = Math.min(8.2, 42 / partes.length); const ly = cy - (altoFila * partes.length) / 2 + altoFila / 2;
+      partes.forEach((parte, i) => {
+        const fy = ly + i * altoFila;
+        docPdf.setFillColor(...rgb(parte.color)); docPdf.roundedRect(lx, fy - 2.6, 2.6, 2.6, 0.5, 0.5, 'F');
+        docPdf.setFont('helvetica', 'bold'); docPdf.setFontSize(8); tinta();
+        docPdf.text(limpio(porcentajeTorta(parte.pct)), x + w - 5, fy - 0.3, { align: 'right' });
+        docPdf.setFont('helvetica', 'normal'); docPdf.text(recortar(parte.etiqueta, x + w - 17 - lx - 4.6), lx + 4.6, fy - 0.3);
+        docPdf.setFontSize(7); gris(); docPdf.text(dinero(parte.valor), lx + 4.6, fy + 2.8);
+      });
+    };
+    const dibujarBarras = (x, w, { titulo: nombre, filas: datos }) => {
+      marco(x, w, nombre);
+      const visibles = (datos || []).filter((f) => reporteTipo === 'impuestos' || Number(f.valor) > 0.009).slice(0, 7);
+      if (!visibles.length) { sinDatos(x); return; }
+      const maximo = Math.max(0.01, ...visibles.map((f) => f.valor));
+      const anchoTexto = Math.min(58, w * 0.4); const anchoBarra = w - anchoTexto - 40; const altoFila = Math.min(8, 42 / visibles.length);
+      visibles.forEach((f, i) => {
+        const fy = y + 15 + i * altoFila; const largo = Math.max(0.8, (f.valor / maximo) * anchoBarra);
+        docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); tinta(); docPdf.text(recortar(f.etiqueta, anchoTexto - 3), x + 5, fy);
+        docPdf.setFillColor(...rgb(COLORES_TORTA[0])); docPdf.roundedRect(x + 5 + anchoTexto, fy - 2.9, largo, 3.6, Math.min(0.8, largo / 2), 0.8, 'F');
+        docPdf.setFontSize(7.5); docPdf.text(dinero(f.valor), x + 5 + anchoTexto + largo + 1.8, fy);
+      });
+    };
+    const dibujarEvolucion = (x, w, serie) => {
+      marco(x, w, serie?.agrupadoPorMes ? 'Ventas por mes' : 'Ventas por día');
+      const puntos = (serie?.puntos || []).slice(-92);
+      const maximo = Math.max(0, ...puntos.map((q) => q.ventas));
+      if (maximo <= 0) { sinDatos(x); return; }
+      const base = y + altoPanel - 9; const alto = altoPanel - 25; const paso = (w - 12) / puntos.length; const grosor = Math.min(9, paso * 0.72);
+      docPdf.setDrawColor(222, 227, 230); docPdf.setLineWidth(0.2); docPdf.line(x + 5, base, x + w - 5, base);
+      const mejor = puntos.reduce((m, q, i) => (q.ventas > puntos[m].ventas ? i : m), 0);
+      const cada = Math.max(1, Math.ceil(puntos.length / 8));
+      puntos.forEach((q, i) => {
+        const bx = x + 6 + paso * i + (paso - grosor) / 2; const h = Math.max(0, (q.ventas / maximo) * alto);
+        docPdf.setFillColor(...rgb(COLORES_TORTA[0]));
+        if (h > 0.2) docPdf.rect(bx, base - h, grosor, h, 'F');
+        if (i % cada === 0) {
+          const [anio, mes, dia] = q.clave.split('-');
+          docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(6.8); gris(); docPdf.text(dia ? `${dia}/${mes}` : `${mes}/${anio.slice(2)}`, bx + grosor / 2, base + 4, { align: 'center' });
+        }
+      });
+      docPdf.setFont('helvetica', 'bold'); docPdf.setFontSize(7.5); tinta();
+      docPdf.text(dinero(maximo), Math.min(x + w - 18, Math.max(x + 18, x + 6 + paso * mejor + paso / 2)), base - alto - 1.8, { align: 'center' });
+    };
+    const paneles = [
+      graficos.torta && ((x, w) => dibujarTorta(x, w, graficos.torta)),
+      graficos.evolucion && ((x, w) => dibujarEvolucion(x, w, graficos.evolucion)),
+      graficos.barras && ((x, w) => dibujarBarras(x, w, graficos.barras)),
+      graficos.torta2 && ((x, w) => dibujarTorta(x, w, graficos.torta2))
+    ].filter(Boolean);
+    if (paneles.length) {
+      const w = (ancho - (paneles.length - 1) * 4) / paneles.length;
+      paneles.forEach((dibujar, i) => dibujar(x0 + i * (w + 4), w));
+      y += altoPanel + 5;
+    }
+    if (graficos.nota) {
+      docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); gris();
+      const lineas = docPdf.splitTextToSize(limpio(graficos.nota), ancho); docPdf.text(lineas, x0, y + 1); y += lineas.length * 3.6 + 2;
+    }
+
+    // Tabla: importes con signo pesos y miles, y fila de total donde sumar tiene sentido.
+    const tipoColumna = encabezados.map((nombre) => {
+      if (/%/.test(nombre)) return 'porcentaje';
+      if (/^(unidades|stock)$/i.test(nombre)) return 'cantidad';
+      if (/^(comprobantes|comprobantes vencidos|ítems sin costo|días|días de atraso)$/i.test(nombre)) return 'entero';
+      return /importe|saldo|costo|precio|margen|^ventas$|comisiones|pagado|balance|capital|valor|neto|cobrado|facturado/i.test(nombre) ? 'dinero' : 'texto';
+    });
+    const aNumero = (valor) => Number(String(valor).replace(',', '.'));
+    const mostrar = (valor, tipo) => {
+      if (tipo === 'texto' || String(valor).trim() === '' || !Number.isFinite(aNumero(valor))) return limpio(valor);
+      return tipo === 'dinero' ? dinero(aNumero(valor)) : tipo === 'porcentaje' ? `${aNumero(valor).toFixed(1).replace('.', ',')}%` : tipo === 'cantidad' ? formatearCantidad(aNumero(valor)) : String(valor);
+    };
+    const conTotal = !['general', 'impuestos'].includes(reporteTipo) && cuerpo.length > 1;
+    const totales = conTotal ? encabezados.map((nombre, i) => {
+      if (i === 0) return 'Total';
+      if (/%/.test(nombre)) return datosReporte.rentabilidad.margenPct === null ? '' : `${datosReporte.rentabilidad.margenPct.toFixed(1).replace('.', ',')}%`;
+      return tipoColumna[i] === 'dinero' && !/unitario/i.test(nombre) ? dinero(cuerpo.reduce((acc, f) => acc + (aNumero(f[i]) || 0), 0)) : '';
+    }) : null;
+    autoTable(docPdf, {
+      startY: y,
+      head: [encabezados],
+      body: cuerpo.map((f) => f.map((valor, i) => mostrar(valor, tipoColumna[i]))),
+      ...(totales ? { foot: [totales], showFoot: 'lastPage', footStyles: { fillColor: [244, 246, 247], textColor: [17, 24, 39], fontStyle: 'bold' } } : {}),
+      styles: { fontSize: 8, cellPadding: { top: 1.7, bottom: 1.7, left: 2, right: 2 }, overflow: 'linebreak' },
+      alternateRowStyles: { fillColor: [250, 251, 251] },
+      margin: { left: 14, right: 14, top: 14, bottom: 15 },
+      rowPageBreak: 'avoid',
+      didParseCell: (dato) => {
+        if (tipoColumna[dato.column.index] !== 'texto') dato.cell.styles.halign = 'right';
+        if (dato.section === 'body' && tipoColumna[dato.column.index] === 'dinero') {
+          dato.cell.styles.overflow = 'visible';
+          if (aNumero(cuerpo[dato.row.index]?.[dato.column.index]) < 0) dato.cell.styles.textColor = [179, 38, 30];
+        }
       }
     });
-    autoTable(docPdf, {
-      startY: 48,
-      head: [encabezados],
-      body: cuerpo,
-      styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
-      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
-      columnStyles,
-      margin: { left: 14, right: 14 }
-    });
-    guardarPdfConPreview(docPdf, `reporte_${normalizarTextoArchivo(etiquetaReporteActivo())}_${obtenerFechaInputLocal()}.pdf`);
+    const paginas = docPdf.getNumberOfPages();
+    for (let pagina = 1; pagina <= paginas; pagina += 1) {
+      docPdf.setPage(pagina);
+      docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); gris();
+      docPdf.text(limpio(`${textoSeguroTrim(configuracion?.nombre, 'SeniorFlow')} · ${titulo}`), 14, 203);
+      docPdf.text(`Página ${pagina} de ${paginas}`, 283, 203, { align: 'right' });
+    }
+    guardarPdfConPreview(docPdf, `reporte_${normalizarTextoArchivo(titulo)}_${obtenerFechaInputLocal()}.pdf`);
   };
 
   const esperarFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -21857,8 +22525,57 @@ const abrirPuntoVenta = () => {
   const abrirCuentaProveedor = (proveedor = null) => {
     if (!proveedor) return;
     setProveedorCuentaSeleccionado(proveedor);
+    setProveedorFichaClave(normalizarTextoBusqueda(proveedor?.nombre || ''));
+    setFiltroCuentaProveedor('todo');
+    setMovProveedorAbierto('');
     setSeccionProveedoresActiva('cuenta');
     setVista('proveedores');
+  };
+  const crearFichaProveedor = (nombre = '') => {
+    abrirNuevoProveedor();
+    setFormProveedor({ ...FORM_PROVEEDOR_VACIO, nombre });
+  };
+  const descargarPdfCompraProveedor = async (pedidoId = '') => {
+    const pedido = obtenerPedidoCompraPorId(pedidoId);
+    const filas = pedido ? construirFilasPedidoCompra(pedido?.items || []) : [];
+    if (!filas.length) return;
+    const numero = textoSeguroTrim(pedido?.numero, '000000');
+    await generarPdfPedidoCompra({
+      items: filas, titulo: `Pedido de compra: PC-${numero}`, nombreArchivo: `pedido_compra_pc_${numero}`,
+      incluirImagenes: Boolean(pedido?.incluirImagenes), mostrarPrecioUnitario: pedido?.mostrarPrecioUnitario !== false,
+      mostrarSubtotal: pedido?.mostrarSubtotal !== false, mostrarTotal: pedido?.mostrarTotal !== false, notas: pedido?.notas || '',
+      numeroPedido: `PC-${numero}`, fechaPedido: pedido?.fechaPedido || pedido?.fechaComprobante || '', transporte: pedido?.transporte || '',
+      incluirTransporte: Boolean(pedido?.mostrarTransporte), resumenImpuestos: obtenerResumenImpuestosCompraGuardada(pedido)
+    });
+  };
+  const exportarExcelProveedores = () => descargarCsvSimple(`proveedores_${obtenerFechaInputLocal()}.csv`, [
+    ['Proveedor', 'CUIT', 'Teléfono', 'Email', 'Productos', 'Última compra', 'Próximo vencimiento', 'Vencido', 'Le debés', 'A favor y anticipos'],
+    ...filasProveedoresVisibles.map((fila) => [fila.prov.nombre, fila.prov.cuit || '', fila.prov.telefono || '', fila.prov.email || '', fila.productos, fila.ultimaCompra ? formatearFecha(fila.ultimaCompra) : '', fila.proximo ? formatearFechaInputLocal(fila.proximo.vencimientoPago) : '', numeroParaPlanilla(fila.vencido), numeroParaPlanilla(fila.saldo), numeroParaPlanilla(fila.favor + fila.anticipos)])
+  ]);
+  // Lista de pagos pendientes: para sentarse a decidir a quién pagarle.
+  const generarPdfDeudaProveedores = async () => {
+    const conDeuda = filasProveedoresVisibles.filter((fila) => fila.saldo > 0.009);
+    if (!conDeuda.length) { await notificarSistema('Ningún proveedor de este listado tiene deuda.', { tipo: 'warning', titulo: 'Sin deuda' }); return; }
+    const dinero = (n) => formatearDinero(n).replace(/\u00a0/g, ' ');
+    const docPdf = crearPdfA4('portrait', { titulo: 'Deuda con proveedores' });
+    const total = conDeuda.reduce((acc, fila) => acc + fila.saldo, 0);
+    dibujarEncabezadoDocumentoApp(docPdf, { tipo: 'Deuda con proveedores', numero: '', lineasDoc: [`Emitido: ${formatearFecha(new Date())} ${formatearHora(new Date())}`, `${conDeuda.length} proveedor(es) por ${dinero(total)}`] });
+    const grupo = { fillColor: [238, 242, 247], fontStyle: 'bold' };
+    autoTable(docPdf, {
+      startY: 44, head: [['Comprobante', 'Fecha', 'Vencimiento', 'Estado', { content: 'Falta pagar', styles: { halign: 'right' } }]],
+      body: conDeuda.flatMap((fila) => [
+        [{ content: fila.prov.nombre, colSpan: 4, styles: grupo }, { content: dinero(fila.saldo), styles: { ...grupo, halign: 'right' } }],
+        ...fila.pendientes.map((cargo) => [nombreComprobanteCompra(cargo), formatearFecha(cargo.fecha), cargo.vencimientoPago ? formatearFechaInputLocal(cargo.vencimientoPago) : '-', cargo.dias === null ? 'Sin vencimiento' : textoVencimiento(cargo.vencimientoPago), { content: dinero(cargo.pendiente), styles: { halign: 'right', ...(cargo.dias !== null && cargo.dias < 0 ? { textColor: [179, 38, 30] } : {}) } }])
+      ]),
+      foot: [['Total', '', '', '', { content: dinero(total), styles: { halign: 'right' } }]], showFoot: 'lastPage', footStyles: { fillColor: [244, 246, 247], textColor: [17, 24, 39], fontStyle: 'bold' },
+      styles: { fontSize: 8.5, cellPadding: 1.8, overflow: 'linebreak' }, rowPageBreak: 'avoid', margin: { left: 14, right: 14, bottom: 14 }
+    });
+    const paginas = docPdf.getNumberOfPages();
+    for (let pagina = 1; pagina <= paginas; pagina += 1) {
+      docPdf.setPage(pagina); docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); docPdf.setTextColor(90, 100, 112);
+      docPdf.text(`Página ${pagina} de ${paginas}`, 196, 290, { align: 'right' });
+    }
+    guardarPdfConPreview(docPdf, `deuda_proveedores_${obtenerFechaInputLocal()}.pdf`);
   };
 
   const abrirPagoProveedor = (proveedor = null, pedidoCompra = null, pagoEditar = null) => {
@@ -23197,7 +23914,14 @@ const abrirPuntoVenta = () => {
         const nombreNuevoNormalizado = normalizarTextoBusqueda(nombre);
         const nombreAnteriorFlexible = normalizarClaveProveedorFlexible(nombreAnterior || nombre);
         const nombreNuevoFlexible = normalizarClaveProveedorFlexible(nombre);
-        const actualizaciones = (productos || []).flatMap((producto) => {
+        // Los productos se recalculan solo si cambió el nombre o una condición que
+        // mueve el costo: corregir un teléfono no puede cambiar precios de venta.
+        const huellaCondiciones = (origen) => JSON.stringify([
+          normalizarCondicionesCompra(origen).map((cond, index) => [normalizarTextoBusqueda(cond?.nombre || (index === 0 ? 'Contado' : '')), [0, 1, 2, 3, 4].map((i) => parseNumeroConSigno(cond?.descuentos?.[i]) || 0), parseNumeroConSigno(cond?.gastos) || 0]),
+          Boolean(origen?.preciosConIva), Boolean(origen?.aceptaCheques), parseNumeroConSigno(origen?.plazoChequesDias) || 0
+        ]);
+        const afectaProductos = nombreAnterior !== nombre || proveedoresAUnificar.length > 0 || huellaCondiciones(proveedorAEditar) !== huellaCondiciones(payload);
+        const actualizaciones = (afectaProductos ? (productos || []) : []).flatMap((producto) => {
           const costosActuales = obtenerCostosProveedorProducto(producto).map((costo, index) => normalizarProveedorCosto(costo, index));
           const huboCambio = costosActuales.some((costo) => {
             const proveedorNormalizado = normalizarTextoBusqueda(costo?.proveedor || '');
@@ -23253,7 +23977,7 @@ const abrirPuntoVenta = () => {
             costoIvaIncluido: costoIvaIncluidoActualizado,
             precio: precioConGananciaActual,
             fechaActualizacion: new Date().toISOString(),
-            fechaActualizacionPrecio: new Date().toISOString()
+            ...(Math.abs(precioConGananciaActual - (parseNumeroBasico(producto?.precio) || 0)) > 0.009 ? { fechaActualizacionPrecio: new Date().toISOString() } : {})
           };
           return [updateDoc(doc(db, 'productos', producto.id), limpiarDatoFirestore(updatePayload))];
         });
@@ -23349,7 +24073,12 @@ const abrirPuntoVenta = () => {
 
   const eliminarProveedor = async (proveedor = null) => {
     if (!proveedor?.id) return;
-    const confirmar = await confirmarSistema(`¿Eliminar proveedor "${proveedor.nombre}"?`, {
+    const fila = filasProveedores.find((item) => item.prov?.id === proveedor.id);
+    const consecuencias = [
+      fila?.saldo > 0.009 && `Todavía le debés ${formatearDinero(fila.saldo)}: la cuenta sigue figurando, sin ficha.`,
+      fila?.productos > 0 && `Se quita su costo de ${fila.productos} producto(s).`
+    ].filter(Boolean).join(' ');
+    const confirmar = await confirmarSistema(`¿Eliminar a ${proveedor.nombre}? ${consecuencias}`.trim(), {
       tipo: 'danger',
       titulo: 'Eliminar proveedor',
       textoAceptar: 'Eliminar'
@@ -23490,7 +24219,8 @@ const abrirPuntoVenta = () => {
 
   const eliminarMarcaRegistro = async (marca = null) => {
     if (!marca?.id) return;
-    const confirmar = await confirmarSistema(`¿Eliminar marca "${marca.nombre}"?`, {
+    const usos = usoMarcas.get(normalizarTextoBusqueda(marca?.nombre || ''))?.productos || 0;
+    const confirmar = await confirmarSistema(`¿Eliminar la marca ${marca.nombre}?${usos ? ` La usan ${usos} producto(s); los productos no se borran.` : ''}`, {
       tipo: 'danger',
       titulo: 'Eliminar marca',
       textoAceptar: 'Eliminar'
@@ -32404,7 +33134,7 @@ function obtenerCategoriaProducto(producto) {
     if (!menuContextualCheque) return null;
     const margen = 12;
     const ancho = 220;
-    const alto = 92;
+    const alto = 170;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
     return { left: Math.max(margen, Math.min(menuContextualCheque.x, vw - ancho - margen)), top: Math.max(margen, Math.min(menuContextualCheque.y, vh - alto - margen)) };
@@ -32726,8 +33456,9 @@ function obtenerCategoriaProducto(producto) {
     const formulario = e.target;
     if (!(formulario instanceof HTMLFormElement)) return;
     const ahora = Date.now();
-    if (proteccionAccionesRef.current.formulario === formulario && ahora - proteccionAccionesRef.current.instante < 900) { e.preventDefault(); e.stopPropagation(); return; }
-    proteccionAccionesRef.current = { ...proteccionAccionesRef.current, formulario, instante: ahora };
+    if (proteccionAccionesRef.current.formulario === formulario && ahora - (proteccionAccionesRef.current.instanteEnvio || 0) < 900) { e.preventDefault(); e.stopPropagation(); return; }
+    // Hora propia: con la del clic, el segundo guardado de un formulario abierto se descartaba.
+    proteccionAccionesRef.current = { ...proteccionAccionesRef.current, formulario, instanteEnvio: ahora };
   };
 
   const proveedoresUnicosFormulario = new Set(
@@ -34622,10 +35353,10 @@ function obtenerCategoriaProducto(producto) {
           </div>
         )}
 
-        {cajaSegura.estado === 'cerrada' && vista !== 'caja' && usuarioActualSeguro.rol === 'admin' && !['ajustes', 'clientes'].includes(vista) && (
+        {cajaSegura.estado === 'cerrada' && vista !== 'caja' && (usuarioActualSeguro.rol === 'admin' || vista === 'ventas') && !['ajustes', 'clientes'].includes(vista) && (
            <div className="sf-status-bar print:hidden">
              <span className="sf-status-chip">Caja cerrada</span>
-             <span className="sf-status-text">Podés consultar y editar, pero no se registran movimientos hasta abrirla.</span>
+             <span className="sf-status-text">No se puede vender hasta abrirla. Consultar y editar, sí.</span>
              {puedeVerCaja && (
                <button type="button" onClick={() => setVista('caja')} className="sf-status-action">Ir a Caja</button>
              )}
@@ -34780,7 +35511,7 @@ function obtenerCategoriaProducto(producto) {
                   <div className="sf-sales-filter-actions">
                     <button type="button" onClick={() => setModalActivo('devoluciones')} className="btn btn-secondary inline-flex items-center gap-2"><Undo2 size={15} /> Devoluciones</button>
                     <button type="button" onClick={abrirRemitoRManual} className="btn btn-secondary inline-flex items-center gap-2"><FileText size={15} /> Remito R</button>
-                    <button type="button" onClick={abrirPuntoVenta} className="btn btn-primary inline-flex items-center gap-2"><Plus size={16} /> Nueva venta</button>
+                    <button type="button" onClick={() => abrirPuntoVenta()} className="btn btn-primary inline-flex items-center gap-2"><Plus size={16} /> Nueva venta</button>
                   </div>
                 </div>
               );
@@ -36506,493 +37237,332 @@ function obtenerCategoriaProducto(producto) {
 	        )}
 
 	        {/* --- VISTA: PROVEEDORES --- */}
-	        {puedeVerProveedores && vista === 'proveedores' && (
-          <div className="sf-module-page sf-module-providers h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
-            <div className="sf-screen-header shrink-0 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-              <div className="flex items-center gap-3">
-                <div className="bg-indigo-600 p-2.5 rounded-xl shadow-sm"><Users size={20} className="text-white"/></div>
-                <div>
-                  <h2 className="text-lg font-bold text-gray-900 tracking-tight">Proveedores</h2>
-                </div>
-              </div>
-              <div className="w-full lg:w-auto flex items-center gap-2">
-                <div className="inline-flex items-center bg-gray-100 border border-gray-200 rounded-xl p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSeccionProveedoresActiva('proveedores')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
-                      seccionProveedoresActiva === 'proveedores'
-                        ? 'bg-white text-indigo-700 shadow-sm'
-                        : 'text-gray-600 hover:text-gray-800'
-                    }`}
-                  >
-                    Proveedores
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSeccionProveedoresActiva('marcas')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
-                      seccionProveedoresActiva === 'marcas'
-                        ? 'bg-white text-indigo-700 shadow-sm'
-                        : 'text-gray-600 hover:text-gray-800'
-                    }`}
-                  >
-                    Marcas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSeccionProveedoresActiva('cuenta');
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
-                      seccionProveedoresActiva === 'cuenta'
-                        ? 'bg-white text-indigo-700 shadow-sm'
-                        : 'text-gray-600 hover:text-gray-800'
-                    }`}
-                  >
-                    Cuenta corriente
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {seccionProveedoresActiva === 'proveedores' ? (
-              <>
-                <div className="shrink-0 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-2 items-start sm:items-center justify-between">
-                  <div className="relative w-full sm:w-96">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input
-                      value={busquedaProveedores}
-                      onChange={(e) => setBusquedaProveedores(e.target.value)}
-                      placeholder="Buscar por nombre, CUIT o dirección..."
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                  <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
-<button
-                      type="button"
-                      onClick={abrirNuevoProveedor}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 w-full sm:w-auto text-sm uppercase tracking-wider"
-                    >
-                      <Plus size={16} /> Nuevo proveedor
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-1 min-h-0 flex-col bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                  <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
-                    <h3 className="font-bold text-gray-800 text-base uppercase tracking-tight">Listado de proveedores</h3>
-                    <span className="text-xs font-black px-2 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700">
-                      {proveedoresVisualizados.length}
-                    </span>
-                  </div>
-                  {proveedoresVisualizados.length === 0 ? (
-                    <div className="p-10 text-center text-gray-400">
-                      <p className="font-bold text-sm">No hay proveedores para mostrar.</p>
+        {puedeVerProveedores && vista === 'proveedores' && (() => {
+          const cuentaAbierta = seccionProveedoresActiva === 'cuenta' && proveedorCuentaSeleccionado;
+          const enMarcas = seccionProveedoresActiva === 'marcas';
+          const buscando = Boolean(textoSeguroTrim(busquedaProveedores, ''));
+          const cabecera = (campo, etiqueta, clase = '') => (
+            <th className={clase} aria-sort={ordenProveedores.campo === campo ? (ordenProveedores.asc ? 'ascending' : 'descending') : undefined}>
+              <button type="button" className="sf-ch-orden" onClick={() => setOrdenProveedores((prev) => ({ campo, asc: prev.campo === campo ? !prev.asc : ['nombre', 'vence'].includes(campo) }))}>{etiqueta}{ordenProveedores.campo === campo && (ordenProveedores.asc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
+            </th>
+          );
+          const cargarCompraA = (nombre) => { abrirModalCompraDirecta(); if (nombre) setProveedorCompraSeleccionado(nombre); };
+          const claseVence = (dias) => (dias === null || dias === undefined ? '' : dias <= 0 ? 'is-rojo' : dias <= DIAS_AVISO_VENCIMIENTO ? 'is-ambar' : '');
+          return (
+          <div className="sf-module-page sf-trk sf-pr h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
+            {cuentaAbierta ? (() => {
+              const elegido = proveedorCuentaSeleccionado;
+              const fila = filasProveedores.find((item) => item.prov?.id === elegido?.id) || filasProveedores.find((item) => item.clave === normalizarTextoBusqueda(elegido?.nombre || ''));
+              const prov = fila?.prov || elegido;
+              const estado = estadosCuentaProveedores[prov.nombre] || calcularEstadoCuentaProveedor(prov.nombre);
+              // Saldo después de cada movimiento, del más viejo al más nuevo.
+              let saldo = 0;
+              const movimientosCuenta = [...(estado.movimientosDesc || [])].reverse().map((mov) => {
+                if (mov.tipoMovimiento === 'pago') saldo -= Number(mov.monto || 0) + Number(mov.descuentoProveedor || 0);
+                else if (mov.imputableSaldo) saldo += Number(mov.monto || 0);
+                return { ...mov, saldoAcumulado: saldo };
+              }).reverse();
+              const impagas = movimientosCuenta.filter((mov) => mov.tipoMovimiento === 'compra' && Number(mov.pendiente || 0) > 0.009);
+              const visibles = filtroCuentaProveedor === 'impago' ? impagas : filtroCuentaProveedor === 'todo' ? movimientosCuenta : movimientosCuenta.filter((mov) => mov.tipoMovimiento === filtroCuentaProveedor);
+              return (
+                <>
+                  <div className="sf-trk-bar sf-screen-header shrink-0">
+                    <div className="sf-pr-volver">
+                      <button type="button" className="sf-bud-btn" onClick={() => setSeccionProveedoresActiva('proveedores')}><ArrowRight size={15} style={{ transform: 'rotate(180deg)' }} /> Proveedores</button>
+                      <h2 title={prov.nombre}>{prov.nombre}</h2>
+                      <button type="button" className="sf-ch-enlace" onClick={() => { setBusquedaSelectorProveedoresCuenta(''); setSelectorProveedoresCuentaAbierto(true); }}><Search size={14} /> Cambiar</button>
                     </div>
-                  ) : (
-                    <div className="flex-1 min-h-0 overflow-auto">
-                      <table className="w-full text-left text-sm text-gray-700">
-                        <thead className="text-xs text-gray-500 uppercase bg-gray-50 font-bold border-b border-gray-200">
-                          <tr>
-                            <th className="px-4 py-3">Proveedor</th>
-                            <th className="px-4 py-3">CUIT</th>
-                            <th className="px-4 py-3 text-right">Desc.</th>
-                            <th className="px-4 py-3 text-right">Flete</th>
-                            <th className="px-4 py-3">Factura</th>
-                            <th className="px-4 py-3">Cheques</th>
-                            <th className="px-4 py-3">Ruta</th>
-                            <th className="px-4 py-3 text-right">Acciones</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {proveedoresVisualizados.map((prov) => (
-                            <tr key={`prov-row-${prov.id}`} className="hover:bg-indigo-50/30">
-                              <td className="px-4 py-3">
-                                <p className="font-black text-gray-900">{prov.nombre}</p>
-                                <p className="text-[11px] font-bold text-gray-500">{prov.direccion || 'Sin dirección'}</p>
-                              </td>
-                              <td className="px-4 py-3 font-bold text-gray-700">{prov.cuit || '-'}</td>
-                              <td className="px-4 py-3 text-right sf-prov-num">{formatearPorcentaje(prov.descuentoBase || 0)}%</td>
-                              <td className="px-4 py-3 text-right sf-prov-num">{formatearPorcentaje(prov.costoFlete || 0)}%</td>
-                              <td className="px-4 py-3"><span className={`sf-prov-chip ${prov.factura === 'si' ? 'is-yes' : ''}`}>{prov.factura === 'si' ? 'Con factura' : 'Sin factura'}</span></td>
-                              <td className="px-4 py-3 sf-prov-meta">{prov.aceptaCheques ? `${parseNumeroBasico(prov.plazoChequesDias) || 0} días` : 'Sin cheques'}</td>
-                              <td className="px-4 py-3 sf-prov-route">
-                                {(prov.origenLogistico || prov.destinoLogistico) ? (
-                                  <>
-                                    <span className="sf-prov-route-main">{prov.origenLogistico || '?'} → {prov.destinoLogistico || '?'}</span>
-                                    <span className="sf-prov-meta">{prov.distanciaKm ? `${formatearCantidad(prov.distanciaKm)} km` : 'km sin cargar'} · {prov.demoraDias ? `${formatearCantidad(prov.demoraDias)} días` : 'demora sin cargar'}</span>
-                                  </>
-                                ) : <span className="sf-prov-meta">—</span>}
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                <div className="sf-row-actions">
-                                  <button type="button" onClick={() => abrirCuentaProveedor(prov)} className="p-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" title="Cuenta corriente"><Wallet size={14} /></button>
-                                  <button type="button" onClick={() => editarProveedor(prov)} className="p-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100" title="Editar"><Edit2 size={14} /></button>
-                                  <button type="button" onClick={() => eliminarProveedor(prov)} className="p-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100" title="Eliminar"><Trash2 size={14} /></button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="sf-pr-botones">
+                      <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Preparando el PDF…', () => imprimirCuentaProveedor(prov)).catch(async (error) => { console.error('No se pudo descargar la cuenta del proveedor.', error); await notificarSistema('No se pudo generar el PDF de la cuenta. Intentá de nuevo.', { tipo: 'error', titulo: 'Error al descargar PDF' }); })}><FileText size={15} /> PDF</button>
+                      <button type="button" className="sf-bud-btn" onClick={() => cargarCompraA(prov.nombre)}><Plus size={15} /> Cargar compra</button>
+                      <button type="button" className="sf-bud-new" onClick={() => abrirPagoProveedor(prov)}><Banknote size={15} /> Cargar pago</button>
+                    </div>
+                  </div>
+                  <div className="sf-pr-totales shrink-0">
+                    {[
+                      ['Le debés', estado.saldoPendiente, impagas.length ? `${impagas.length} compra(s) sin pagar` : 'Estás al día', 'is-deuda'],
+                      ['Vencido', fila?.vencido || 0, fila?.proximo ? `Lo más próximo ${textoVencimiento(fila.proximo.vencimientoPago)}` : (impagas.length ? 'Ninguna compra tiene vencimiento' : 'Nada pendiente'), 'is-vencido'],
+                      ['A favor tuyo', estado.saldoFavor || 0, 'Se descuenta de las próximas compras', ''],
+                      ['Compras', estado.totalCompras, 'Total recibido', ''],
+                      ['Pagos', estado.totalPagos, Number(estado.totalBonificaciones || 0) > 0.009 ? `Más ${formatearDinero(estado.totalBonificaciones)} de bonificaciones` : 'Total pagado', '']
+                    ].map(([nombre, importe, detalle, clase]) => <div key={nombre} className={`${clase} ${Number(importe || 0) > 0.009 ? '' : 'is-cero'}`}><span>{nombre}</span><strong>{formatearDinero(importe || 0)}</strong><em>{detalle}</em></div>)}
+                  </div>
+                  {(estado.anticiposSinVincular || []).length > 0 && (
+                    <div className="sf-pr-anticipos shrink-0">
+                      <p><b>Anticipos sin usar: {formatearDinero(estado.totalAnticiposSinVincular || 0)}.</b> Ya salieron de la caja. Se descuentan de la deuda cuando los vinculás al cargar la compra.</p>
+                      <ul>{estado.anticiposSinVincular.map((pago) => <li key={pago.id}><span>{formatearFecha(pago.fecha)} · {formatearDinero(parseNumeroBasico(pago.monto))}{pago.numeroComprobante ? ` · ${pago.numeroComprobante}` : ''}</span><button type="button" className="sf-ch-enlace" onClick={() => abrirEdicionPagoProveedor(pago)}>Editar</button></li>)}</ul>
                     </div>
                   )}
-                </div>
-              </>
-            ) : seccionProveedoresActiva === 'cuenta' ? (
-              <>
-	                {(() => {
-	                  const terminoBusquedaCuenta = textoSeguroTrim(busquedaCuentaProveedor, '');
-                  const proveedorPorBusqueda = terminoBusquedaCuenta
-                    ? proveedoresConCuentaCorriente.find((prov) => normalizarTextoBusqueda(prov?.nombre || '') === normalizarTextoBusqueda(terminoBusquedaCuenta))
-                    : null;
-                  const proveedorActivo = proveedorCuentaSeleccionado || proveedorPorBusqueda || null;
-	                  const estadoProveedor = proveedorActivo
-	                    ? (estadosCuentaProveedores[proveedorActivo.nombre] || calcularEstadoCuentaProveedor(proveedorActivo.nombre))
-	                    : { movimientosDesc: [], cargosProcesados: [], pagos: [], totalCompras: 0, totalPagos: 0, saldoPendiente: 0 };
-                  const movimientosProveedorFiltrados = estadoProveedor.movimientosDesc || [];
-                  return (
-                    <div className="flex flex-1 min-h-0 flex-col gap-4">
-                      <div className="shrink-0 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col gap-3">
-                        <div className="grid grid-cols-1 gap-3 items-start">
-                          <div>
-                            <label className="block text-[10px] font-black uppercase tracking-wider text-gray-500 mb-1">Buscar y seleccionar proveedor</label>
-                            <div className="relative">
-                              <button
-                                type="button"
-                                onClick={() => { setBusquedaSelectorProveedoresCuenta(''); setSelectorProveedoresCuentaAbierto(true); }}
-                                className="absolute left-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"
-                                title="Abrir proveedores"
-                                aria-label="Abrir proveedores"
-                              >
-                                <Search size={16} />
-                              </button>
-                              <input
-                                value={busquedaCuentaProveedor || proveedorActivo?.nombre || ''}
-                                onChange={(e) => {
-                                  const valor = e.target.value;
-                                  setBusquedaCuentaProveedor(valor);
-                                  if (normalizarTextoBusqueda(valor) !== normalizarTextoBusqueda(proveedorCuentaSeleccionado?.nombre || '')) setProveedorCuentaSeleccionado(null);
-                                  setMostrarSugerenciasCuentaProveedor(true);
-                                }}
-                                onFocus={() => setMostrarSugerenciasCuentaProveedor(true)}
-                                className="w-full pl-11 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500"
-                                placeholder="Buscar y seleccionar proveedor..."
-                              />
-                              {mostrarSugerenciasCuentaProveedor && (
-                                <div className="absolute z-30 left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
-                                  {(proveedoresConCuentaCorriente || [])
-                                    .filter((prov) => coincideBusquedaCompuesta([prov?.nombre, prov?.cuit, prov?.direccion, prov?.telefono, prov?.email], busquedaCuentaProveedor))
-                                    .map((prov) => (
-                                      <button
-                                        type="button"
-                                        key={`sugerencia-cuenta-prov-${prov.id}`}
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => {
-                                          setProveedorCuentaSeleccionado(prov);
-                                          setBusquedaCuentaProveedor(prov.nombre || '');
-                                          setMostrarSugerenciasCuentaProveedor(false);
-                                        }}
-                                        className={`w-full text-left px-3 py-2.5 hover:bg-indigo-50 ${proveedorActivo?.id === prov.id ? 'bg-indigo-50' : ''}`}
-                                      >
-                                        <p className="text-sm font-black text-slate-900">{prov.nombre}</p>
-                                        <p className="text-[10px] font-bold text-slate-500">CUIT: {prov.cuit || '-'} · {prov.telefono || 'Sin teléfono'}</p>
-                                      </button>
-                                    ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        {proveedorActivo && <div className="grid grid-cols-2 md:grid-cols-4 gap-2 w-full xl:w-[680px]">
-                          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase text-slate-500">Compras</p>
-                            <p className="text-sm font-black text-slate-900">{formatearDinero(estadoProveedor.totalCompras)}</p>
-                          </div>
-                          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase text-emerald-700">Pagos</p>
-                            <p className="text-sm font-black text-emerald-800">{formatearDinero(estadoProveedor.totalPagos)}</p>
-                          </div>
-                          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase text-amber-700">Bonificaciones</p>
-                            <p className="text-sm font-black text-amber-800">{formatearDinero(estadoProveedor.totalBonificaciones || 0)}</p>
-                          </div>
-                          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase text-red-700">Saldo</p>
-                            <p className="text-sm font-black text-red-800">{formatearDinero(estadoProveedor.saldoPendiente)}</p>
-                          </div>
-                          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase text-amber-700">A favor</p>
-                            <p className="text-sm font-black text-amber-800">{formatearDinero(estadoProveedor.saldoFavor || 0)}</p>
-                          </div>
-                        </div>}
-                        {proveedorActivo && (estadoProveedor.anticiposSinVincular || []).length > 0 && (
-                          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
-                            <p className="text-[10px] font-black uppercase tracking-wider text-amber-800">Anticipos sin vincular · {formatearDinero(estadoProveedor.totalAnticiposSinVincular || 0)}</p>
-                            <p className="mt-0.5 text-[11px] font-bold text-amber-900">Ya salieron de caja como gasto y no figuran como saldo a favor. Se descuentan de la deuda cuando los vinculás al cargar la compra en cuenta corriente.</p>
-                            <ul className="mt-1.5 space-y-0.5">
-                              {estadoProveedor.anticiposSinVincular.map((pago) => (
-                                <li key={`anticipo-sin-vincular-${pago.id}`} className="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-900">
-                                  <span>{formatearFecha(pago.fecha)} · {formatearDinero(parseNumeroBasico(pago.monto))}{pago.numeroComprobante ? ` · ${pago.numeroComprobante}` : ''}</span>
-                                  <button type="button" onClick={() => abrirEdicionPagoProveedor(pago)} className="rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[10px] font-black uppercase text-amber-800 hover:bg-amber-100">Editar</button>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {proveedorActivo && (
-                          <div className="sf-prov-info">
-                            <span><em>CUIT</em> {proveedorActivo.cuit || '—'}</span>
-                            <span><em>Teléfono</em> {proveedorActivo.telefono || '—'}</span>
-                            <span><em>Factura</em> {proveedorActivo.factura === 'si' ? 'Sí' : proveedorActivo.factura === 'no' ? 'No' : '—'}</span>
-                            <span><em>Cheques</em> {proveedorActivo.aceptaCheques ? `Sí, ${parseNumeroBasico(proveedorActivo.plazoChequesDias) || 0} días` : 'No informado'}</span>
-                          </div>
-                        )}
+                  <div className="sf-trk-panel sf-ch-lista flex-1 min-h-0">
+                    <div className="sf-trk-panel-head shrink-0">
+                      <div className="sf-trk-tabs">
+                        {[['todo', 'Todo', movimientosCuenta.length], ['impago', 'Sin pagar', impagas.length], ['compra', 'Compras', null], ['pago', 'Pagos', null]].map(([clave, nombre, cantidad]) => <button key={clave} type="button" className={filtroCuentaProveedor === clave ? 'is-on' : ''} onClick={() => setFiltroCuentaProveedor(clave)}>{nombre}{cantidad !== null && <em>{cantidad}</em>}</button>)}
                       </div>
+                      <p className="sf-ch-total sf-pr-ayuda">Tocá una fila para ver el detalle</p>
+                    </div>
+                    {visibles.length === 0 ? (
+                      <div className="sf-trk-empty"><FileText size={26} /><p>{movimientosCuenta.length ? 'No hay movimientos con ese filtro.' : 'Este proveedor todavía no tiene compras ni pagos.'}</p></div>
+                    ) : (
+                      <div className="sf-trk-scroll flex-1 min-h-0 overflow-auto">
+                        <table className="sf-trk-table sf-ch-tabla">
+                          <thead><tr><th>Fecha</th><th>Movimiento</th><th>Situación</th><th className="sf-r">Debe</th><th className="sf-r">Haber</th><th className="sf-r">Saldo</th><th className="sf-r">Acciones</th></tr></thead>
+                          <tbody>
+                            {visibles.map((mov) => {
+                              const esPago = mov.tipoMovimiento === 'pago';
+                              const clave = `${mov.tipoMovimiento}-${mov.id}`;
+                              const abierto = movProveedorAbierto === clave;
+                              const pendiente = Number(mov.pendiente || 0);
+                              const dias = pendiente > 0.009 ? diasEntreFechasInput(hoyInput, mov.vencimientoPago) : null;
+                              const pedido = esPago ? null : obtenerPedidoCompraPorId(mov.pedidoId);
+                              return (
+                                <React.Fragment key={clave}>
+                                  <tr className={`sf-trk-row ${abierto ? 'is-open' : ''}`} onClick={() => setMovProveedorAbierto(abierto ? '' : clave)}>
+                                    <td className="sf-nowrap">{formatearFecha(mov.fecha || mov.fechaCreacion)}</td>
+                                    <td className="sf-ch-doble"><span>{esPago ? `Pago ${mov.numeroComprobante || ''}`.trim() : nombreComprobanteCompra(mov)}{(mov.adjuntos || []).length > 0 && <Paperclip size={12} />}</span><em>{esPago ? obtenerEtiquetaMetodoPago(mov.metodoPago) : [!nombreComprobanteCompra(mov).includes('PC-') && `PC-${mov.numero}`, `${(mov.items || []).length} ítem(s)`].filter(Boolean).join(' · ')}</em></td>
+                                    <td className="sf-ch-doble" onClick={esPago ? undefined : (e) => { if (e.target.closest('button')) e.stopPropagation(); }}>
+                                      {esPago ? (Number(mov.saldoFavorGenerado || 0) > 0.009 ? <><span>Quedó a favor</span><em>{formatearDinero(mov.saldoFavorGenerado)}</em></> : <span>Aplicado</span>)
+                                        : !mov.imputableSaldo ? <><span>{obtenerEtiquetaEstadoCompraProveedor(pedido)}</span><em>No suma hasta recibirla</em></>
+                                          : pendiente <= 0.009 ? <span className="sf-pr-ok"><Check size={14} /> Pagada</span>
+                                            : <><span>{pendiente < Number(mov.monto || 0) - 0.009 ? `Falta ${formatearDinero(pendiente)}` : 'Sin pagar'}</span><button type="button" className={`sf-vto-link ${claseVence(dias)}`} title="Cambiar el vencimiento" onClick={() => abrirVencimientoCompra(mov)}>{mov.vencimientoPago ? `${formatearFechaInputLocal(mov.vencimientoPago)} · ${textoVencimiento(mov.vencimientoPago)}` : 'Poner vencimiento'}</button></>}
+                                    </td>
+                                    <td className="sf-r sf-nowrap">{esPago ? '' : <span className={mov.imputableSaldo ? '' : 'sf-muted'}>{formatearDinero(mov.monto || 0)}</span>}</td>
+                                    <td className="sf-r sf-nowrap">{esPago ? formatearDinero(Number(mov.monto || 0) + Number(mov.descuentoProveedor || 0)) : ''}</td>
+                                    <td className="sf-r sf-nowrap sf-trk-amount">{mov.saldoAcumulado < -0.009 ? `A favor ${formatearDinero(-mov.saldoAcumulado)}` : formatearDinero(Math.max(0, mov.saldoAcumulado))}</td>
+                                    <td className="sf-r" onClick={(e) => e.stopPropagation()}>
+                                      <div className="sf-row-actions">
+                                        {esPago ? (
+                                          <>
+                                            <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => previsualizarPdfPagoProveedor(mov))} title="Ver recibo"><Eye size={14} /></button>
+                                            <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => construirPdfPagoProveedor(mov))} title="Descargar recibo"><Download size={14} /></button>
+                                            <button type="button" onClick={() => abrirEdicionPagoProveedor(mov)} title="Editar pago"><Edit2 size={14} /></button>
+                                            <button type="button" onClick={() => eliminarPagoProveedor(mov)} title="Eliminar pago"><Trash2 size={14} /></button>
+                                          </>
+                                        ) : (
+                                          <>
+                                            {pendiente > 0.009 && <button type="button" onClick={() => { abrirPagoProveedor(prov, pedido); setFormPagoProveedor((prev) => ({ ...prev, monto: String(Math.round(pendiente * 100) / 100) })); }} title="Pagar esta compra"><Banknote size={14} /></button>}
+                                            <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCompraProveedor(mov.pedidoId))} title="Descargar compra"><Download size={14} /></button>
+                                            <button type="button" onClick={() => abrirPedidoCompraGuardado(pedido)} title="Editar compra"><Edit2 size={14} /></button>
+                                            <button type="button" onClick={() => { if (pedido) eliminarPedidoCompraGuardado(pedido); }} title="Eliminar compra"><Trash2 size={14} /></button>
+                                          </>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                  {abierto && (
+                                    <tr className="sf-pr-detalle"><td colSpan="7">
+                                      {esPago ? (
+                                        <div>
+                                          {(mov.aplicacionesComprobantes || []).length > 0 ? <ul>{mov.aplicacionesComprobantes.map((apl, i) => <li key={i}><span>Pagó PC-{apl.pedidoCompraNumero || apl.pedidoCompraId || '-'}</span><b>{formatearDinero(apl.montoAplicado || 0)}</b></li>)}</ul> : <p>{mov.pedidoCompraNumero ? `Pagó PC-${mov.pedidoCompraNumero}.` : 'Pago general: se aplicó a las compras más viejas.'}</p>}
+                                          {Number(mov.descuentoProveedor || 0) > 0.009 && <p>Incluye {formatearDinero(mov.descuentoProveedor)} de bonificación.</p>}
+                                          {Number(mov.saldoFavorConsumido || 0) > 0.009 && <p>Saldo a favor ya usado: {formatearDinero(mov.saldoFavorConsumido)}.</p>}
+                                          {mov.notas && <p>{mov.notas}</p>}
+                                        </div>
+                                      ) : (
+                                        <div>
+                                          <ul>{(mov.items || []).map((item, i) => <li key={i}><span>{formatearCantidad(item.cantidad)} {textoSeguroTrim(item.unidad, 'unid')} · {textoSeguroTrim(item.descripcion, 'Ítem')}</span><b>{formatearDinero(item.subtotal || 0)}</b></li>)}
+                                            {[['IVA 21%', mov.iva21], ['IVA 10,5%', mov.iva105], ['Ingresos Brutos', mov.ingresosBrutos], ['Flete', mov.flete], ['Ajuste', mov.ajusteMonto]].filter(([, n]) => Math.abs(Number(n || 0)) > 0.009).map(([nombre, n]) => <li key={nombre}><span>{nombre}</span><b>{formatearDinero(n)}</b></li>)}</ul>
+                                          <p>Pedida el {formatearFecha(mov.fechaPedido)}{mov.fechaRecepcion ? `, recibida el ${formatearFecha(mov.fechaRecepcion)}` : ''}.{(mov.pagosAplicados || []).length ? ` Pagos: ${mov.pagosAplicados.map((pago) => `${formatearFecha(pago.fecha)} ${formatearDinero(pago.monto || 0)}`).join(' · ')}.` : ''}</p>
+                                        </div>
+                                      )}
+                                    </td></tr>
+                                  )}
+                                </React.Fragment>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })() : (
+              <>
+                <div className="sf-trk-bar sf-screen-header shrink-0">
+                  <div className="sf-trk-title"><span className="sf-trk-ico"><Building2 size={16} /></span><h2>Proveedores</h2></div>
+                  <div className="sf-trk-tabs" role="tablist">
+                    <button type="button" role="tab" aria-selected={!enMarcas} className={enMarcas ? '' : 'is-on'} onClick={() => setSeccionProveedoresActiva('proveedores')}>Proveedores <em>{filasProveedores.length}</em></button>
+                    <button type="button" role="tab" aria-selected={enMarcas} className={enMarcas ? 'is-on' : ''} onClick={() => setSeccionProveedoresActiva('marcas')}>Marcas <em>{(marcas || []).length}</em></button>
+                  </div>
+                  <div className="sf-trk-search">
+                    <Search size={15} />
+                    <input type="text" value={enMarcas ? busquedaMarcas : busquedaProveedores} onChange={(e) => (enMarcas ? setBusquedaMarcas : setBusquedaProveedores)(e.target.value)} placeholder={enMarcas ? 'Buscar marca' : 'Buscar por nombre, CUIT, teléfono o dirección'} />
+                    {(enMarcas ? busquedaMarcas : busquedaProveedores).trim() && <button type="button" className="sf-trk-clear" onClick={() => (enMarcas ? setBusquedaMarcas : setBusquedaProveedores)('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}
+                  </div>
+                  <button type="button" className="sf-bud-new" onClick={enMarcas ? abrirNuevaMarca : abrirNuevoProveedor}><Plus size={16} /> {enMarcas ? 'Nueva marca' : 'Nuevo proveedor'}</button>
+                </div>
 
-                      {!proveedorActivo ? (
-                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-10 text-center text-gray-400">
-                          <Wallet size={34} className="mx-auto mb-3 opacity-30" />
-                          <p className="font-bold text-sm">Elegí un proveedor en el buscador para ver su cuenta corriente.</p>
+                {enMarcas ? (
+                  <div className="sf-trk-panel sf-ch-lista flex-1 min-h-0">
+                    {marcasVisualizadas.length === 0 ? <div className="sf-trk-empty"><ImageIcon size={26} /><p>{busquedaMarcas.trim() ? 'Ninguna marca coincide con la búsqueda.' : 'Todavía no cargaste marcas.'}</p></div> : (
+                      <div className="sf-trk-scroll flex-1 min-h-0 overflow-auto">
+                        <table className="sf-trk-table sf-ch-tabla">
+                          <thead><tr><th>Marca</th><th className="sf-r">Productos</th><th>Proveedores</th><th className="sf-r">Acciones</th></tr></thead>
+                          <tbody>
+                            {marcasVisualizadas.map((marca) => {
+                              const uso = usoMarcas.get(normalizarTextoBusqueda(marca?.nombre || ''));
+                              const nombres = uso ? Array.from(uso.proveedores.entries()).sort((a, b) => b[1] - a[1]).map(([nombre]) => nombre) : [];
+                              return (
+                                <tr key={marca.id} className="sf-trk-row" onDoubleClick={() => editarMarcaRegistro(marca)}>
+                                  <td><span className="sf-pr-marca"><i>{marca.logo ? <img src={marca.logo} alt="" /> : <ImageIcon size={15} />}</i>{marca.nombre || 'Sin nombre'}</span></td>
+                                  <td className="sf-r">{uso?.productos || <span className="sf-muted">Ninguno</span>}</td>
+                                  <td>{nombres.length ? `${nombres.slice(0, 3).join(', ')}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ''}` : <span className="sf-muted">—</span>}</td>
+                                  <td className="sf-r"><div className="sf-row-actions"><button type="button" onClick={() => editarMarcaRegistro(marca)} title="Editar"><Edit2 size={14} /></button><button type="button" onClick={() => eliminarMarcaRegistro(marca)} title="Eliminar"><Trash2 size={14} /></button></div></td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="sf-ch-resumen sf-pr-resumen shrink-0">
+                      {[
+                        ['deuda', 'Les debés', resumenProveedores.deuda, 'Total a proveedores'],
+                        ['vencido', 'Vencido', resumenProveedores.vencido, 'Ya pasó la fecha de pago'],
+                        ['semana', 'Vence en 7 días', resumenProveedores.semana, 'Compras por pagar'],
+                        ['favor', 'A favor y anticipos', resumenProveedores.favor, 'Plata tuya en proveedores']
+                      ].map(([clave, etiqueta, dato, detalle]) => (
+                        <button key={clave} type="button" aria-pressed={filtroProveedores === clave && !buscando} onClick={() => { setBusquedaProveedores(''); setFiltroProveedores(filtroProveedores === clave && !buscando ? 'todos' : clave); }} className={`sf-ch-kpi is-${clave} ${filtroProveedores === clave && !buscando ? 'is-active' : ''} ${dato.cantidad ? '' : 'is-cero'}`}>
+                          <span>{etiqueta} <b>{dato.cantidad}</b></span><strong>{formatearDinero(dato.importe)}</strong><em>{detalle}</em>
+                        </button>
+                      ))}
+                      <div className="sf-ch-agenda">
+                        <span>Cuándo hay que pagar</span>
+                        <div>
+                          {(() => {
+                            const maximo = Math.max(1, ...resumenProveedores.agenda.map((tramo) => tramo.importe));
+                            return resumenProveedores.agenda.map((tramo) => (
+                              <div key={tramo.clave} className={`is-${tramo.clave}`} title={`${tramo.cantidad} compra(s) · ${formatearDinero(tramo.importe)}`}>
+                                <b>{tramo.importe > 0 ? formatearDinero(tramo.importe).replace(/,\d{2}$/, '') : '—'}</b>
+                                <i style={{ height: `${tramo.importe > 0 ? Math.max(3, (tramo.importe / maximo) * 34) : 1}px` }} />
+                                <small>{tramo.etiqueta}</small>
+                              </div>
+                            ));
+                          })()}
                         </div>
-                      ) : (
-                        <div className="grid flex-1 min-h-0 grid-cols-1 gap-4">
-                          <div className="flex flex-1 min-h-0 flex-col bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                            <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/60 flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                  <h3 className="font-black text-slate-900 uppercase tracking-tight">Cuenta corriente del proveedor</h3>
-                                  <p className="text-[11px] font-bold text-slate-500">Pedidos recibidos, detalle comprado, pagos y saldo pendiente.</p>
-                                </div>
-                              <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => { abrirModalCompraDirecta(); if (proveedorActivo?.nombre) setProveedorCompraSeleccionado(proveedorActivo.nombre); }} className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5"><Plus size={14} /> Cargar compra</button>
-                                <button type="button" disabled={!proveedorActivo} onClick={() => abrirPagoProveedor(proveedorActivo)} className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5"><Plus size={14} /> Cargar pago</button>
-                                <button type="button" disabled={!proveedorActivo} onClick={() => ejecutarConCarga('Preparando la impresión…', () => imprimirCuentaProveedor(proveedorActivo)).catch(async (error) => { console.error('No se pudo descargar la cuenta del proveedor.', error); const detalleErrorPdf = textoSeguroTrim(error?.message, 'Error desconocido'); await notificarSistema(`No se pudo generar el PDF de la cuenta del proveedor. Detalle: ${detalleErrorPdf}`, { tipo: 'error', titulo: 'Error al descargar PDF' }); })} className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-black uppercase tracking-wider flex items-center gap-1.5"><Printer size={14} /> Imprimir</button>
-                                <span className="px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-black">{movimientosProveedorFiltrados.length}</span>
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const activa = filasProveedoresVisibles.find((fila) => fila.clave === proveedorFichaClave) || filasProveedoresVisibles[0] || null;
+                      return (
+                        <div className="sf-ch-cuerpo flex-1 min-h-0">
+                          <div className="sf-trk-panel sf-ch-lista">
+                            <div className="sf-trk-panel-head shrink-0">
+                              <SelectSF className="sf-ch-filtro" value={buscando ? 'todos' : filtroProveedores} onChange={(e) => { setBusquedaProveedores(''); setFiltroProveedores(e.target.value); }} aria-label="Mostrar">
+                                <option value="todos">Todos los proveedores</option>
+                                <option value="deuda">Con deuda</option>
+                                <option value="vencido">Con deuda vencida</option>
+                                <option value="semana">Vence en 7 días</option>
+                                <option value="favor">Con saldo a favor o anticipos</option>
+                                <option value="sin_ficha">Sin ficha cargada</option>
+                              </SelectSF>
+                              <p className="sf-ch-total">{filasProveedoresVisibles.length} proveedor(es) · <b>{formatearDinero(filasProveedoresVisibles.reduce((acc, fila) => acc + fila.saldo, 0))}</b></p>
+                              <div className="sf-trk-filters">
+                                <button type="button" className="sf-bud-btn" disabled={!filasProveedoresVisibles.length} onClick={exportarExcelProveedores}><FileDown size={15} /> Excel</button>
+                                <button type="button" className="sf-bud-btn" disabled={!filasProveedoresVisibles.length} onClick={() => ejecutarConCarga('Generando PDF…', generarPdfDeudaProveedores)}><FileText size={15} /> PDF de deuda</button>
                               </div>
                             </div>
-                            {(() => { const remitosProveedor = estadoProveedor.cargosProcesados || []; const pagosProveedor = estadoProveedor.pagos || []; return <details className="sf-prov-overview"><summary>Remitos y pagos aplicados <span>{remitosProveedor.length} remito(s) · {pagosProveedor.length} pago(s)</span></summary><div className="grid grid-cols-1 xl:grid-cols-2 gap-3 p-3 border-b border-slate-200 bg-slate-50"><div className="rounded-xl border border-indigo-200 bg-white overflow-hidden"><div className="px-3 py-2 border-b border-indigo-100 bg-indigo-50"><h4 className="text-xs font-black uppercase tracking-wider text-indigo-900">Remitos y facturas recibidas</h4><p className="text-[10px] font-bold text-indigo-700">Compras separadas de los pagos.</p></div><div className="max-h-60 overflow-y-auto divide-y divide-slate-100">{remitosProveedor.length ? remitosProveedor.map((cargo) => <div key={`prov-remito-resumen-${cargo.id}`} className="px-3 py-2"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-black text-slate-900">{cargo.remitoProveedor ? `Remito ${cargo.remitoProveedor}` : `Pedido PC-${cargo.numero || '000000'}`}</p><p className="text-[10px] font-bold text-slate-500">{cargo.fecha ? formatearFecha(cargo.fecha) : '-'} · Total {formatearDinero(cargo.monto || 0)}</p></div><span className="text-[10px] font-black text-amber-700">Pendiente {formatearDinero(cargo.pendiente || 0)}</span></div>{(cargo.tipoComprobanteProveedor || cargo.numeroComprobanteProveedor) && <p className="mt-1 text-[10px] font-black text-blue-700">Factura {cargo.tipoComprobanteProveedor || 'B'}: {cargo.numeroComprobanteProveedor || '-'}</p>}{cargo.pagosAplicados?.length ? <p className="mt-1 text-[10px] font-bold text-emerald-700">Pagos aplicados: {cargo.pagosAplicados.map((item) => formatearDinero(item.monto || 0)).join(' · ')}</p> : <p className="mt-1 text-[10px] font-bold text-slate-400">Sin pagos aplicados</p>}</div>) : <p className="p-5 text-center text-xs font-bold text-slate-400">No hay remitos recibidos.</p>}</div></div><div className="rounded-xl border border-emerald-200 bg-white overflow-hidden"><div className="px-3 py-2 border-b border-emerald-100 bg-emerald-50"><h4 className="text-xs font-black uppercase tracking-wider text-emerald-900">Pagos realizados</h4><p className="text-[10px] font-bold text-emerald-700">Cada pago y a qué compra/remito se aplicó.</p></div><div className="max-h-60 overflow-y-auto divide-y divide-slate-100">{pagosProveedor.length ? pagosProveedor.map((pago) => <div key={`prov-pago-resumen-${pago.id}`} className="px-3 py-2"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-black text-slate-900">{pago.numeroComprobante || 'Pago'} · {formatearFecha(pago.fecha || pago.fechaCreacion)}</p><p className="text-[10px] font-bold text-slate-500">{obtenerEtiquetaMetodoPago(pago.metodoPago)}</p></div><span className="text-sm font-black text-emerald-700">{formatearDinero(pago.monto || 0)}</span></div>{pago.aplicacionesComprobantes?.length ? <p className="mt-1 text-[10px] font-bold text-emerald-700">Aplicado a: {pago.aplicacionesComprobantes.map((item) => `PC-${item.pedidoCompraId || '-'} (${formatearDinero(item.montoAplicado || 0)})`).join(' · ')}</p> : pago.pedidoCompraNumero ? <p className="mt-1 text-[10px] font-bold text-emerald-700">Aplicado a: PC-{pago.pedidoCompraNumero}</p> : <p className="mt-1 text-[10px] font-bold text-amber-700">Pago sin imputación detallada</p>}</div>) : <p className="p-5 text-center text-xs font-bold text-slate-400">No hay pagos realizados.</p>}</div></div></div></details>; })()}
-                            {movimientosProveedorFiltrados.length === 0 ? (
-                              <div className="p-10 text-center text-gray-400">
-                                <FileText size={34} className="mx-auto mb-3 opacity-30" />
-                                <p className="font-bold text-sm">
-                                  {terminoBusquedaCuenta
-                                    ? 'No se encontraron movimientos para la búsqueda indicada.'
-                                    : 'Este proveedor todavía no tiene compras recibidas ni pagos.'}
-                                </p>
-                              </div>
+                            {filasProveedoresVisibles.length === 0 ? (
+                              <div className="sf-trk-empty"><Building2 size={26} /><p>{buscando ? 'Ningún proveedor coincide con la búsqueda.' : filasProveedores.length ? 'Ningún proveedor en esta situación.' : 'Todavía no cargaste proveedores.'}</p></div>
                             ) : (
-                              <div className="flex-1 min-h-0 overflow-auto">
-                                <table className="w-full text-left text-sm text-slate-700">
-                                  <thead className="text-[10px] uppercase tracking-wider bg-slate-900 text-white">
-                                    <tr>
-	                                      <th className="px-3 py-2">Fechas</th>
-                                      <th className="px-3 py-2">Movimiento</th>
-                                      <th className="px-3 py-2">Detalle</th>
-                                      <th className="px-3 py-2">Pago / comp.</th>
-                                      <th className="px-3 py-2 text-right">Debe</th>
-                                      <th className="px-3 py-2 text-right">Haber</th>
-                                      <th className="px-3 py-2 text-right">Pendiente</th>
-                                      <th className="px-3 py-2 text-right">Acciones</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-100">
-                                    {movimientosProveedorFiltrados.map((mov) => {
-                                      const esPago = mov.tipoMovimiento === 'pago';
-                                      const detalleItems = !esPago
-                                        ? (mov.items || []).map((item) => `${parseNumeroBasico(item?.cantidad) || 0} ${textoSeguroTrim(item?.unidad, 'unid')} ${textoSeguroTrim(item?.descripcion, 'Item')}`).join(' · ')
-                                        : '';
-                                      return (
-                                        <tr key={`mov-prov-${mov.tipoMovimiento}-${mov.id}`} className={esPago ? 'bg-emerald-50/20' : 'hover:bg-slate-50'}>
-	                                          <td className="px-3 py-2 font-bold whitespace-nowrap">
-	                                            {esPago ? (
-	                                              <>
-	                                                <p>{formatearFecha(mov.fecha || mov.fechaCreacion)}</p>
-	                                                <p className="text-[10px] font-bold text-slate-400">Abono</p>
-	                                              </>
-	                                            ) : (
-	                                              <>
-	                                                <p>Pedido: {formatearFecha(mov.fechaPedido || mov.fecha)}</p>
-	                                                <p className="text-[10px] font-bold text-slate-500">Recibido: {mov.fechaRecepcion ? formatearFecha(mov.fechaRecepcion) : '—'} · Abonado: {mov.fechaPago ? formatearFecha(mov.fechaPago) : '—'}</p>
-	                                              </>
-	                                            )}
-	                                          </td>
-                                          <td className="px-3 py-2">
-                                            <span className={`px-2 py-1 rounded-md text-[10px] font-black uppercase ${esPago ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-indigo-50 border border-indigo-200 text-indigo-700'}`}>
-	                                              {esPago ? 'Pago' : obtenerEtiquetaEstadoCompraProveedor(obtenerPedidoCompraPorId(mov?.pedidoId))}
-                                            </span>
-                                          </td>
-                                          <td className="px-3 py-2 min-w-[260px]">
-                                            <p className="font-bold text-slate-900">{esPago ? (mov.notas || 'Pago a proveedor') : mov.descripcion}</p>
-                                            <p className="text-[10px] font-bold text-slate-500 line-clamp-2">{esPago ? `${obtenerEtiquetaMetodoPago(mov.metodoPago)}${Number(mov.saldoFavorConsumido || 0) > 0.009 ? ` · saldo a favor utilizado ${formatearDinero(mov.saldoFavorConsumido)}` : ''}${Number(mov.saldoFavorGenerado || 0) > 0.009 ? ` · disponible ${formatearDinero(mov.saldoFavorGenerado)}` : ''}${(mov.adjuntos || []).length ? ` · ${mov.adjuntos.length} adjunto(s)` : ''}` : detalleItems}</p>
-                                          </td>
-	                                          <td className="px-3 py-2 text-xs font-bold text-slate-600">
-	                                            {esPago
-	                                              ? (mov.numeroComprobante || '-')
-	                                              : (
-	                                                <>
-	                                                  <p>PC-{mov.numero || '000000'}</p>
-	                                                  <p className="text-[10px] text-slate-400">{mov.metodoPago ? obtenerEtiquetaMetodoPago(mov.metodoPago) : 'Sin pago'}</p>
-	                                                </>
-	                                              )}
-	                                          </td>
-                                          <td className="px-3 py-2 text-right font-black text-red-700">{esPago ? '-' : formatearDinero(mov.monto || 0)}</td>
-                                          <td className="px-3 py-2 text-right font-black text-emerald-700">{esPago ? formatearDinero(mov.monto || 0) : '-'}</td>
-                                          <td className="px-3 py-2 text-right font-black text-amber-700">{esPago ? '-' : formatearDinero(mov.pendiente || 0)}
-                                            {!esPago && (Number(mov.pendiente || 0) > 0.009 || mov.vencimientoPago) && (() => {
-                                              const dias = Number(mov.pendiente || 0) > 0.009 ? diasEntreFechasInput(obtenerFechaInputLocal(), mov.vencimientoPago) : null;
-                                              return (
-                                                <button type="button" className={`sf-vto-link ${dias === null ? '' : dias <= 0 ? 'is-rojo' : dias <= DIAS_AVISO_VENCIMIENTO ? 'is-ambar' : ''}`} title="Cambiar el vencimiento de esta compra" onClick={(e) => { e.stopPropagation(); abrirVencimientoCompra(mov); }}>
-                                                  {mov.vencimientoPago ? <><b>{formatearFechaInputLocal(mov.vencimientoPago)}</b>{dias !== null ? ` · ${textoVencimiento(mov.vencimientoPago)}` : ''}</> : 'Poner vencimiento'}
-                                                </button>
-                                              );
-                                            })()}
-                                          </td>
-                                          <td className="px-3 py-2 text-right">
-                                            {esPago ? (
-                                              <div className="sf-row-actions">
-                                                <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => previsualizarPdfPagoProveedor(mov))} className="p-1.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" title="Previsualizar recibo PDF">
-                                                  <Eye size={12} />
-                                                </button>
-                                                <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => construirPdfPagoProveedor(mov))} className="p-1.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100" title="Descargar recibo PDF">
-                                                  <Download size={12} />
-                                                </button>
-                                                <button type="button" onClick={() => abrirEdicionPagoProveedor(mov)} className="p-1.5 rounded-md border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100" title="Editar pago">
-                                                  <Edit2 size={12} />
-                                                </button>
-                                                <button type="button" onClick={() => eliminarPagoProveedor(mov)} className="p-1.5 rounded-md border border-red-200 bg-red-50 text-red-700 hover:bg-red-100" title="Eliminar pago">
-                                                  <Trash2 size={12} />
-                                                </button>
-                                              </div>
-                                            ) : (
-                                              <div className="sf-row-actions">
-                                                <button
-                                                  type="button"
-                                                  onClick={async () => {
-                                                    const pedido = obtenerPedidoCompraPorId(mov?.pedidoId);
-                                                    if (!pedido) return;
-                                                    const filas = construirFilasPedidoCompra(pedido?.items || []);
-                                                    if (!filas.length) return;
-                                                    await generarPdfPedidoCompra({
-                                                      items: filas,
-                                                      titulo: `Pedido de compra: PC-${textoSeguroTrim(pedido?.numero, '000000')}`,
-                                                      nombreArchivo: `pedido_compra_pc_${textoSeguroTrim(pedido?.numero, '000000')}`,
-                                                      incluirImagenes: Boolean(pedido?.incluirImagenes),
-                                                      mostrarPrecioUnitario: pedido?.mostrarPrecioUnitario !== false,
-                                                      mostrarSubtotal: pedido?.mostrarSubtotal !== false,
-                                                      mostrarTotal: pedido?.mostrarTotal !== false,
-                                                      notas: pedido?.notas || '',
-                                                      numeroPedido: `PC-${textoSeguroTrim(pedido?.numero, '000000')}`,
-                                                      fechaPedido: pedido?.fechaPedido || pedido?.fechaComprobante || '',
-                                                      transporte: pedido?.transporte || '',
-                                                      incluirTransporte: Boolean(pedido?.mostrarTransporte),
-                                                      resumenImpuestos: obtenerResumenImpuestosCompraGuardada(pedido)
-                                                    });
-                                                  }}
-                                                  className="p-1.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
-                                                  title="Descargar PDF de la compra"
-                                                >
-                                                  <Download size={12} />
-                                                </button>
-                                                <button type="button" onClick={() => abrirPedidoCompraGuardado((pedidosCompra || []).find((p) => p.id === mov.pedidoId))} className="p-1.5 rounded-md border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100" title="Editar compra" aria-label="Editar compra">
-                                                  <Edit2 size={12} />
-                                                </button>
-                                                <button type="button" onClick={() => { const pedidoEliminar = (pedidosCompra || []).find((p) => p.id === mov.pedidoId); if (pedidoEliminar) eliminarPedidoCompraGuardado(pedidoEliminar); }} className="p-1.5 rounded-md border border-red-200 bg-red-50 text-red-700 hover:bg-red-100" title="Eliminar compra (revierte stock y precios)" aria-label="Eliminar compra">
-                                                  <Trash2 size={12} />
-                                                </button>
-                                              </div>
-                                            )}
-                                          </td>
-                                        </tr>
-                                      );
-                                    })}
+                              <div className="sf-trk-scroll flex-1 min-h-0 overflow-auto">
+                                <table className="sf-trk-table sf-ch-tabla">
+                                  <thead><tr>{cabecera('nombre', 'Proveedor')}<th>Contacto</th>{cabecera('productos', 'Productos', 'sf-r')}{cabecera('compra', 'Última compra')}{cabecera('vence', 'Próximo pago')}{cabecera('saldo', 'Le debés', 'sf-r')}</tr></thead>
+                                  <tbody>
+                                    {filasProveedoresVisibles.map((fila) => (
+                                      <tr key={fila.clave} className={`sf-trk-row ${activa?.clave === fila.clave ? 'is-open' : ''}`} aria-selected={activa?.clave === fila.clave} onClick={() => setProveedorFichaClave(fila.clave)} onDoubleClick={() => abrirCuentaProveedor(fila.prov)}>
+                                        <td className="sf-ch-doble"><span title={fila.prov.nombre}>{fila.prov.nombre}{fila.sinFicha && <b className="sf-ch-repetido">Sin ficha</b>}</span>{fila.prov.cuit && <em>CUIT {fila.prov.cuit}</em>}</td>
+                                        <td className="sf-ch-doble"><span>{fila.prov.telefono || <i className="sf-muted">Sin teléfono</i>}</span>{fila.prov.email && <em>{fila.prov.email}</em>}</td>
+                                        <td className="sf-r">{fila.productos || <span className="sf-muted">—</span>}</td>
+                                        <td className="sf-nowrap">{fila.ultimaCompra ? formatearFecha(fila.ultimaCompra) : <span className="sf-muted">—</span>}</td>
+                                        <td className="sf-nowrap sf-ch-doble">{fila.proximo ? <><span>{formatearFechaInputLocal(fila.proximo.vencimientoPago)}</span><em className={claseVence(fila.proximo.dias)}>{textoVencimiento(fila.proximo.vencimientoPago)}</em></> : <span className="sf-muted">{fila.saldo > 0.009 ? 'Sin vencimiento' : '—'}</span>}</td>
+                                        <td className="sf-r sf-nowrap">{fila.saldo > 0.009 ? <span className="sf-trk-amount">{formatearDinero(fila.saldo)}</span> : fila.favor > 0.009 ? <span className="sf-pr-ok">{formatearDinero(fila.favor)} a favor</span> : <span className="sf-muted">Al día</span>}</td>
+                                      </tr>
+                                    ))}
                                   </tbody>
                                 </table>
                               </div>
                             )}
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </>
-            ) : (
-              <>
-                <div className="shrink-0 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-2 items-start sm:items-center justify-between">
-                  <div className="relative w-full sm:w-96">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input
-                      value={busquedaMarcas}
-                      onChange={(e) => setBusquedaMarcas(e.target.value)}
-                      placeholder="Buscar marca..."
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                  <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
-<button
-                      type="button"
-                      onClick={abrirNuevaMarca}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 w-full sm:w-auto text-sm uppercase tracking-wider"
-                    >
-                      <Plus size={16} /> Nueva marca
-                    </button>
-                  </div>
-                </div>
 
-                <div className="flex flex-1 min-h-0 flex-col bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                  <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
-                    <h3 className="font-bold text-gray-800 text-base uppercase tracking-tight">Listado de marcas</h3>
-                    <span className="text-xs font-black px-2 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700">
-                      {marcasVisualizadas.length}
-                    </span>
-                  </div>
-                  {marcasVisualizadas.length === 0 ? (
-                    <div className="p-10 text-center text-gray-400">
-                      <p className="font-bold text-sm">No hay marcas para mostrar.</p>
-                    </div>
-                  ) : (
-                    <div className="flex-1 min-h-0 overflow-auto">
-                      <table className="w-full text-left text-sm text-gray-700">
-                        <thead className="text-xs text-gray-500 uppercase bg-gray-50 font-bold border-b border-gray-200">
-                          <tr>
-                            <th className="px-4 py-3">Logo</th>
-                            <th className="px-4 py-3">Marca</th>
-                            <th className="px-4 py-3 text-right">Acciones</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {marcasVisualizadas.map((marca) => (
-                            <tr key={`marca-row-${marca.id}`} className="hover:bg-indigo-50/30">
-                              <td className="px-4 py-3">
-                                <div className="w-10 h-10 rounded-lg border border-gray-200 bg-white overflow-hidden flex items-center justify-center">
-                                  {marca.logo ? (
-                                    <img src={marca.logo} alt={`Logo ${marca.nombre}`} className="w-full h-full object-contain" />
-                                  ) : (
-                                    <ImageIcon size={16} className="text-gray-300" />
+                          {activa && (() => {
+                            const { prov } = activa;
+                            const urlWhatsapp = construirUrlWhatsApp(prov.telefono || '');
+                            const maximoMes = Math.max(1, ...activa.meses.map((mes) => mes.total));
+                            const condiciones = (prov.condicionesCompra || []).filter((cond) => (cond?.descuentos || []).some((d) => parseNumeroConSigno(d) > 0) || parseNumeroConSigno(cond?.gastos) > 0);
+                            const ruta = [prov.origenLogistico, prov.destinoLogistico].filter(Boolean).join(' → ');
+                            return (
+                              <aside className="sf-trk-panel sf-ch-ficha" aria-label="Ficha del proveedor">
+                                <div className="sf-ch-ficha-scroll">
+                                  <div className="sf-pr-cab">
+                                    <h3>{prov.nombre}</h3>
+                                    {!activa.sinFicha && <button type="button" className="sf-ch-enlace" onClick={() => editarProveedor(prov)}><Pencil size={13} /> Editar</button>}
+                                  </div>
+                                  <p className={`sf-pr-saldo ${activa.saldo > 0.009 ? '' : 'is-cero'}`}><span>{activa.saldo > 0.009 ? 'Le debés' : activa.favor > 0.009 ? 'A favor tuyo' : 'Estás al día'}</span><strong>{formatearDinero(activa.saldo > 0.009 ? activa.saldo : activa.favor)}</strong></p>
+                                  {activa.vencido > 0.009 && <p className="sf-ch-plazo is-alerta">{formatearDinero(activa.vencido)} ya están vencidos.</p>}
+                                  {activa.anticipos > 0.009 && <p className="sf-ch-plazo is-alerta">Hay {formatearDinero(activa.anticipos)} de anticipos sin usar.</p>}
+                                  {activa.sinFicha && <p className="sf-ch-plazo is-alerta">Tiene movimientos pero no tiene ficha. <button type="button" className="sf-ch-enlace" onClick={() => crearFichaProveedor(prov.nombre)}>Crear ficha</button></p>}
+                                  <button type="button" className="sf-bud-new sf-ch-principal" onClick={() => abrirCuentaProveedor(prov)}>Ver cuenta corriente</button>
+                                  <div className="sf-ch-acciones">
+                                    <button type="button" className="sf-bud-btn" onClick={() => abrirPagoProveedor(prov)}>Cargar pago</button>
+                                    <button type="button" className="sf-bud-btn" onClick={() => cargarCompraA(prov.nombre)}>Cargar compra</button>
+                                  </div>
+
+                                  {activa.pendientes.length > 0 && (
+                                    <>
+                                      <h4>Por pagar</h4>
+                                      <ul className="sf-pr-porpagar">
+                                        {activa.pendientes.slice(0, 5).map((cargo) => (
+                                          <li key={cargo.id}><div><span>{nombreComprobanteCompra(cargo)}</span><button type="button" className={`sf-vto-link ${claseVence(cargo.dias)}`} title="Cambiar el vencimiento" onClick={() => abrirVencimientoCompra(cargo)}>{cargo.vencimientoPago ? textoVencimiento(cargo.vencimientoPago) : 'Poner vencimiento'}</button></div><b>{formatearDinero(cargo.pendiente)}</b></li>
+                                        ))}
+                                      </ul>
+                                      {activa.pendientes.length > 5 && <p className="sf-ch-plazo">Y {activa.pendientes.length - 5} más en la cuenta corriente.</p>}
+                                    </>
                                   )}
+
+                                  <h4>Contacto</h4>
+                                  <dl>
+                                    <div><dt>Teléfono</dt><dd className={prov.telefono ? '' : 'is-vacio'}>{prov.telefono || 'Sin cargar'}{urlWhatsapp && <a className="sf-pr-wsp" href={urlWhatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}</dd></div>
+                                    <div><dt>CUIT</dt><dd className={prov.cuit ? '' : 'is-vacio'}>{prov.cuit || 'Sin cargar'}</dd></div>
+                                    <div className="is-ancho"><dt>Correo</dt><dd className={prov.email ? '' : 'is-vacio'}>{prov.email ? <a href={`mailto:${prov.email}`}>{prov.email}</a> : 'Sin cargar'}</dd></div>
+                                    <div className="is-ancho"><dt>Dirección</dt><dd className={prov.direccion ? '' : 'is-vacio'}>{prov.direccion || 'Sin cargar'}</dd></div>
+                                  </dl>
+
+                                  <h4>Cómo le comprás</h4>
+                                  <dl>
+                                    <div><dt>Factura</dt><dd>{prov.factura === 'si' ? 'Sí' : prov.factura === 'no' ? 'No' : 'Sin cargar'}</dd></div>
+                                    <div><dt>Cheques</dt><dd>{prov.aceptaCheques ? `Hasta ${parseNumeroBasico(prov.plazoChequesDias) || 0} días` : 'No recibe'}</dd></div>
+                                    {condiciones.map((cond, i) => <div key={cond.id || i} className="is-ancho"><dt>{cond.nombre || 'Condición'}</dt><dd>{[porcentajeDescuentoCascada(cond.descuentos) > 0 && `${formatearPorcentaje(porcentajeDescuentoCascada(cond.descuentos))}% de descuento`, parseNumeroConSigno(cond.gastos) > 0 && `${formatearPorcentaje(cond.gastos)}% de gastos`].filter(Boolean).join(', más ')}</dd></div>)}
+                                    {(ruta || prov.transportista) && <div className="is-ancho"><dt>Envío</dt><dd>{[ruta, prov.transportista, prov.distanciaKm > 0 && `${formatearCantidad(prov.distanciaKm)} km`, prov.demoraDias > 0 && `demora ${formatearTextoDias(prov.demoraDias)}`].filter(Boolean).join(' · ')}</dd></div>}
+                                  </dl>
+
+                                  {activa.meses.some((mes) => mes.total > 0) && (
+                                    <>
+                                      <h4>Compras de los últimos 6 meses</h4>
+                                      <div className="sf-pr-meses">{activa.meses.map((mes) => <div key={mes.clave} title={formatearDinero(mes.total)}><i style={{ height: `${mes.total > 0 ? Math.max(3, (mes.total / maximoMes) * 56) : 1}px` }} /><small>{mes.etiqueta}</small></div>)}</div>
+                                      <p className="sf-ch-plazo">En total, {formatearDinero(activa.meses.reduce((acc, mes) => acc + mes.total, 0))}.</p>
+                                    </>
+                                  )}
+                                  {prov.notas && <><h4>Notas</h4><p className="sf-ch-plazo">{prov.notas}</p></>}
                                 </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <p className="font-black text-gray-900">{marca.nombre || 'Sin nombre'}</p>
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                <div className="sf-row-actions">
-                                  <button type="button" onClick={() => editarMarcaRegistro(marca)} className="p-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100" title="Editar"><Edit2 size={14} /></button>
-                                  <button type="button" onClick={() => eliminarMarcaRegistro(marca)} className="p-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100" title="Eliminar"><Trash2 size={14} /></button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
+                                {!activa.sinFicha && <div className="sf-ch-ficha-pie"><button type="button" className="sf-bud-btn sf-pr-borrar" onClick={() => eliminarProveedor(prov)}><Trash2 size={15} /> Eliminar proveedor</button></div>}
+                              </aside>
+                            );
+                          })()}
+                        </div>
+                      );
+                    })()}
+                  </>
+                )}
               </>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* --- VISTA: STOCK BAJO --- */}
         {puedeVerStockBajo && vista === 'stock_bajo' && (() => {
@@ -38209,7 +38779,7 @@ function obtenerCategoriaProducto(producto) {
                                   <td>{registro.clienteNombre}</td>
                                   <td className="sf-nowrap">{registro.fechaCobro ? formatearFecha(`${registro.fechaCobro}T12:00:00`) : <span className="sf-muted">Sin fecha</span>}</td>
                                   <td>{registro.remitosEntregaTexto || <span className="sf-muted">Pago general</span>}</td>
-                                  <td><span className={`sf-trk-state is-${registro.estadoCheque === 'Cobrado' ? 'depositado' : 'entregado'}`}>{registro.estadoCheque}</span></td>
+                                  <td><span className={`sf-trk-state is-${registro.estado}`}>{registro.estadoCheque}</span></td>
                                   <td className="sf-r sf-trk-amount">{formatearDinero(registro.monto)}</td>
                                 </tr>
                               ))}
@@ -38223,105 +38793,200 @@ function obtenerCategoriaProducto(producto) {
               </>
             ) : (
               <>
-            <div className="sf-trk-kpis shrink-0">
+            <div className="sf-ch-resumen shrink-0">
               {[
-                { clave: 'todos', etiqueta: 'Todos los cheques', cantidad: resumenRastreoCheques.total, importe: resumenRastreoCheques.importe },
-                { clave: 'vigente', etiqueta: 'En cartera', cantidad: resumenRastreoCheques.vigente.cantidad, importe: resumenRastreoCheques.vigente.importe },
-                { clave: 'entregado', etiqueta: 'Entregados a proveedor', cantidad: resumenRastreoCheques.entregado.cantidad, importe: resumenRastreoCheques.entregado.importe },
-                { clave: 'depositado', etiqueta: 'Depositados / cobrados', cantidad: resumenRastreoCheques.depositado.cantidad, importe: resumenRastreoCheques.depositado.importe }
-              ].map((tarjeta) => (
-                <button key={`trk-kpi-${tarjeta.clave}`} type="button" aria-pressed={filtroEstadoRastreoCheques === tarjeta.clave} onClick={() => setFiltroEstadoRastreoCheques(tarjeta.clave)} className={`sf-trk-kpi ${filtroEstadoRastreoCheques === tarjeta.clave ? 'is-active' : ''}`}>
-                  <span>{tarjeta.etiqueta}</span>
-                  <strong>{formatearDinero(tarjeta.importe)}</strong>
-                  <em>{tarjeta.cantidad} cheque(s)</em>
+                ['en_mano', 'En cartera', 'Todavía en tu mano'],
+                ['depositar', 'Para depositar', resumenRastreoCheques.proximoVencimiento === null ? 'Con la fecha cumplida' : (resumenRastreoCheques.proximoVencimiento === 0 ? 'Uno vence hoy' : `El primero vence en ${formatearTextoDias(resumenRastreoCheques.proximoVencimiento)}`)],
+                ['depositado', 'Depositados', 'Falta confirmar que entró la plata'],
+                ['rechazado', 'Rechazados', 'Para reclamar al cliente'],
+                ['sin_confirmar', 'Sin confirmar', 'Vencidos y sin marcar']
+              ].map(([clave, etiqueta, detalle]) => (
+                <button key={clave} type="button" aria-pressed={filtroEstadoRastreoCheques === clave && !busquedaRastreoCheques.trim()} onClick={() => { setFiltroEstadoRastreoCheques(clave); setBusquedaRastreoCheques(''); }} className={`sf-ch-kpi is-${clave} ${filtroEstadoRastreoCheques === clave && !busquedaRastreoCheques.trim() ? 'is-active' : ''} ${resumenRastreoCheques[clave].cantidad ? '' : 'is-cero'}`}>
+                  <span>{etiqueta} <b>{resumenRastreoCheques[clave].cantidad}</b></span>
+                  <strong>{formatearDinero(resumenRastreoCheques[clave].importe)}</strong>
+                  <em>{detalle}</em>
                 </button>
               ))}
+              <div className="sf-ch-agenda">
+                <span>Cuándo se cobra lo que tenés en cartera</span>
+                <div>
+                  {(() => {
+                    const maximo = Math.max(1, ...resumenRastreoCheques.agenda.map((tramo) => tramo.importe));
+                    return resumenRastreoCheques.agenda.map((tramo) => (
+                      <div key={tramo.clave} title={`${tramo.cantidad} cheque(s) · ${formatearDinero(tramo.importe)}`}>
+                        <b>{tramo.importe > 0 ? formatearDinero(tramo.importe).replace(/,\d{2}$/, '') : '—'}</b>
+                        <i style={{ height: `${tramo.importe > 0 ? Math.max(3, (tramo.importe / maximo) * 34) : 1}px` }} />
+                        <small>{tramo.etiqueta}</small>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
             </div>
 
-            <div className="sf-trk-panel flex flex-1 min-h-0 flex-col overflow-hidden">
-              <div className="sf-trk-panel-head shrink-0">
-                <h3>Listado de cheques</h3>
-                <span>{registrosRastreoChequesFiltrados.length}</span>
-              </div>
-              {registrosRastreoChequesFiltrados.length === 0 ? (
-                <div className="sf-trk-empty"><Search size={26} /><p>No se encontraron cheques con ese criterio.</p></div>
-              ) : (
-                <div className="sf-tracking-list sf-trk-scroll flex-1 min-h-0 overflow-auto">
-                  <table className="sf-trk-table">
-                    <thead>
-                      <tr>
-                        <th></th><th>Tipo</th><th>Recibido</th><th>Cliente</th><th>N° cheque</th><th>Titular / banco</th><th>Cobro</th><th>Estado</th><th className="sf-r">Importe</th><th className="sf-r"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {registrosRastreoChequesFiltrados.map((registro) => {
-                        const abierto = Boolean(rastreoChequesAbiertos[registro.id]);
-                        const claseEstado = claseEstadoRastreoCheque(registro);
-                        const textoEstado = claseEstado === 'depositado'
-                          ? registro.estadoCheque
-                          : (registro.diasHastaCobro > 0 ? `Cobro en ${registro.diasHastaCobro} día(s)` : registro.diasHastaVencimiento !== null ? `Vence en ${Math.max(0, registro.diasHastaVencimiento)} día(s)` : 'Sin fecha de cobro');
-                        const urgente = claseEstado === 'vigente' && !(registro.diasHastaCobro > 0) && registro.diasHastaVencimiento !== null && registro.diasHastaVencimiento <= 10;
-                        return (
-                          <React.Fragment key={`rastreo-cheque-${registro.id}`}>
-                            <tr className={`sf-trk-row ${abierto ? 'is-open' : ''}`} onClick={() => setRastreoChequesAbiertos((prev) => ({ ...prev, [registro.id]: !prev[registro.id] }))} onContextMenu={(e) => { e.preventDefault(); setMenuContextualCheque({ x: e.clientX, y: e.clientY, registro }); }}>
-                              <td className="sf-trk-toggle"><span aria-hidden="true">{abierto ? <Minus size={13} /> : <Plus size={13} />}</span></td>
-                              <td><span className="sf-trk-type">{registro.tipo === 'echeq' ? 'E-Cheq' : 'Cheque'}</span></td>
-                              <td className="sf-nowrap">{formatearFecha(registro.fecha)} <span className="sf-muted">{formatearHora(registro.fecha)}</span>{registro.adjuntos.length > 0 && <span className="sf-trk-photo" title={`${registro.adjuntos.length} foto(s) adjunta(s)`}>{registro.adjuntos.length} foto(s)</span>}</td>
-                              <td className="sf-trk-main"><span title={registro.clienteNombre}>{registro.clienteNombre}</span></td>
-                              <td className="sf-nowrap">{registro.numeroCheque || <span className="sf-muted">Sin número</span>}</td>
-                              <td className="sf-trk-sub"><span title={`${registro.titular || 'Sin titular'} · ${registro.banco || 'Sin banco'}`}>{registro.titular || 'Sin titular'}</span><em>{registro.banco || 'Sin banco'}</em></td>
-                              <td className="sf-nowrap">{registro.fechaCobro ? formatearFecha(`${registro.fechaCobro}T12:00:00`) : <span className="sf-muted">Sin fecha</span>}</td>
-                              <td><span className={`sf-trk-state is-${claseEstado}${urgente ? ' is-urgent' : ''}`}>{claseEstado === 'entregado' ? 'Entregado a proveedor' : textoEstado}</span>{claseEstado === 'vigente' && registro.estadoCheque === 'Entregado a proveedor' && null}</td>
-                              <td className="sf-r sf-trk-amount">{formatearDinero(registro.monto)}</td>
-                              <td className="sf-r" onClick={(e) => e.stopPropagation()}>
-                                <button type="button" onClick={() => ejecutarConCarga('Generando PDF…', () => generarPdfRastreoCheque(registro))} className="sf-trk-pdf" title="Descargar PDF del cheque"><FileText size={14} /> PDF</button>
-                              </td>
-                            </tr>
-                            {abierto && (
-                              <tr className="sf-trk-detail-row">
-                                <td colSpan="10">
-                                  <div className="sf-trk-detail">
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
-                                    <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Titular:</span> {registro.titular || '-'}</p>
-                                    <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Banco:</span> {registro.banco || '-'}</p>
-                                    <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Emisión:</span> {registro.fechaEmision ? formatearFecha(`${registro.fechaEmision}T12:00:00`) : '-'}</p>
-                                    <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Cobro:</span> {registro.fechaCobro ? formatearFecha(`${registro.fechaCobro}T12:00:00`) : '-'}</p>
-                                    <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Vencimiento:</span> {registro.fechaVencimiento ? formatearFecha(registro.fechaVencimiento) : '-'}</p>
-                                    {registro.proveedorEntrega && <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Entregado a:</span> {registro.proveedorEntrega}</p>}
-                                    {registro.proveedorEntrega && <p className="font-bold text-gray-600"><span className="font-black text-gray-900">Remito / pedido:</span> {registro.remitosTexto || '-'}</p>}
-                                  </div>
-                                  <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
-                                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Aplicación / origen</p>
-                                    <p className="text-xs font-bold text-slate-700 mt-1">{registro.remitosTexto || registro.descripcion}</p>
-                                    {registro.itemsAplicados.length > 0 && (
-                                      <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {registro.itemsAplicados.map((item, index) => (
-                                          <span key={`rastreo-aplicado-${registro.id}-${index}`} className="px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[10px] font-black text-slate-700">
-                                            Remito {item.numeroRemito || '-'} · {formatearDinero(Number(item.aplicado || 0))}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                  {registro.adjuntos.length > 0 && (
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                      {registro.adjuntos.filter((adj) => textoSeguroTrim(adj?.tipo, '').startsWith('image/')).slice(0, 4).map((adj, index) => (
-                                        <img key={`rastreo-img-${registro.id}-${index}`} src={adj.dataUrl} alt={adj.nombre || 'Cheque'} className="w-32 h-20 object-cover rounded-lg border border-gray-200 bg-white" />
-                                      ))}
-                                    </div>
-                                  )}
+            {(() => {
+              const activo = registrosRastreoChequesFiltrados.find((registro) => registro.id === chequeActivoId) || registrosRastreoChequesFiltrados[0] || null;
+              const marcados = registrosRastreoChequesFiltrados.filter((registro) => chequesMarcados.includes(registro.id));
+              const marcables = marcados.filter((registro) => ['cartera', 'depositar', 'sin_confirmar', 'depositado'].includes(registro.estado));
+              const total = registrosRastreoChequesFiltrados.reduce((acc, registro) => acc + registro.monto, 0);
+              const cabecera = (campo, etiqueta, clase = '') => (
+                <th className={clase} aria-sort={ordenRastreoCheques.campo === campo ? (ordenRastreoCheques.asc ? 'ascending' : 'descending') : undefined}>
+                  <button type="button" className="sf-ch-orden" onClick={() => setOrdenRastreoCheques((prev) => ({ campo, asc: prev.campo === campo ? !prev.asc : campo !== 'monto' && campo !== 'fecha' }))}>{etiqueta}{ordenRastreoCheques.campo === campo && (ordenRastreoCheques.asc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
+                </th>
+              );
+              return (
+                <div className="sf-ch-cuerpo flex-1 min-h-0">
+                  <div className="sf-trk-panel sf-ch-lista">
+                    <div className="sf-trk-panel-head shrink-0">
+                      {marcados.length > 0 ? (
+                        <>
+                          <h3>{marcados.length} marcado(s) · {formatearDinero(marcados.reduce((acc, registro) => acc + registro.monto, 0))}</h3>
+                          <div className="sf-trk-filters">
+                            <button type="button" className="sf-bud-btn" disabled={!marcables.length} onClick={() => abrirAccionCheque('depositado', marcables.filter((registro) => registro.estado !== 'depositado'))}>Depositar</button>
+                            <button type="button" className="sf-bud-btn" disabled={!marcables.length} onClick={() => abrirAccionCheque('cobrado', marcables)}>Marcar cobrados</button>
+                            <button type="button" className="sf-bud-btn" onClick={() => setChequesMarcados([])}>Quitar marcas</button>
                           </div>
-                                </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        </>
+                      ) : (
+                        <>
+                          <SelectSF className="sf-ch-filtro" value={filtroEstadoRastreoCheques} onChange={(e) => { setFiltroEstadoRastreoCheques(e.target.value); setBusquedaRastreoCheques(''); }} aria-label="Estado">
+                            <option value="en_mano">En cartera y para depositar</option>
+                            <option value="todos">Todos los estados</option>
+                            {Object.entries(ESTADOS_CHEQUE).filter(([clave]) => clave !== 'cartera').map(([clave, nombre]) => <option key={clave} value={clave}>{nombre}</option>)}
+                          </SelectSF>
+                          <SelectSF className="sf-ch-filtro" value={tipoRastreoCheques} onChange={(e) => setTipoRastreoCheques(e.target.value)} aria-label="Tipo">
+                            <option value="">Papel y E-Cheq</option>
+                            <option value="cheque">Solo papel</option>
+                            <option value="echeq">Solo E-Cheq</option>
+                          </SelectSF>
+                          <p className="sf-ch-total">{busquedaRastreoCheques.trim() ? 'En todos los estados: ' : ''}{registrosRastreoChequesFiltrados.length} cheque(s) · <b>{formatearDinero(total)}</b></p>
+                          <div className="sf-trk-filters">
+                            <button type="button" className="sf-bud-btn" disabled={!registrosRastreoChequesFiltrados.length} onClick={exportarExcelListadoCheques}><FileDown size={15} /> Excel</button>
+                            <button type="button" className="sf-bud-btn" disabled={!registrosRastreoChequesFiltrados.length} onClick={() => ejecutarConCarga('Generando PDF…', generarPdfListadoCheques)}><FileText size={15} /> PDF</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    {registrosRastreoChequesFiltrados.length === 0 ? (
+                      <div className="sf-trk-empty"><Banknote size={26} /><p>{busquedaRastreoCheques.trim() ? 'Ningún cheque coincide con la búsqueda.' : (obtenerRegistrosRastreoCheques.length ? 'No hay cheques en este estado.' : 'Todavía no recibiste cheques. Aparecen solos al cobrar una venta o una cuenta con cheque o E-Cheq.')}</p></div>
+                    ) : (
+                      <div className="sf-tracking-list sf-trk-scroll flex-1 min-h-0 overflow-auto">
+                        <table className="sf-trk-table sf-ch-tabla">
+                          <thead>
+                            <tr>
+                              <th className="sf-ch-marca"><input type="checkbox" aria-label="Marcar todos" checked={marcados.length === registrosRastreoChequesFiltrados.length} onChange={(e) => setChequesMarcados(e.target.checked ? registrosRastreoChequesFiltrados.map((registro) => registro.id) : [])} /></th>
+                              {cabecera('fechaCobro', 'Fecha de cobro')}<th>Cheque</th>{cabecera('cliente', 'Cliente')}<th>Emisor</th>{cabecera('fecha', 'Recibido')}<th>Estado</th>{cabecera('monto', 'Importe', 'sf-r')}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {registrosRastreoChequesFiltrados.map((registro) => {
+                              const urgente = registro.estado === 'depositar' && registro.diasHastaVencimiento <= 5;
+                              return (
+                                <tr key={registro.id} className={`sf-trk-row ${activo?.id === registro.id ? 'is-open' : ''}`} aria-selected={activo?.id === registro.id} onClick={() => setChequeActivoId(registro.id)} onContextMenu={(e) => { e.preventDefault(); setChequeActivoId(registro.id); setMenuContextualCheque({ x: e.clientX, y: e.clientY, registro }); }}>
+                                  <td className="sf-ch-marca" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Marcar cheque ${registro.numeroCheque || ''}`} checked={chequesMarcados.includes(registro.id)} onChange={(e) => setChequesMarcados((prev) => (e.target.checked ? [...prev, registro.id] : prev.filter((id) => id !== registro.id)))} /></td>
+                                  <td className="sf-nowrap sf-ch-doble"><span>{registro.fechaCobro ? formatearFechaInputLocal(registro.fechaCobro) : 'Sin fecha'}</span>{plazoCheque(registro) && registro.fechaCobro && <em className={urgente || registro.estado === 'sin_confirmar' ? 'is-alerta' : ''}>{plazoCheque(registro)}</em>}</td>
+                                  <td className="sf-ch-doble"><span>{registro.numeroCheque ? `N.º ${registro.numeroCheque}` : 'Sin número'}{registro.adjuntos.length > 0 && <Paperclip size={12} aria-label="Con foto" />}{chequesRepetidos.has(registro.id) && <b className="sf-ch-repetido">Repetido</b>}</span><em>{[registro.tipo === 'echeq' ? 'E-Cheq' : '', registro.banco || 'Sin banco'].filter(Boolean).join(' · ')}</em></td>
+                                  <td className="sf-ch-doble"><span title={registro.clienteNombre}>{registro.clienteNombre}</span></td>
+                                  <td className="sf-ch-doble"><span title={registro.titular}>{registro.titular || <i className="sf-muted">Sin cargar</i>}</span></td>
+                                  <td className="sf-nowrap">{formatearFecha(registro.fecha)}</td>
+                                  <td><span className={`sf-trk-state is-${registro.estado}${urgente ? ' is-urgent' : ''}`}>{registro.estadoCheque}</span></td>
+                                  <td className="sf-r sf-trk-amount">{formatearDinero(registro.monto)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {activo && (() => {
+                    const acciones = accionesPosiblesCheque(activo);
+                    const principal = ['cartera', 'depositar'].includes(activo.estado) ? 'depositado' : (['depositado', 'sin_confirmar'].includes(activo.estado) ? 'cobrado' : '');
+                    const pasos = [
+                      { titulo: `Recibido de ${activo.clienteNombre}`, fecha: formatearFecha(activo.fecha), detalle: activo.itemsAplicados.length ? '' : activo.descripcion },
+                      ...(activo.entregadoAProveedor ? [{ titulo: `Entregado a ${activo.proveedorEntrega || 'proveedor'}`, fecha: activo.fechaEntrega ? formatearFecha(activo.fechaEntrega) : '', detalle: activo.remitosEntregaTexto ? `Pagó ${activo.remitosEntregaTexto}` : 'Pago general' }] : []),
+                      ...activo.historial.map((paso) => ({ clave: paso.estado, titulo: ESTADOS_CHEQUE[paso.estado], fecha: paso.fecha ? formatearFechaInputLocal(paso.fecha) : '', detalle: [paso.detalle, paso.usuario && `Lo marcó ${paso.usuario}`].filter(Boolean).join(' · ') })),
+                      ...(['cartera', 'depositar'].includes(activo.estado) ? [{ clave: 'futuro', titulo: activo.estado === 'cartera' ? 'Se puede depositar' : 'Último día para depositar', fecha: activo.fechaCobro ? formatearFechaInputLocal(activo.estado === 'cartera' ? activo.fechaCobro : activo.fechaVencimiento) : 'Sin fecha de cobro', detalle: activo.estado === 'cartera' && activo.fechaCobro ? `Hasta el ${formatearFechaInputLocal(activo.fechaVencimiento)}` : '' }] : [])
+                    ];
+                    const fotos = activo.adjuntos.filter((adj) => textoSeguroTrim(adj?.tipo, '').startsWith('image/') || textoSeguroTrim(adj?.dataUrl, '').startsWith('data:image/'));
+                    return (
+                      <aside className="sf-trk-panel sf-ch-ficha" aria-label="Detalle del cheque">
+                        <div className="sf-ch-ficha-scroll">
+                          <div className="sf-ch-ficha-cab">
+                            <div><span>{activo.tipo === 'echeq' ? 'E-Cheq' : 'Cheque'} {activo.numeroCheque ? `N.º ${activo.numeroCheque}` : 'sin número'}</span><strong>{formatearDinero(activo.monto)}</strong></div>
+                            <span className={`sf-trk-state is-${activo.estado}`}>{activo.estadoCheque}</span>
+                          </div>
+                          {plazoCheque(activo) && <p className={`sf-ch-plazo ${activo.estado === 'sin_confirmar' || (activo.estado === 'depositar' && activo.diasHastaVencimiento <= 5) ? 'is-alerta' : ''}`}>{plazoCheque(activo)}{activo.estado === 'sin_confirmar' ? '. Marcá si se cobró o si fue rechazado.' : ''}</p>}
+                          {chequesRepetidos.has(activo.id) && <p className="sf-ch-plazo is-alerta">Hay otro cheque cargado con el mismo número y banco. Revisá que no esté dos veces.</p>}
+                          {principal && <button type="button" className="sf-bud-new sf-ch-principal" onClick={() => abrirAccionCheque(principal, [activo])}>{ACCIONES_CHEQUE[principal].boton}</button>}
+                          <div className="sf-ch-acciones">
+                            {acciones.filter((tipo) => tipo !== principal).map((tipo) => <button key={tipo} type="button" className={`sf-bud-btn ${tipo === 'rechazado' ? 'is-rechazo' : ''}`} onClick={() => abrirAccionCheque(tipo, [activo])}>{ACCIONES_CHEQUE[tipo].boton}</button>)}
+                          </div>
+
+                          <h4>Datos del cheque <button type="button" className="sf-ch-enlace" onClick={() => setEdicionCheque({ registro: activo, numeroCheque: activo.numeroCheque || '', banco: activo.banco || '', emisor: activo.titular || '', cuitEmisor: activo.cuit || '', fechaEmision: activo.fechaEmision || '', fechaCobro: activo.fechaCobro || '' })}><Pencil size={13} /> Editar</button></h4>
+                          <dl>
+                            {[['Banco', activo.banco], ['Emisor', activo.titular], ['CUIT', activo.cuit], ['Emisión', formatearFechaInputLocal(activo.fechaEmision)], ['Cobro', formatearFechaInputLocal(activo.fechaCobro)], ['Vence', formatearFechaInputLocal(activo.fechaVencimiento)]].map(([nombre, dato]) => (
+                              <div key={nombre}><dt>{nombre}</dt><dd className={dato ? '' : 'is-vacio'}>{dato || 'Sin cargar'}</dd></div>
+                            ))}
+                          </dl>
+
+                          <h4>Recorrido</h4>
+                          <ol className="sf-ch-pasos">
+                            {pasos.map((paso, i) => <li key={`${activo.id}-${i}`} className={paso.clave ? `is-${paso.clave}` : ''}><div><strong>{paso.titulo}</strong><span>{paso.fecha}</span></div>{paso.detalle && <small>{paso.detalle}</small>}</li>)}
+                          </ol>
+
+                          {activo.itemsAplicados.length > 0 && (
+                            <>
+                              <h4>Qué pagó el cliente</h4>
+                              <ul className="sf-ch-aplicado">{activo.itemsAplicados.map((item, i) => <li key={i}><span>Remito {item.numeroRemito || '-'}</span><b>{formatearDinero(Number(item.aplicado || 0))}</b></li>)}</ul>
+                            </>
+                          )}
+                          {fotos.length > 0 && (
+                            <>
+                              <h4>Fotos</h4>
+                              <div className="sf-ch-fotos">{fotos.map((adj, i) => <button key={i} type="button" title="Ver más grande" onClick={() => setFotoCheque(adj)}><img src={adj.dataUrl} alt={adj.nombre || 'Foto del cheque'} /></button>)}</div>
+                            </>
+                          )}
+                        </div>
+                        <div className="sf-ch-ficha-pie"><button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => generarPdfRastreoCheque(activo))}><FileText size={15} /> PDF del cheque</button></div>
+                      </aside>
+                    );
+                  })()}
                 </div>
-              )}
-            </div>
+              );
+            })()}
+
+            {accionCheque && (() => {
+              const accion = ACCIONES_CHEQUE[accionCheque.tipo];
+              return (
+                <Modal titulo={accion.titulo} onClose={() => setAccionCheque(null)}>
+                  <form onSubmit={guardarAccionCheque} className="sf-ch-form">
+                    <p>{accionCheque.registros.length === 1 ? `${accionCheque.registros[0].numeroCheque ? `Cheque N.º ${accionCheque.registros[0].numeroCheque}` : 'Cheque'} de ${accionCheque.registros[0].clienteNombre}` : `${accionCheque.registros.length} cheques`} por <b>{formatearDinero(accionCheque.registros.reduce((acc, registro) => acc + registro.monto, 0))}</b>. {accion.ayuda}</p>
+                    {accionCheque.tipo !== 'deshacer' && (
+                      <div className="sf-ch-campos">
+                        <label><span>Fecha</span><input type="date" required max={obtenerFechaInputLocal()} value={accionCheque.fecha} onChange={(e) => setAccionCheque((prev) => ({ ...prev, fecha: e.target.value }))} /></label>
+                        <label><span>{accion.etiqueta}{accionCheque.tipo === 'rechazado' ? '' : ' (opcional)'}</span><input type="text" required={accionCheque.tipo === 'rechazado'} value={accionCheque.detalle} onChange={(e) => setAccionCheque((prev) => ({ ...prev, detalle: e.target.value }))} placeholder={accionCheque.tipo === 'rechazado' ? 'Sin fondos, firma, orden de no pagar…' : ''} /></label>
+                      </div>
+                    )}
+                    <PieVentanaSF onCancelar={() => setAccionCheque(null)}><button type="submit" className="sf-bud-new" disabled={accionCheque.guardando || !accionCheque.registros.length}>{accionCheque.guardando ? 'Guardando…' : accion.boton}</button></PieVentanaSF>
+                  </form>
+                </Modal>
+              );
+            })()}
+            {edicionCheque && (
+              <Modal titulo="Editar datos del cheque" onClose={() => setEdicionCheque(null)}>
+                <form onSubmit={guardarDatosCheque} className="sf-ch-form">
+                  <div className="sf-ch-campos">
+                    {[['numeroCheque', 'Número'], ['banco', 'Banco'], ['emisor', 'Emisor'], ['cuitEmisor', 'CUIT'], ['fechaEmision', 'Fecha de emisión', 'date'], ['fechaCobro', 'Fecha de cobro', 'date']].map(([campo, nombre, tipo = 'text']) => (
+                      <label key={campo}><span>{nombre}</span><input type={tipo} value={edicionCheque[campo]} onChange={(e) => setEdicionCheque((prev) => ({ ...prev, [campo]: e.target.value }))} /></label>
+                    ))}
+                  </div>
+                  <PieVentanaSF onCancelar={() => setEdicionCheque(null)}><button type="submit" className="sf-bud-new" disabled={edicionCheque.guardando}>{edicionCheque.guardando ? 'Guardando…' : 'Guardar'}</button></PieVentanaSF>
+                </form>
+              </Modal>
+            )}
+            {fotoCheque && <Modal titulo="Foto del cheque" onClose={() => setFotoCheque(null)} customWidth="max-w-5xl"><img className="sf-ch-foto-grande" src={fotoCheque.dataUrl} alt={fotoCheque.nombre || 'Foto del cheque'} /></Modal>}
               </>
             )}
           </div>
@@ -38410,9 +39075,6 @@ function obtenerCategoriaProducto(producto) {
                 <button onClick={exportarReportePdf} className="sf-rep-accion is-pdf" title="Descargar la solapa actual en PDF">
                   <Download size={16} /> PDF
                 </button>
-                <button onClick={imprimirReporte} className="sf-rep-accion is-print" title="Imprimir lo que se ve en pantalla">
-                  <Printer size={16} /> Imprimir
-                </button>
               </div>
             </div>
 
@@ -38430,6 +39092,16 @@ function obtenerCategoriaProducto(producto) {
                   <p className="text-xs font-bold text-gray-500 uppercase mt-0.5">EMITIDO POR: {usuarioActual.nombre}</p>
                 </div>
               </div>
+
+              {['clientes', 'vendedores', 'proveedores', 'tarjetas', 'inventario'].includes(reporteTipo) && (() => {
+                const graficos = construirGraficosReporte();
+                return (
+                  <div className="sf-rep-charts print:hidden">
+                    <div className="sf-rep-card"><h3>{graficos.torta.titulo}</h3><div className="sf-rep-card-body"><SFTorta filas={graficos.torta.filas} vacio="Sin datos para mostrar." /></div></div>
+                    <div className="sf-rep-card"><h3>{graficos.barras.titulo}</h3><div className="sf-rep-card-body"><SFBarras filas={graficos.barras.filas.filter((f) => f.valor > 0.009)} vacio="Sin datos para mostrar." /></div></div>
+                  </div>
+                );
+              })()}
 
               {reporteTipo === 'general' && (
                 <>
@@ -38471,7 +39143,13 @@ function obtenerCategoriaProducto(producto) {
                     <div className="sf-rep-card">
                       <h3>Ventas por medio de pago</h3>
                       <div className="sf-rep-card-body">
-                        <SFBarras filas={datosReporte.ventasPorMedio.map((fila) => ({ clave: fila.clave, etiqueta: fila.etiqueta, valor: fila.total }))} vacio="Sin ventas en el período." />
+                        <SFTorta filas={construirGraficosReporte('general').torta.filas} vacio="Sin ventas en el período." />
+                      </div>
+                    </div>
+                    <div className="sf-rep-card">
+                      <h3>En qué salió la plata</h3>
+                      <div className="sf-rep-card-body">
+                        <SFTorta filas={construirGraficosReporte('general').torta2.filas} vacio="Sin salidas de dinero en el período." />
                       </div>
                     </div>
                   </div>
@@ -38722,13 +39400,6 @@ function obtenerCategoriaProducto(producto) {
                       </div>
                     </div>
                   )}
-
-                  <div className="sf-rep-card">
-                    <h3>Capital inmovilizado por categoría</h3>
-                    <div className="sf-rep-card-body">
-                      <SFBarras filas={reporteInventario.porCategoria.map((fila) => ({ clave: fila.clave, etiqueta: fila.etiqueta, valor: fila.costo }))} vacio="No hay productos con stock." />
-                    </div>
-                  </div>
 
                   <div className="sf-rep-clients-head">
                     <h3>Detalle por producto</h3>
@@ -39099,189 +39770,91 @@ function obtenerCategoriaProducto(producto) {
 
         {/* --- VISTA: AJUSTES (Solo Admin) --- */}
         {(vista === 'ajustes' || vista === 'configuracion' || vista === 'usuarios' || vista === 'tarjetas_planes') && usuarioActual.rol === 'admin' && (
-          <div className="sf-settings-page space-y-6 animate-in fade-in duration-300 print:hidden">
-            <div className="sf-settings-page-header shrink-0">
-              <p className="sf-settings-breadcrumb">Inicio <span>›</span> {vista === 'tarjetas_planes' ? 'Ventas' : 'Ajustes'} <span>›</span> {({ negocio: 'Negocio', cobro: 'Cobro', tarjetas: 'Tarjetas y planes', recargos: 'Recargos', inventario: 'Inventario', historialCaja: 'Caja', diagnostico: 'Diagnóstico', backup: 'Backup', accesos: 'Accesos' })[seccionConfiguracionActiva] || 'Ajustes'}</p>
-              <h1>{vista === 'tarjetas_planes' ? 'Tarjetas y planes' : 'Ajustes'}</h1>
-              <p>{vista === 'tarjetas_planes' ? 'Configurá las tarjetas, cuotas y descuentos utilizados en el punto de ventas.' : 'Configurá los parámetros y preferencias del sistema.'}</p>
-            </div>
-            <div className={`sf-settings-nav sf-screen-header bg-slate-900 p-2 rounded-2xl shadow-lg border border-slate-700 ${vista === 'tarjetas_planes' ? 'hidden' : ''}`}>
-              <p className="px-2 pb-2 text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Centro de configuración</p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-11 gap-1.5">
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('negocio')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'negocio' ? 'bg-white text-slate-900 shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Store size={15} />Negocio</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('cobro')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'cobro' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><CreditCard size={15} />Cobro</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('tarjetas')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'tarjetas' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><CreditCard size={15} />Tarjetas</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('recargos')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'recargos' ? 'bg-amber-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Clock size={15} />Recargos</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('arca')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'arca' ? 'bg-sky-600 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Receipt size={15} />ARCA</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('inventario')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'inventario' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Package size={15} />Inventario</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('historialCaja')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'historialCaja' ? 'bg-violet-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><History size={15} />Caja</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('diagnostico')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'diagnostico' ? 'bg-blue-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Settings size={15} />Diagnóstico</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('backup')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'backup' ? 'bg-slate-600 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><Download size={15} />Backup</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('accesos')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'accesos' ? 'bg-orange-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><ShieldCheck size={15} />Accesos</button>
-                <button type="button" onClick={() => setSeccionConfiguracionActiva('actualizaciones')} className={`px-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all ${seccionConfiguracionActiva === 'actualizaciones' ? 'bg-orange-500 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}><RefreshCw size={15} />Novedades</button>
-              </div>
-            </div>
+          (() => {
+          const activa = seccionConfiguracionActiva;
+          const seccion = SECCIONES_AJUSTES.flatMap((g) => g.items).find((item) => item.clave === activa) || SECCIONES_AJUSTES[0].items[0];
+          const conEdicion = !['backup', 'diagnostico', 'actualizaciones', 'accesos'].includes(activa);
+          const cambiar = (campo, valor) => setConfiguracion((prev) => ({ ...prev, [campo]: valor }));
+          const digitosCbu = String(configuracion.pagoCbu || '').replace(/\D/g, '').length;
+          const ultimaVersion = ACTUALIZACIONES_SISTEMA[0];
+          return (
+          <div className={`sf-aj print:hidden ${vista === 'tarjetas_planes' ? 'is-sola' : ''}`}>
+            {vista !== 'tarjetas_planes' && (
+              <nav className="sf-aj-nav" aria-label="Secciones de Ajustes">
+                {SECCIONES_AJUSTES.map((grupo) => (
+                  <div key={grupo.grupo}>
+                    <p>{grupo.grupo}</p>
+                    {grupo.items.map(({ clave, nombre, icono: Icono }) => (
+                      <button key={clave} type="button" aria-current={activa === clave ? 'page' : undefined} className={activa === clave ? 'is-activa' : ''} onClick={() => setSeccionConfiguracionActiva(clave)}><Icono size={17} /><span>{nombre}</span></button>
+                    ))}
+                  </div>
+                ))}
+              </nav>
+            )}
 
-            <div className={`sf-settings-content w-full ${['accesos', 'actualizaciones'].includes(seccionConfiguracionActiva) ? 'hidden' : ''}`}>
-            <div className="sf-settings-section bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200">
-              <form onSubmit={guardarConfiguracion} className="space-y-4">
-                <div className="sf-settings-section-header flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-                  <div><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Configuración</p><p className="text-sm font-black text-slate-800">{({ negocio: 'Datos del negocio', cobro: 'Medios de cobro', tarjetas: 'Tarjetas y planes', recargos: 'Recargos', inventario: 'Inventario', historialCaja: 'Caja', diagnostico: 'Diagnóstico', backup: 'Backup', actualizaciones: 'Actualizaciones' })[seccionConfiguracionActiva] || 'Ajustes'}</p></div>
-                  {/* Backup, Diagnóstico y Actualizaciones no tienen campos de
-                      esta configuración: sus controles se guardan solos, así que
-                      mostrar «Editar» ahí confundía. */}
-                  {!['backup', 'diagnostico', 'actualizaciones'].includes(seccionConfiguracionActiva) && (
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={alternarEdicionConfiguracion} className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-black uppercase tracking-wider">{editandoConfiguracion ? 'Cancelar edición' : 'Editar'}</button>
-                      <button type="submit" disabled={!editandoConfiguracion || !configuracionEditada} className="px-3 py-2 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:opacity-50 disabled:cursor-not-allowed text-[11px] font-black uppercase tracking-wider">Guardar cambios</button>
-                    </div>
-                  )}
+            <form onSubmit={guardarConfiguracion} className={`sf-aj-cuerpo ${['tarjetas', 'accesos'].includes(activa) ? 'is-ancho' : ''}`}>
+              <header className={`sf-aj-cab ${editandoConfiguracion && conEdicion ? 'is-editando' : ''}`}>
+                <div>
+                  <h1>{seccion.nombre}</h1>
+                  <p>{activa === 'actualizaciones' ? `Versión ${ultimaVersion.version}, del ${formatearFecha(`${ultimaVersion.fecha}T12:00:00`)}` : seccion.detalle}</p>
                 </div>
-                <div className={`space-y-4 ${!editandoConfiguracion ? 'opacity-95' : ''}`}>
-<div className={`border border-gray-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'negocio' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('negocio')} className="hidden">
-                    <span className="text-xs font-black text-gray-700 uppercase tracking-wider">Datos del negocio</span>
-                    <span className="text-base font-black text-gray-600">{seccionesConfiguracionAbiertas.negocio ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.negocio && (
-                    <div className="p-4 space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">Nombre de Fantasía o Razón Social</label>
-                        <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Store size={18} /></span><input type="text" required disabled={!editandoConfiguracion} value={configuracion.nombre} onChange={(e) => setConfiguracion({...configuracion, nombre: e.target.value})} className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-slate-800 outline-none font-bold text-sm text-gray-900 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed disabled:border-slate-200" /></div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">Dirección del Negocio</label>
-                        <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><MapPin size={18} /></span><input type="text" disabled={!editandoConfiguracion} value={configuracion.direccion || ''} onChange={(e) => setConfiguracion({...configuracion, direccion: e.target.value})} className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-slate-800 outline-none font-bold text-sm text-gray-900 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed disabled:border-slate-200" placeholder="Ej: Avenida San Martín 646" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">Sitio Web</label>
-                          <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Globe size={18} /></span><input type="text" disabled={!editandoConfiguracion} value={configuracion.web || ''} onChange={(e) => setConfiguracion({...configuracion, web: e.target.value})} className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-slate-800 outline-none font-bold text-sm text-gray-900 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed disabled:border-slate-200" placeholder="Ej: www.tunegocio.com" /></div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">WhatsApp del Negocio</label>
-                          <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Phone size={18} /></span><input type="text" disabled={!editandoConfiguracion} value={configuracion.whatsapp || ''} onChange={(e) => setConfiguracion({...configuracion, whatsapp: e.target.value})} className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-slate-800 outline-none font-bold text-sm text-gray-900 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed disabled:border-slate-200" placeholder="Ej: +54 9 3624..." /></div>
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">Correo del Negocio</label>
-                        <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Mail size={18} /></span><input type="email" disabled={!editandoConfiguracion} value={configuracion.correo || ''} onChange={(e) => setConfiguracion({...configuracion, correo: e.target.value})} className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-slate-800 outline-none font-bold text-sm text-gray-900 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed disabled:border-slate-200" placeholder="Ej: ventas@tunegocio.com" /></div>
-                      </div>
-                      <label className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${editandoConfiguracion ? 'cursor-pointer border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50 cursor-not-allowed'}`}>
-                        <span><span className="block text-xs font-black uppercase tracking-wider text-slate-800">Alertas y notificaciones</span><span className="mt-0.5 block text-[11px] font-bold text-slate-500">Cheques, stock, precios y cuentas pendientes.</span></span>
-                        <input type="checkbox" disabled={!editandoConfiguracion} checked={configuracion.notificacionesActivas !== false} onChange={(e) => setConfiguracion({ ...configuracion, notificacionesActivas: e.target.checked })} className="h-5 w-5 shrink-0 rounded border-rose-300 text-rose-600 focus:ring-rose-500" />
-                      </label>
-                      <div className="pt-2 border-t border-gray-200">
-                        <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">Logotipo Corporativo (PNG o JPG)</label><p className="mb-2 text-[10px] font-bold text-slate-500">Recomendado: PNG transparente 900×300 px, logo ocupando casi todo el ancho.</p>
-                        <div className="flex items-center gap-2">
-                          <label className={`flex-1 ${editandoConfiguracion ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
-                            <span className={`w-full flex items-center gap-2 pl-3 pr-3 py-2.5 border rounded-xl transition-colors text-sm font-bold ${editandoConfiguracion ? 'bg-gray-50 border-gray-200 hover:bg-gray-100 text-gray-700' : 'bg-slate-100 border-slate-200 text-slate-500'}`}>
-                              <ImageIcon size={18} className="text-gray-400" />
-                              Seleccionar archivo
-                            </span>
-                            <input
-                              type="file"
-                              disabled={!editandoConfiguracion}
-                              accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-                              onChange={procesarLogoNegocio}
-                              className="hidden"
-                            />
-                          </label>
-                          {configuracion.logo && (
-                            <button
-                              type="button"
-                              disabled={!editandoConfiguracion}
-                              onClick={() => setConfiguracion((prev) => ({ ...prev, logo: '' }))}
-                              className="px-3 py-2.5 rounded-xl border border-red-200 bg-red-50 text-red-600 text-xs font-bold uppercase tracking-wider hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-red-50"
-                            >
-                              Quitar
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-medium text-gray-500 mt-1">El logo se guarda en la nube al aplicar cambios.</p>
-                        {configuracion.logo && (
-                          <div className="mt-2 bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col items-center gap-2"><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Vista Previa</p><img src={configuracion.logo} alt="Logo" className="max-w-[120px] max-h-[120px] object-contain rounded-lg shadow-sm bg-white p-1 border" onError={(e) => { e.target.onerror = null; e.target.style.display = 'none'; }}/></div>
+                <div className="sf-aj-acciones">
+                  {conEdicion && !editandoConfiguracion && guardadoConfiguracion === 'ok' && <span className="sf-aj-estado is-ok" role="status"><CheckCircle size={15} /> Guardado</span>}
+                  {conEdicion && editandoConfiguracion && configuracionEditada && guardadoConfiguracion !== 'guardando' && <span className="sf-aj-estado is-pendiente" role="status">Cambios sin guardar</span>}
+                  {conEdicion && (editandoConfiguracion ? (
+                    <>
+                      <button key="cancelar" type="button" className="sf-aj-btn" onClick={alternarEdicionConfiguracion} disabled={guardadoConfiguracion === 'guardando'}>Cancelar</button>
+                      <button key="guardar" type="submit" className="sf-aj-btn is-primario" disabled={!configuracionEditada || guardadoConfiguracion === 'guardando'}>{guardadoConfiguracion === 'guardando' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}{guardadoConfiguracion === 'guardando' ? 'Guardando…' : 'Guardar'}</button>
+                    </>
+                  ) : (
+                    <button key="editar" type="button" className="sf-aj-btn" onClick={alternarEdicionConfiguracion}><Pencil size={15} /> Editar</button>
+                  ))}
+                  {activa === 'accesos' && <button type="button" className="sf-aj-btn is-primario" onClick={() => abrirFormularioUsuario(null)}><UserPlus size={16} /> Nuevo usuario</button>}
+                  {activa === 'actualizaciones' && <span className="sf-aj-estado is-ok"><CheckCircle size={15} /> Sistema al día</span>}
+                </div>
+              </header>
+
+              {activa === 'negocio' && (
+                <>
+                  <GrupoAjuste titulo="Identidad">
+                    <FilaAjuste icono={Store} titulo="Nombre" detalle="Nombre de fantasía o razón social"><CampoAjuste editando={editandoConfiguracion} etiqueta="Nombre" tipo="text" valor={configuracion.nombre} onCambio={(v) => cambiar('nombre', v)} placeholder="" required /></FilaAjuste>
+                    <FilaAjuste icono={ImageIcon} titulo="Logo" detalle="PNG transparente de 900 × 300 px, ocupando casi todo el ancho.">
+                      <div className="sf-aj-logo">
+                        {configuracion.logo ? <img src={configuracion.logo} alt="Logo de la empresa" /> : <span className="sf-aj-valor is-vacio">Sin logo</span>}
+                        {editandoConfiguracion && (
+                          <div>
+                            <label className="sf-aj-btn"><Upload size={15} /> {configuracion.logo ? 'Cambiar' : 'Elegir archivo'}<input type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" onChange={procesarLogoNegocio} className="sr-only" /></label>
+                            {configuracion.logo && <button type="button" className="sf-aj-btn is-peligro" onClick={() => cambiar('logo', '')}>Quitar</button>}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  )}
-                </div>
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                  <GrupoAjuste titulo="Contacto">
+                    <FilaAjuste icono={MapPin} titulo="Dirección"><CampoAjuste editando={editandoConfiguracion} etiqueta="Dirección" tipo="text" valor={configuracion.direccion} onCambio={(v) => cambiar('direccion', v)} placeholder="" /></FilaAjuste>
+                    <FilaAjuste icono={Phone} titulo="WhatsApp"><CampoAjuste editando={editandoConfiguracion} etiqueta="WhatsApp" tipo="text" valor={configuracion.whatsapp} onCambio={(v) => cambiar('whatsapp', v)} placeholder="" /></FilaAjuste>
+                    <FilaAjuste icono={Mail} titulo="Correo"><CampoAjuste editando={editandoConfiguracion} etiqueta="Correo" tipo="email" valor={configuracion.correo} onCambio={(v) => cambiar('correo', v)} placeholder="" /></FilaAjuste>
+                    <FilaAjuste icono={Globe} titulo="Sitio web"><CampoAjuste editando={editandoConfiguracion} etiqueta="Sitio web" tipo="text" valor={configuracion.web} onCambio={(v) => cambiar('web', v)} placeholder="" /></FilaAjuste>
+                  </GrupoAjuste>
+                  <GrupoAjuste titulo="Avisos">
+                    <FilaAjuste icono={Bell} titulo="Alertas y notificaciones" detalle="Cheques, stock, precios y cuentas pendientes.">
+                      <InterruptorAjuste etiqueta="Alertas y notificaciones" editando={editandoConfiguracion} activo={configuracion.notificacionesActivas !== false} onCambio={(v) => cambiar('notificacionesActivas', v)} />
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                </>
+              )}
 
-<div className={`border border-emerald-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'cobro' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('cobro')} className="hidden">
-                    <span className="text-xs font-black text-emerald-800 uppercase tracking-wider">Datos de cobro</span>
-                    <span className="text-base font-black text-emerald-700">{seccionesConfiguracionAbiertas.cobro ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.cobro && (
-                    <div className="bg-emerald-50 border-t border-emerald-200 p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Datos de cobro para recordatorios</p>
-                      <p className="text-[11px] font-bold text-emerald-700">Estos datos se usan automáticamente en el mensaje de WhatsApp de cuenta corriente.</p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">Alias</label>
-                      <input
-                        type="text"
-                        disabled={!editandoConfiguracion}
-                        value={configuracion.pagoAlias || ''}
-                        onChange={(e) => setConfiguracion({ ...configuracion, pagoAlias: e.target.value })}
-                        className="w-full px-3 py-2.5 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm text-gray-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                        placeholder="Ej: mi.alias.cobro"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">CBU</label>
-                      <input
-                        type="text"
-                        disabled={!editandoConfiguracion}
-                        value={configuracion.pagoCbu || ''}
-                        onChange={(e) => setConfiguracion({ ...configuracion, pagoCbu: e.target.value })}
-                        className="w-full px-3 py-2.5 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm text-gray-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                        placeholder="22 dígitos"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">Titular</label>
-                      <input
-                        type="text"
-                        disabled={!editandoConfiguracion}
-                        value={configuracion.pagoTitular || ''}
-                        onChange={(e) => setConfiguracion({ ...configuracion, pagoTitular: e.target.value })}
-                        className="w-full px-3 py-2.5 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm text-gray-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                        placeholder="Nombre del titular"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">Banco / Billetera</label>
-                      <input
-                        type="text"
-                        disabled={!editandoConfiguracion}
-                        value={configuracion.pagoBanco || ''}
-                        onChange={(e) => setConfiguracion({ ...configuracion, pagoBanco: e.target.value })}
-                        className="w-full px-3 py-2.5 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm text-gray-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                        placeholder="Ej: Mercado Pago / Banco Nación"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">Detalle extra (opcional)</label>
-                    <input
-                      type="text"
-                      disabled={!editandoConfiguracion}
-                      value={configuracion.pagoDetalle || ''}
-                      onChange={(e) => setConfiguracion({ ...configuracion, pagoDetalle: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm text-gray-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                      placeholder="Ej: enviar comprobante por WhatsApp"
-                    />
-                  </div>
-                    </div>
-                  )}
-</div>
+              {activa === 'cobro' && (
+                <GrupoAjuste titulo="Cuenta para transferencias">
+                    <FilaAjuste icono={Banknote} titulo="Alias"><CampoAjuste editando={editandoConfiguracion} etiqueta="Alias" tipo="text" valor={configuracion.pagoAlias} onCambio={(v) => cambiar('pagoAlias', v)} placeholder="mi.alias.cobro" /></FilaAjuste>
+                    <FilaAjuste icono={Landmark} titulo="CBU o CVU" detalle={digitosCbu > 0 && digitosCbu !== 22 ? `Tiene que tener 22 números y tiene ${digitosCbu}.` : ''}><CampoAjuste editando={editandoConfiguracion} etiqueta="CBU o CVU" valor={configuracion.pagoCbu} onCambio={(v) => cambiar('pagoCbu', v)} inputMode="numeric" placeholder="22 números" /></FilaAjuste>
+                    <FilaAjuste icono={User} titulo="Titular"><CampoAjuste editando={editandoConfiguracion} etiqueta="Titular" tipo="text" valor={configuracion.pagoTitular} onCambio={(v) => cambiar('pagoTitular', v)} placeholder="" /></FilaAjuste>
+                    <FilaAjuste icono={Building2} titulo="Banco o billetera"><CampoAjuste editando={editandoConfiguracion} etiqueta="Banco o billetera" tipo="text" valor={configuracion.pagoBanco} onCambio={(v) => cambiar('pagoBanco', v)} placeholder="Mercado Pago, Banco Nación…" /></FilaAjuste>
+                    <FilaAjuste icono={MessageSquare} titulo="Aclaración" detalle="Opcional. Va al final de los datos de cobro."><CampoAjuste editando={editandoConfiguracion} etiqueta="Aclaración" tipo="text" valor={configuracion.pagoDetalle} onCambio={(v) => cambiar('pagoDetalle', v)} placeholder="Enviar comprobante por WhatsApp" /></FilaAjuste>
+                </GrupoAjuste>
+              )}
+
+              {activa === 'tarjetas' && <div className="sf-settings-content sf-aj-tarjetas">
 <div className={`sf-tp ${seccionConfiguracionActiva === 'tarjetas' ? '' : 'hidden'}`}>
   {seccionesConfiguracionAbiertas.tarjetas && (() => {
     const planesNorm = tarjetasPlanesConfiguracion.map((p, i) => normalizarPlanTarjeta(p, i));
@@ -39309,7 +39882,7 @@ function obtenerCategoriaProducto(producto) {
       return { ...prev, tarjetasPlanes: lista };
     });
     const eliminarPlanTp = async (index, etiqueta) => {
-      const confirmar = await notificarSistema(`¿Eliminar el plan ${etiqueta}? Dejará de ofrecerse en el punto de ventas cuando guardes los cambios.`, { tipo: 'confirm', titulo: 'Eliminar plan', textoAceptar: 'Eliminar' });
+      const confirmar = await confirmarSistema(`¿Eliminar el plan ${etiqueta}? Dejará de ofrecerse en el punto de ventas cuando guardes los cambios.`, { titulo: 'Eliminar plan', textoAceptar: 'Eliminar' });
       if (!confirmar) return;
       setConfiguracion((prev) => ({ ...prev, tarjetasPlanes: (prev.tarjetasPlanes || []).filter((_, posicion) => posicion !== index) }));
     };
@@ -39335,9 +39908,8 @@ function obtenerCategoriaProducto(producto) {
       <div className="sf-tp-wrap">
         <div className="sf-tp-intro">
           <div>
-            <strong>Tarjetas y planes de pago</strong>
             <p>Cargá las tarjetas con las que pagan tus clientes y los planes de cuotas vigentes. El precio del inventario es el de contado: el sistema calcula cuánto cobrar en el POSNET para recuperar el costo financiero y la comisión.</p>
-            {!editandoConfiguracion && <span className="sf-tp-readonly">Modo lectura · tocá “Editar” arriba para modificar los planes</span>}
+            {!editandoConfiguracion && <span className="sf-tp-readonly">Para modificar los planes, tocá Editar</span>}
           </div>
           <button type="button" disabled={!editandoConfiguracion} onClick={() => agregarPlanTp()} className="sf-bud-new"><Plus size={15} /> Nueva tarjeta</button>
         </div>
@@ -39465,108 +40037,26 @@ function obtenerCategoriaProducto(producto) {
     );
   })()}
 </div>
-<div className={`border border-amber-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'recargos' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('recargos')} className="hidden">
-                    <span className="text-xs font-black text-amber-800 uppercase tracking-wider">Recargos automáticos</span>
-                    <span className="text-base font-black text-amber-700">{seccionesConfiguracionAbiertas.recargos ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.recargos && (
-                    <div className="bg-amber-50 border-t border-amber-200 p-3 space-y-2.5">
-                  <label className="flex items-center justify-between gap-3 cursor-pointer">
-                    <div>
-                      <p className="text-xs font-bold text-amber-800 uppercase tracking-wider">Recargos automáticos por mora</p>
-                      <p className="text-[11px] font-bold text-amber-700 mt-0.5">Se aplican cada 30 días sobre remitos impagos.</p>
-                    </div>
-                    <span className="relative inline-flex items-center shrink-0">
-                      <input
-                        type="checkbox"
-                        disabled={!editandoConfiguracion}
-                        checked={Boolean(configuracion.recargosAutomaticosActivos)}
-                        onChange={(e) => setConfiguracion({
-                          ...configuracion,
-                          recargosAutomaticosActivos: e.target.checked
-                        })}
-                        className="sr-only peer"
-                      />
-                      <span className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-amber-500 peer-disabled:opacity-60 peer-disabled:cursor-not-allowed after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></span>
-                    </span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      disabled={!editandoConfiguracion}
-                      min="0"
-                      step="0.01"
-                      value={configuracion.recargoMoraPorcentajeGlobal ?? configuracion.recargoMoraPorcentaje ?? 0}
-                      onChange={(e) => {
-                        const valor = Math.max(0, parseNumeroBasico(e.target.value));
-                        setConfiguracion({
-                          ...configuracion,
-                          recargoMoraPorcentajeGlobal: valor,
-                          recargoMoraPorcentaje: valor
-                        });
-                      }}
-                      className="w-full pl-4 pr-9 py-2.5 bg-white border border-amber-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none font-black text-sm text-amber-900 disabled:bg-amber-100 disabled:cursor-not-allowed disabled:border-amber-200"
-                      placeholder="Ej: 10"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-500 font-black text-sm">%</span>
-                  </div>
-                  <p className="text-[11px] font-bold text-amber-700">
-                    El sistema crea un registro administrativo por cada tramo de 30 días impagos. Luego puedes editarlo o quitarlo desde el cliente.
-                  </p>
-                    </div>
-                  )}
-                </div>
-<div className={`border border-sky-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'arca' ? '' : 'hidden'}`}>
-                  {(() => {
-                    const arca = normalizarConfigArca(configuracion);
-                    // Los campos guardan lo escrito tal cual; se normaliza al usarlo y al guardar.
-                    const arcaCrudo = { ...CONFIG_DEFAULT.facturacionArca, ...(configuracion?.facturacionArca || {}) };
-                    const cambiarArca = (campo, valor) => setConfiguracion((prev) => ({ ...prev, facturacionArca: { ...CONFIG_DEFAULT.facturacionArca, ...(prev?.facturacionArca || {}), [campo]: valor } }));
-                    const campoClase = 'w-full px-3 py-2.5 bg-white border border-sky-200 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none font-bold text-sm text-slate-900 disabled:bg-sky-100/60 disabled:cursor-not-allowed';
-                    return (
-                      <div className="bg-sky-50 p-3 space-y-3">
-                        <label className="flex items-center justify-between gap-3 cursor-pointer">
-                          <div>
-                            <p className="text-xs font-bold text-sky-900 uppercase tracking-wider">Facturación electrónica ARCA</p>
-                            <p className="text-[11px] font-bold text-sky-800 mt-0.5">Al guardar una venta como Factura A, B o C, Nota de Crédito o Nota de Débito, se pide el CAE a ARCA. Si ARCA no la autoriza, la venta no se guarda.</p>
-                          </div>
-                          <span className="relative inline-flex items-center shrink-0">
-                            <input type="checkbox" disabled={!editandoConfiguracion} checked={arca.activa} onChange={(e) => cambiarArca('activa', e.target.checked)} className="sr-only peer" />
-                            <span className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-sky-600 peer-disabled:opacity-60 peer-disabled:cursor-not-allowed after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></span>
-                          </span>
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">CUIT de la empresa</span>
-                            <input disabled={!editandoConfiguracion} value={arcaCrudo.cuit} onChange={(e) => cambiarArca('cuit', e.target.value)} inputMode="numeric" placeholder="20123456789" className={campoClase} />
-                          </label>
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">Condición frente al IVA</span>
-                            <SelectSF disabled={!editandoConfiguracion} value={arca.condicionIva} onChange={(e) => cambiarArca('condicionIva', e.target.value)} className={campoClase}>
-                              <option value="responsable_inscripto">Responsable Inscripto (Factura A y B)</option>
-                              <option value="monotributo">Monotributista (Factura C)</option>
-                            </SelectSF>
-                          </label>
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">Punto de venta (web services)</span>
-                            <input disabled={!editandoConfiguracion} value={arcaCrudo.puntoVenta} onChange={(e) => cambiarArca('puntoVenta', e.target.value)} inputMode="numeric" placeholder="Ej: 3" className={campoClase} />
-                          </label>
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">Ingresos Brutos (N° o «Convenio Multilateral»)</span>
-                            <input disabled={!editandoConfiguracion} value={arcaCrudo.ingresosBrutos || ''} onChange={(e) => cambiarArca('ingresosBrutos', e.target.value)} placeholder="Ej: 20-37070452-0 o Exento" className={campoClase} />
-                          </label>
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">Inicio de actividades</span>
-                            <input type="date" disabled={!editandoConfiguracion} value={arcaCrudo.inicioActividades || ''} onChange={(e) => cambiarArca('inicioActividades', e.target.value)} className={campoClase} />
-                          </label>
-                          <label className="block">
-                            <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider">Servidor de facturación</span>
-                            <input disabled={!editandoConfiguracion} value={/:8790\/?$/.test(String(arcaCrudo.servidorUrl || '')) ? '' : arcaCrudo.servidorUrl} onChange={(e) => cambiarArca('servidorUrl', e.target.value)} placeholder="Vacío = esta computadora · o la dirección de la nube" className={campoClase} />
-                          </label>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button type="button" disabled={pruebaArca.estado === 'probando'} onClick={async () => {
+              </div>}
+
+              {activa === 'recargos' && (
+                <GrupoAjuste>
+                  <FilaAjuste icono={CalendarClock} titulo="Recargo automático" detalle="Suma un recargo cada 30 días a los remitos impagos. Después se puede corregir o quitar desde la cuenta del cliente.">
+                    <InterruptorAjuste etiqueta="Recargo automático" editando={editandoConfiguracion} activo={Boolean(configuracion.recargosAutomaticosActivos)} onCambio={(v) => cambiar('recargosAutomaticosActivos', v)} />
+                  </FilaAjuste>
+                  <FilaAjuste icono={Percent} titulo="Porcentaje" detalle="Por cada tramo de 30 días.">
+                    <NumeroAjuste editando={editandoConfiguracion} etiqueta="Porcentaje de recargo" min="0" step="0.01" sufijo="%" valor={configuracion.recargoMoraPorcentajeGlobal ?? configuracion.recargoMoraPorcentaje ?? 0} onCambio={(v) => { const valor = Math.max(0, parseNumeroBasico(v) || 0); setConfiguracion((prev) => ({ ...prev, recargoMoraPorcentajeGlobal: valor, recargoMoraPorcentaje: valor })); }} />
+                  </FilaAjuste>
+                </GrupoAjuste>
+              )}
+
+              {activa === 'arca' && (() => {
+                const arca = normalizarConfigArca(configuracion);
+                // Los campos guardan lo escrito tal cual; se normaliza al usarlo y al guardar.
+                const arcaCrudo = { ...CONFIG_DEFAULT.facturacionArca, ...(configuracion?.facturacionArca || {}) };
+                const cambiarArca = (campo, valor) => setConfiguracion((prev) => ({ ...prev, facturacionArca: { ...CONFIG_DEFAULT.facturacionArca, ...(prev?.facturacionArca || {}), [campo]: valor } }));
+                const servidorVisible = /:8790\/?$/.test(String(arcaCrudo.servidorUrl || '')) ? '' : arcaCrudo.servidorUrl;
+                const probarConexion = async () => {
                             const inicio = Date.now();
                             setPruebaArca({ estado: 'probando' });
                             try {
@@ -39597,14 +40087,35 @@ function obtenerCategoriaProducto(producto) {
                               setPruebaArca({ estado: 'error', fecha: new Date().toISOString(), demora: Date.now() - inicio, servidor: arca.servidorUrl, mensaje });
                               await notificarSistema(mensaje, { tipo: 'error', titulo: 'ARCA' });
                             }
-                          }} className="px-3 py-2 rounded-xl bg-sky-600 text-white text-[11px] font-black uppercase tracking-wider hover:bg-sky-700 disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-2">
-                            {pruebaArca.estado === 'probando' && <Loader2 size={13} className="animate-spin" />}
-                            {pruebaArca.estado === 'probando' ? 'Probando…' : 'Probar conexión'}
-                          </button>
-                          <p className="text-[11px] font-bold text-sky-800">El certificado y la clave están en server/arca de esta computadora. Para facturar, abrí el sistema con «Abrir SeniorFlow (compilar y ver).command».</p>
-                        </div>
+                          };
+                return (
+                  <>
+                    <GrupoAjuste>
+                      <FilaAjuste icono={Receipt} titulo="Facturación electrónica" detalle="Al guardar una factura o una nota de crédito o débito, se pide el CAE a ARCA. Si ARCA no la autoriza, la venta no se guarda.">
+                        <InterruptorAjuste etiqueta="Facturación electrónica" editando={editandoConfiguracion} activo={arca.activa} onCambio={(v) => cambiarArca('activa', v)} />
+                      </FilaAjuste>
+                    </GrupoAjuste>
+                    <GrupoAjuste titulo="Datos fiscales">
+                      <FilaAjuste icono={Building2} titulo="CUIT"><CampoAjuste editando={editandoConfiguracion} etiqueta="CUIT" valor={arcaCrudo.cuit} onCambio={(v) => cambiarArca('cuit', v)} inputMode="numeric" placeholder="20123456789" /></FilaAjuste>
+                      <FilaAjuste icono={FileText} titulo="Condición frente al IVA">
+                        {editandoConfiguracion ? (
+                          <SelectSF value={arca.condicionIva} onChange={(e) => cambiarArca('condicionIva', e.target.value)} className="sf-aj-select">
+                            <option value="responsable_inscripto">Responsable Inscripto (Factura A y B)</option>
+                            <option value="monotributo">Monotributista (Factura C)</option>
+                          </SelectSF>
+                        ) : <span className="sf-aj-valor">{arca.condicionIva === 'monotributo' ? 'Monotributista (Factura C)' : 'Responsable Inscripto (Factura A y B)'}</span>}
+                      </FilaAjuste>
+                      <FilaAjuste icono={Monitor} titulo="Punto de venta" detalle="El habilitado en ARCA para web services."><CampoAjuste editando={editandoConfiguracion} etiqueta="Punto de venta" valor={arcaCrudo.puntoVenta} onCambio={(v) => cambiarArca('puntoVenta', v)} inputMode="numeric" placeholder="3" /></FilaAjuste>
+                      <FilaAjuste icono={ClipboardList} titulo="Ingresos Brutos" detalle="Número, Convenio Multilateral o Exento."><CampoAjuste editando={editandoConfiguracion} etiqueta="Ingresos Brutos" valor={arcaCrudo.ingresosBrutos} onCambio={(v) => cambiarArca('ingresosBrutos', v)} /></FilaAjuste>
+                      <FilaAjuste icono={Calendar} titulo="Inicio de actividades"><CampoAjuste editando={editandoConfiguracion} etiqueta="Inicio de actividades" tipo="date" valor={arcaCrudo.inicioActividades} mostrar={arcaCrudo.inicioActividades ? formatearFecha(`${arcaCrudo.inicioActividades}T12:00:00`) : ''} onCambio={(v) => cambiarArca('inicioActividades', v)} /></FilaAjuste>
+                    </GrupoAjuste>
+                    <GrupoAjuste titulo="Conexión">
+                      <FilaAjuste icono={Globe} titulo="Servidor de facturación" detalle="Vacío usa esta computadora. Para la nube, pegá su dirección."><CampoAjuste editando={editandoConfiguracion} etiqueta="Servidor de facturación" valor={servidorVisible} vacio="Esta computadora" onCambio={(v) => cambiarArca('servidorUrl', v)} placeholder="https://" /></FilaAjuste>
+                      <FilaAjuste icono={RefreshCw} titulo="Probar conexión" detalle={servidorVisible ? 'Consulta a ARCA y muestra los puntos de venta habilitados.' : 'Consulta a ARCA. Para facturar desde esta computadora, abrí el sistema con «Abrir SeniorFlow (compilar y ver).command».'}>
+                        <button type="button" className="sf-aj-btn" disabled={pruebaArca.estado === 'probando'} onClick={probarConexion}>{pruebaArca.estado === 'probando' && <Loader2 size={15} className="animate-spin" />}{pruebaArca.estado === 'probando' ? 'Probando…' : 'Probar'}</button>
+                      </FilaAjuste>
                         {pruebaArca.estado !== 'inicial' && (
-                          <div className={`mt-3 rounded-xl border p-3 ${pruebaArca.estado === 'error' ? 'border-red-200 bg-red-50' : pruebaArca.estado === 'probando' ? 'border-gray-200 bg-gray-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                          <div className={`sf-aj-prueba is-${pruebaArca.estado}`}>
                             {pruebaArca.estado === 'probando' ? (
                               <p className="text-xs font-bold text-gray-700 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Consultando el servidor de facturación… (hasta 30 segundos)</p>
                             ) : pruebaArca.estado === 'error' ? (
@@ -39639,226 +40150,109 @@ function obtenerCategoriaProducto(producto) {
                             )}
                           </div>
                         )}
-                      </div>
-                    );
-                  })()}
-                </div>
-<div className={`border border-emerald-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'inventario' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('inventario')} className="hidden">
-                    <span className="text-xs font-black text-emerald-800 uppercase tracking-wider">Alertas de inventario</span>
-                    <span className="text-base font-black text-emerald-700">{seccionesConfiguracionAbiertas.inventario ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.inventario && (
-                    <div className="bg-emerald-50 border-t border-emerald-200 p-3 space-y-2.5">
-                      <label className="flex items-center justify-between gap-3 cursor-pointer">
-                        <div>
-                          <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Aviso por actualización de producto</p>
-                          <p className="text-[11px] font-bold text-emerald-700 mt-0.5">Muestra en cada fila hace cuántos días se actualizó por última vez el costo de alguno de sus proveedores.</p>
-                        </div>
-                        <span className="relative inline-flex items-center shrink-0">
-                          <input
-                            type="checkbox"
-                            disabled={!editandoConfiguracion}
-                            checked={Boolean(configuracion.alertaActualizacionPreciosActiva)}
-                            onChange={(e) => setConfiguracion({
-                              ...configuracion,
-                              alertaActualizacionPreciosActiva: e.target.checked
-                            })}
-                            className="sr-only peer"
-                          />
-                          <span className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-emerald-500 peer-disabled:opacity-60 peer-disabled:cursor-not-allowed after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></span>
-                        </span>
-                      </label>
-                      <div>
-                        <label className="block text-[10px] font-bold text-emerald-800 mb-1 uppercase tracking-wider">Umbral de aviso</label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            disabled={!editandoConfiguracion}
-                            min="1"
-                            step="1"
-                            value={configuracion.alertaActualizacionPreciosDias ?? 30}
-                            onChange={(e) => {
-                              const valor = Math.max(1, Math.round(parseNumeroBasico(e.target.value) || 30));
-                              setConfiguracion({
-                                ...configuracion,
-                                alertaActualizacionPreciosDias: valor
-                              });
-                            }}
-                            className="w-full px-3 py-2.5 pr-14 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-black text-sm text-emerald-900 disabled:bg-emerald-100 disabled:text-emerald-900 disabled:cursor-not-allowed disabled:border-emerald-200"
-                            placeholder="30"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500 font-black text-sm">días</span>
-                        </div>
-                      </div>
-                      <div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-2">
-                        <label className="flex items-center justify-between gap-3 cursor-pointer">
-                          <span><span className="block text-xs font-black uppercase tracking-wider text-emerald-900">App móvil de stock</span><span className="block text-[11px] font-bold text-emerald-700">Permite buscar, escanear y actualizar existencias desde el celular.</span></span>
-                          <input type="checkbox" disabled={!editandoConfiguracion} checked={configuracion.stockAppActiva !== false} onChange={(e) => setConfiguracion({ ...configuracion, stockAppActiva: e.target.checked })} className="h-5 w-5 accent-emerald-600" />
-                        </label>
-                        <div>
-                          <label className="block text-[10px] font-black uppercase tracking-wider text-emerald-800 mb-1">Código de acceso para stock</label>
-                          <input type="password" disabled={!editandoConfiguracion} value={configuracion.codigoAccesoStock || ''} onChange={(e) => setConfiguracion({ ...configuracion, codigoAccesoStock: e.target.value })} className="w-full rounded-xl border border-emerald-200 px-3 py-2.5 text-sm font-black text-emerald-950 outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-emerald-100 disabled:cursor-not-allowed" placeholder="Definí una clave exclusiva para la app móvil" autoComplete="new-password" />
-                          <p className="mt-1 text-[10px] font-bold text-emerald-700">No es un usuario del sistema: es una clave exclusiva para abrir la app de stock.</p>
-                        </div>
-                        <div className="rounded-xl border border-cyan-200 bg-cyan-50 p-3">
-                          <p className="text-[10px] font-black uppercase tracking-wider text-cyan-800">Enlace para instalar en el celular</p>
-                          <p className="mt-1 break-all rounded-lg border border-cyan-100 bg-white px-2.5 py-2 text-xs font-bold text-slate-700">{obtenerEnlaceAppStockMovil()}</p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <button type="button" onClick={() => window.open(obtenerEnlaceAppStockMovil(), '_blank', 'noopener,noreferrer')} className="rounded-lg border border-cyan-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-wider text-cyan-800 hover:bg-cyan-100">Abrir app móvil</button>
-                            <button type="button" onClick={async () => { const enlace = obtenerEnlaceAppStockMovil(); try { await navigator.clipboard?.writeText(enlace); await notificarSistema('Enlace de la app móvil copiado.', { tipo: 'success', titulo: 'Enlace copiado' }); } catch { window.prompt('Copiá este enlace:', enlace); } }} className="rounded-lg bg-cyan-600 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-white hover:bg-cyan-700">Copiar enlace</button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-<div className={`border border-violet-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'historialCaja' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('historialCaja')} className="hidden">
-                    <span className="text-xs font-black text-violet-800 uppercase tracking-wider">Historial de caja</span>
-                    <span className="text-base font-black text-violet-700">{seccionesConfiguracionAbiertas.historialCaja ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.historialCaja && (
-                    <div className="bg-violet-50 border-t border-violet-200 p-3 space-y-2.5">
-                      <label className="flex items-center justify-between gap-3 cursor-pointer">
-                        <div>
-                          <p className="text-xs font-bold text-violet-800 uppercase tracking-wider">Permitir historial a usuarios no administradores</p>
-                          <p className="text-[11px] font-bold text-violet-700 mt-0.5">El administrador siempre puede verlo. Esta opción solo puede modificarla un administrador.</p>
-                        </div>
-                        <span className="relative inline-flex items-center shrink-0">
-                          <input
-                            type="checkbox"
-                            disabled={!editandoConfiguracion}
-                            checked={Boolean(configuracion.mostrarHistorialCajaAUsuarios)}
-                            onChange={(e) => setConfiguracion({
-                              ...configuracion,
-                              mostrarHistorialCajaAUsuarios: e.target.checked
-                            })}
-                            className="sr-only peer"
-                          />
-                          <span className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-violet-600 peer-disabled:opacity-60 peer-disabled:cursor-not-allowed after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></span>
-                        </span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-<div className={`border border-blue-200 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'diagnostico' ? '' : 'hidden'}`}>
-                  <button type="button" onClick={() => alternarSeccionConfiguracion('diagnostico')} className="hidden">
-                    <span className="text-xs font-black text-blue-800 uppercase tracking-wider">Diagnóstico Firebase</span>
-                    <span className="text-base font-black text-blue-700">{seccionesConfiguracionAbiertas.diagnostico ? '-' : '+'}</span>
-                  </button>
-                  {seccionesConfiguracionAbiertas.diagnostico && (
-                    <div className="bg-blue-50 border-t border-blue-200 p-3 space-y-1.5">
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-1.5">
-                  <p className="text-[10px] font-black text-blue-800 uppercase tracking-widest">Diagnóstico Firebase</p>
-                  <p className="text-[11px] font-bold text-blue-900">Proyecto: {diagnosticoConfiguracion.projectId}</p>
-                  <p className="text-[11px] font-bold text-blue-900">Nombre cargado: {diagnosticoConfiguracion.nombre}</p>
-                  <p className={`text-[11px] font-bold ${diagnosticoConfiguracion.usaNombreDefault ? 'text-amber-700' : 'text-emerald-700'}`}>
-                    {diagnosticoConfiguracion.usaNombreDefault ? 'Usando valor por defecto "Mi Negocio"' : 'Nombre de empresa cargado desde base'}
-                  </p>
-                  <p className="text-[11px] font-bold text-blue-900">Logo guardado: {diagnosticoConfiguracion.logoGuardado ? 'Sí' : 'No'}</p>
-                  <p className="text-[11px] font-bold text-blue-900">Logo listo para PDF: {diagnosticoConfiguracion.logoRenderizado ? 'Sí' : 'No'}</p>
-                  <p className="text-[11px] font-bold text-blue-900">Tipo logo: {diagnosticoConfiguracion.tipoLogo}</p>
-                  <p className="text-[10px] font-medium text-blue-700 break-all">{diagnosticoConfiguracion.vistaLogo}</p>
-                </div>
-                    </div>
-                  )}
-                </div>
-                <div className={`border border-slate-300 rounded-xl overflow-hidden ${seccionConfiguracionActiva === 'backup' ? '' : 'hidden'}`}>
-                  <div className="w-full px-4 py-3 bg-slate-800 flex items-center justify-between">
-                    <span className="text-xs font-black text-white uppercase tracking-wider">Archivo de respaldo</span>
-                    <Download size={16} className="text-white" />
-                  </div>
-                  <div className="bg-slate-50 border-t border-slate-200 p-4 space-y-4">
+                    </GrupoAjuste>
+                  </>
+                );
+              })()}
 
-                    <div className="rounded-xl border border-slate-200 bg-white p-4">
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-700">Archivo de cuentas corrientes e inventario</p>
-                      <p className="mt-1 text-[11px] font-bold leading-relaxed text-slate-500">
-                        Arma una carpeta por cada cliente que debe, con su resumen de cuenta, sus remitos impagos y los recibos de los pagos que hizo.
-                        Suma el inventario en PDF y una planilla de Excel con todo. Se lee sin el sistema y no ocupa nada en la base.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => exportarArchivoClientesInventario({ soloCambios: true })}
-                          disabled={Boolean(exportacionArchivo?.activo)}
-                          className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-slate-900 disabled:opacity-60"
-                        >
-                          <FileDown size={15} /> Guardar cambios
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => exportarArchivoClientesInventario({ soloCambios: false })}
-                          disabled={Boolean(exportacionArchivo?.activo)}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                        >
-                          Rehacer todo
-                        </button>
-                      </div>
-                      <p className="mt-2 text-[10px] font-bold text-slate-400">
-                        «Guardar cambios» rehace solo las cuentas que se movieron desde la última copia; el inventario y la planilla se rehacen siempre.
-                        En Chrome recuerda la carpeta que elegiste; en Safari se descarga como un zip.
-                      </p>
-                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_140px]">
-                        <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(configuracionArchivo.habilitado)}
-                            onChange={(e) => guardarConfiguracionArchivo({ habilitado: e.target.checked, avisoPospuesto: '' })}
-                            className="h-4 w-4"
-                          />
-                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">Recordarme todos los días</span>
-                        </label>
-                        <label className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">Hora</span>
-                          <input
-                            type="time"
-                            value={configuracionArchivo.hora}
-                            onChange={(e) => guardarConfiguracionArchivo({ hora: e.target.value || '19:00', avisoPospuesto: '' })}
-                            className="mt-1 w-full bg-transparent text-sm font-bold text-slate-800 outline-none"
-                          />
-                        </label>
-                      </div>
-                      {(() => {
-                        const estado = estadoAvisoArchivo();
-                        return (
-                          <div className={`sf-aviso-estado is-${estado.tono}`}>
-                            <span>{estado.texto}</span>
-                            <button
-                              type="button"
-                              onClick={() => setAvisoArchivoVisible(true)}
-                              disabled={avisoArchivoVisible}
-                            >
-                              {avisoArchivoVisible ? 'Aviso en pantalla' : 'Probar aviso ahora'}
-                            </button>
-                          </div>
-                        );
-                      })()}
-                      <p className="mt-2 text-[10px] font-bold text-slate-400">
-                        Última copia: {configuracionArchivo.ultimo ? new Date(configuracionArchivo.ultimo).toLocaleString('es-AR') : 'todavía no se hizo'}.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                </div>
-              </form>
-            </div>
-            </div>
+              {activa === 'inventario' && (
+                <>
+                  <GrupoAjuste titulo="Costos">
+                    <FilaAjuste icono={Clock} titulo="Avisar costos viejos" detalle="Muestra en cada producto hace cuántos días se actualizó el costo de alguno de sus proveedores.">
+                      <InterruptorAjuste etiqueta="Avisar costos viejos" editando={editandoConfiguracion} activo={Boolean(configuracion.alertaActualizacionPreciosActiva)} onCambio={(v) => cambiar('alertaActualizacionPreciosActiva', v)} />
+                    </FilaAjuste>
+                    <FilaAjuste icono={Calendar} titulo="Avisar después de">
+                      <NumeroAjuste editando={editandoConfiguracion} etiqueta="Días para avisar" min="1" step="1" sufijo="días" valor={configuracion.alertaActualizacionPreciosDias ?? 30} onCambio={(v) => cambiar('alertaActualizacionPreciosDias', Math.max(1, Math.round(parseNumeroBasico(v) || 1)))} />
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                  <GrupoAjuste titulo="App de stock para el celular">
+                    <FilaAjuste icono={ScanBarcode} titulo="App de stock" detalle="Permite buscar, escanear y actualizar existencias desde el celular.">
+                      <InterruptorAjuste etiqueta="App de stock" editando={editandoConfiguracion} activo={configuracion.stockAppActiva !== false} onCambio={(v) => cambiar('stockAppActiva', v)} />
+                    </FilaAjuste>
+                    <FilaAjuste icono={Lock} titulo="Código de acceso" detalle="Solo abre la app de stock. No es un usuario del sistema.">
+                      <CampoAjuste editando={editandoConfiguracion} etiqueta="Código de acceso" tipo="password" valor={configuracion.codigoAccesoStock} mostrar={configuracion.codigoAccesoStock ? '••••••••' : ''} vacio="Sin definir" onCambio={(v) => cambiar('codigoAccesoStock', v)} autoComplete="new-password" />
+                    </FilaAjuste>
+                    <FilaAjuste icono={Phone} titulo="Enlace para instalarla" detalle={obtenerEnlaceAppStockMovil()}>
+                      <button type="button" className="sf-aj-btn" onClick={() => window.open(obtenerEnlaceAppStockMovil(), '_blank', 'noopener,noreferrer')}>Abrir</button>
+                      <button type="button" className="sf-aj-btn" onClick={async () => { const enlace = obtenerEnlaceAppStockMovil(); try { await navigator.clipboard.writeText(enlace); await notificarSistema('Enlace de la app móvil copiado.', { tipo: 'success', titulo: 'Enlace copiado' }); } catch { window.prompt('Copiá este enlace:', enlace); } }}><Copy size={15} /> Copiar</button>
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                </>
+              )}
 
+              {activa === 'historialCaja' && (
+                <GrupoAjuste>
+                  <FilaAjuste icono={History} titulo="Historial visible para todos" detalle="Cajeros y vendedores también ven el historial de caja. El administrador lo ve siempre.">
+                    <InterruptorAjuste etiqueta="Historial visible para todos" editando={editandoConfiguracion} activo={Boolean(configuracion.mostrarHistorialCajaAUsuarios)} onCambio={(v) => cambiar('mostrarHistorialCajaAUsuarios', v)} />
+                  </FilaAjuste>
+                </GrupoAjuste>
+              )}
 
-            <div className={`sf-settings-section sf-act ${seccionConfiguracionActiva === 'actualizaciones' ? '' : 'hidden'}`}>
-              {(() => {
-                const ultima = ACTUALIZACIONES_SISTEMA[0];
-                return (
-                  <div className="sf-act-wrap">
-                    <div className="sf-act-hero">
-                      <span className="sf-act-ico"><RefreshCw size={20} /></span>
-                      <div>
-                        <strong>Novedades del sistema</strong>
-                        <small>Estás usando la versión {ultima.version} · actualizada el {formatearFecha(`${ultima.fecha}T12:00:00`)}</small>
-                      </div>
-                      <span className="sf-act-ok"><CheckCircle size={14} /> Sistema al día</span>
-                    </div>
+              {activa === 'accesos' && (
+                <div className="sf-aj-tarjeta sf-aj-usuarios">
+                  <table>
+                    <thead><tr><th>Nombre</th><th>Usuario</th><th>Contraseña</th><th>Permiso</th><th className="sf-r">Acciones</th></tr></thead>
+                    <tbody>
+                      {usuarios.map((u) => (
+                        <tr key={u.id}>
+                          <td><span className="sf-aj-avatar">{textoSeguroTrim(u.nombre, '?').slice(0, 1).toUpperCase()}</span><b>{u.nombre}</b>{u.id === usuarioActual.id && <small>Vos</small>}</td>
+                          <td>{u.username}</td>
+                          <td className={u.password ? '' : 'is-falta'}>{u.password ? 'Definida' : 'Sin contraseña'}</td>
+                          <td>{u.rol === 'admin' ? 'Administrador' : (u.rol === 'vendedor' ? 'Vendedor' : 'Cajero')}</td>
+                          <td className="sf-r">
+                            <button type="button" className="sf-aj-btn" onClick={() => abrirFormularioUsuario(u)}><Pencil size={14} /> Editar</button>
+                            <button type="button" className="sf-aj-btn is-peligro is-icono" onClick={() => eliminarUsuario(u.id)} disabled={u.id === usuarioActual.id && ((u.rol || '').toLowerCase() !== 'admin' || cantidadAdministradores <= 1)} title="Eliminar usuario" aria-label={`Eliminar a ${u.nombre}`}><Trash2 size={15} /></button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {activa === 'backup' && (
+                <>
+                  <GrupoAjuste titulo="Hacer una copia">
+                    <FilaAjuste icono={FileDown} titulo="Actualizar la copia" detalle="Rehace solo las cuentas que se movieron desde la última vez. El inventario y la planilla se rehacen siempre.">
+                      <button type="button" className="sf-aj-btn is-primario" onClick={() => exportarArchivoClientesInventario({ soloCambios: true })} disabled={Boolean(exportacionArchivo?.activo)}>Actualizar copia</button>
+                    </FilaAjuste>
+                    <FilaAjuste icono={RefreshCw} titulo="Rehacer todo" detalle="Arma de nuevo la carpeta de cada cliente que debe: resumen, remitos impagos y recibos de pago.">
+                      <button type="button" className="sf-aj-btn" onClick={() => exportarArchivoClientesInventario({ soloCambios: false })} disabled={Boolean(exportacionArchivo?.activo)}>Rehacer todo</button>
+                    </FilaAjuste>
+                    <FilaAjuste icono={Clock} titulo="Última copia" detalle="En Chrome recuerda la carpeta que elegiste; en Safari se descarga como un zip.">
+                      <span className={`sf-aj-valor ${configuracionArchivo.ultimo ? '' : 'is-vacio'}`}>{configuracionArchivo.ultimo ? `${formatearFecha(configuracionArchivo.ultimo)} ${formatearHora(configuracionArchivo.ultimo)}` : 'Todavía no se hizo'}</span>
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                  <GrupoAjuste titulo="Recordatorio en esta computadora">
+                    <FilaAjuste icono={Bell} titulo="Recordarme todos los días" detalle={estadoAvisoArchivo().texto}>
+                      <InterruptorAjuste etiqueta="Recordarme todos los días" activo={Boolean(configuracionArchivo.habilitado)} onCambio={(v) => guardarConfiguracionArchivo({ habilitado: v, avisoPospuesto: '' })} />
+                    </FilaAjuste>
+                    <FilaAjuste icono={CalendarClock} titulo="Hora del aviso">
+                      <CampoAjuste editando etiqueta="Hora del aviso" tipo="time" valor={configuracionArchivo.hora} onCambio={(v) => guardarConfiguracionArchivo({ hora: v || '19:00', avisoPospuesto: '' })} />
+                    </FilaAjuste>
+                    <FilaAjuste icono={Eye} titulo="Ver cómo es el aviso">
+                      <button type="button" className="sf-aj-btn" onClick={() => setAvisoArchivoVisible(true)} disabled={avisoArchivoVisible}>{avisoArchivoVisible ? 'En pantalla' : 'Probar aviso'}</button>
+                    </FilaAjuste>
+                  </GrupoAjuste>
+                </>
+              )}
+
+              {activa === 'diagnostico' && (
+                <GrupoAjuste>
+                  {[
+                    ['Versión del sistema', ultimaVersion.version],
+                    ['Proyecto de Firebase', diagnosticoConfiguracion.projectId],
+                    ['Nombre cargado', diagnosticoConfiguracion.nombre],
+                    ['Origen del nombre', diagnosticoConfiguracion.usaNombreDefault ? 'Valor por defecto: falta cargar el nombre' : 'Base de datos'],
+                    ['Logo guardado', diagnosticoConfiguracion.logoGuardado ? 'Sí' : 'No'],
+                    ['Logo listo para PDF', diagnosticoConfiguracion.logoRenderizado ? 'Sí' : 'No'],
+                    ['Tipo de logo', diagnosticoConfiguracion.tipoLogo],
+                    ['Vista del logo', diagnosticoConfiguracion.vistaLogo]
+                  ].map(([titulo, valor]) => <div key={titulo} className="sf-aj-dato"><span>{titulo}</span><b>{valor}</b></div>)}
+                </GrupoAjuste>
+              )}
+
+              {activa === 'actualizaciones' && (
                     <div className="sf-act-list">
                       {ACTUALIZACIONES_SISTEMA.map((act, i) => (
                         <details key={act.version} className={`sf-act-item ${i === 0 ? 'is-last' : ''}`} open={i < 3}>
@@ -39873,57 +40267,11 @@ function obtenerCategoriaProducto(producto) {
                         </details>
                       ))}
                     </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            <div className={`sf-settings-section sf-settings-access bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden ${seccionConfiguracionActiva === 'accesos' ? '' : 'hidden'}`}>
-              <button
-                type="button"
-                onClick={() => setGestionAccesosAbierta((prev) => !prev)}
-                className="w-full p-5 flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-slate-800 p-3 rounded-xl shadow-sm"><ShieldCheck size={24} className="text-white"/></div>
-                  <div><h2 className="text-lg font-bold text-gray-900 tracking-tight text-left">Gestión de Accesos</h2><p className="text-xs font-medium text-slate-500 text-left mt-0.5">Administrá los usuarios y permisos del sistema.</p></div>
-                </div>
-                <span className="text-xl font-black text-slate-600">{gestionAccesosAbierta ? '-' : '+'}</span>
-              </button>
-              {gestionAccesosAbierta && (
-              <div className="px-5 pb-5">
-                <button onClick={() => abrirFormularioUsuario(null)} className="sf-settings-primary-action bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-2.5 rounded-lg shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 w-full sm:w-auto text-[10px] uppercase tracking-wide mb-4"><UserPlus size={14} /> NUEVO USUARIO</button>
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-gray-700">
-                  <thead className="text-xs text-gray-500 uppercase bg-gray-50 font-bold border-b border-gray-200">
-                    <tr><th className="px-5 py-3">Nombre</th><th className="px-5 py-3">Usuario</th><th className="px-5 py-3">Contraseña</th><th className="px-5 py-3">Nivel</th><th className="px-5 py-3 text-right">Ajustes</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {usuarios.map(u => (
-                      <tr key={u.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-5 py-3 font-bold text-gray-900">{u.nombre}</td>
-                        <td className="px-5 py-3"><code className="bg-blue-50 text-blue-700 font-bold px-2 py-1 rounded-md text-xs">{u.username}</code></td>
-                        <td className="px-5 py-3"><span className="text-gray-400 font-mono tracking-widest bg-gray-50 px-2 py-1 rounded-md border text-xs">{((u.password ?? '').toString().replace(/./g, '•')) || '—'}</span></td>
-                        <td className="px-5 py-3">
-	                          <div className="flex flex-col gap-1">
-	                            <span className={`w-max px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase ${u.rol === 'admin' ? 'bg-orange-100 text-orange-800' : (u.rol === 'vendedor' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-600')}`}>{u.rol === 'admin' ? 'ADMINISTRADOR' : (u.rol === 'vendedor' ? 'VENDEDOR' : 'CAJERO')}</span>
-	                          </div>
-                        </td>
-                        <td className="px-5 py-3 text-right"><div className="sf-row-actions">
-                          <button type="button" onClick={() => abrirFormularioUsuario(u)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-all" title="Editar"><Edit2 size={16} /></button>
-                          <button onClick={() => eliminarUsuario(u.id)} disabled={u.id === usuarioActual.id && ((u.rol || '').toLowerCase() !== 'admin' || cantidadAdministradores <= 1)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-all disabled:opacity-30 disabled:bg-transparent" title="Eliminar"><Trash2 size={16} /></button>
-                        </div></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-              </div>
               )}
-            </div>
+            </form>
           </div>
+          );
+          })()
         )}
 
       </main>
@@ -40022,8 +40370,9 @@ function obtenerCategoriaProducto(producto) {
 
       {menuContextualCheque && posicionMenuContextualCheque && (
         <div className="fixed z-[130] w-[220px] rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl" style={{ left: `${posicionMenuContextualCheque.left}px`, top: `${posicionMenuContextualCheque.top}px` }} onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-emerald-700 hover:bg-emerald-50" onClick={() => cambiarEstadoChequeManual(menuContextualCheque.registro, true)} disabled={menuContextualCheque.registro?.cobradoManualmente}>Marcar como cobrado</button>
-          <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-slate-700 hover:bg-slate-100" onClick={() => cambiarEstadoChequeManual(menuContextualCheque.registro, false)} disabled={!menuContextualCheque.registro?.cobradoManualmente}>Deshacer cobrado</button>
+          {accionesPosiblesCheque(menuContextualCheque.registro).map((tipo) => (
+            <button key={tipo} type="button" className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 ${tipo === 'rechazado' ? 'text-red-600' : 'text-slate-700'}`} onClick={() => abrirAccionCheque(tipo, [menuContextualCheque.registro])}>{ACCIONES_CHEQUE[tipo].titulo}</button>
+          ))}
         </div>
       )}
 
@@ -40364,7 +40713,8 @@ function obtenerCategoriaProducto(producto) {
                 </label>
                 <label className="sf-cf-field">
                   <span>CUIT</span>
-                  <input value={formProveedor.cuit || ''} onChange={(e) => setFormProveedor((prev) => ({ ...prev, cuit: e.target.value }))} placeholder="20-xxxxxxxx-x" />
+                  <input value={formProveedor.cuit || ''} onChange={(e) => setFormProveedor((prev) => ({ ...prev, cuit: e.target.value }))} placeholder="30-12345678-9" inputMode="numeric" />
+                  {textoSeguroTrim(formProveedor.cuit, '') && !cuitValido(formProveedor.cuit) && <small className="sf-pr-aviso">Este CUIT no es válido. Revisá los números.</small>}
                 </label>
                 <label className="sf-cf-field">
                   <span>Teléfono</span>
@@ -40403,7 +40753,7 @@ function obtenerCategoriaProducto(producto) {
                         <span>Gastos %</span>
                         <input type="text" inputMode="decimal" className="sf-cf-num" value={cond.gastos ?? ''} placeholder="0" onChange={(e) => cambiarCondicionProveedor(idx, { gastos: e.target.value.replace(',', '.') })} />
                       </label>
-                      <button type="button" className="sf-cf-field" onClick={() => quitarCondicionProveedor(idx)} title="Quitar condición" style={{ height: 34 }}>Quitar</button>
+                      <button type="button" className="sf-bud-btn" onClick={() => quitarCondicionProveedor(idx)} title="Quitar condición" aria-label="Quitar condición"><Trash2 size={15} /></button>
                     </div>
                     <p className="sf-cf-hint" style={{ marginTop: 6 }}>
                       Efectivo: {porcentajeDescuentoCascada(descs)} % de descuento · Ejemplo con lista $1.000: costo final {formatearDinero(costoCondicionCompra(1000, cond))}
@@ -40411,7 +40761,7 @@ function obtenerCategoriaProducto(producto) {
                   </div>
                 );
               })}
-              <button type="button" onClick={agregarCondicionProveedor} className="sf-cf-field" style={{ height: 34 }}>+ Condición</button>
+              <button type="button" onClick={agregarCondicionProveedor} className="sf-bud-btn"><Plus size={15} /> Agregar condición</button>
             </section>
 
             <section className="sf-cf-section">
@@ -40559,8 +40909,8 @@ function obtenerCategoriaProducto(producto) {
           <form id="sf-form-pago-proveedor" onSubmit={guardarPagoProveedor} className="sf-pp">
             {textoSeguroTrim(formPagoProveedor?.pedidoCompraId, '') && (
               <div className="sf-pp-notice">
-                <strong>Pago anticipado asociado al pedido</strong>
-                <span>PC-{textoSeguroTrim(formPagoProveedor?.pedidoCompraNumero, '000000')} · {textoSeguroTrim(formPagoProveedor?.pedidoCompraEstado, 'guardado')}</span>
+                <strong>{formPagoProveedor?.pedidoCompraEstado === 'recibido' ? 'Pago de una compra recibida' : 'Pago anticipado asociado al pedido'}</strong>
+                <span>PC-{textoSeguroTrim(formPagoProveedor?.pedidoCompraNumero, '000000')} · {formPagoProveedor?.pedidoCompraEstado === 'recibido' ? 'Recibida' : 'Aún no recibida'}</span>
               </div>
             )}
 
@@ -40947,7 +41297,7 @@ function obtenerCategoriaProducto(producto) {
       
 
       {modalActivo === 'abrir' && (
-        <Modal titulo="Abrir Caja" onClose={() => setModalActivo(null)}>
+        <Modal titulo="Abrir Caja" onClose={() => terminarAperturaCaja(false)}>
           <form onSubmit={abrirCaja} className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs font-bold text-blue-800">
               {usuarioTieneRolAdministrador(usuarioActual)
@@ -40972,7 +41322,7 @@ function obtenerCategoriaProducto(producto) {
               </div>
             </div>
 
-            <PieVentanaSF onCancelar={() => setModalActivo(null)}>
+            <PieVentanaSF onCancelar={() => terminarAperturaCaja(false)}>
               <button type="submit" className="sf-bud-new">Confirmar apertura</button>
             </PieVentanaSF>
           </form>
@@ -42960,9 +43310,7 @@ function obtenerCategoriaProducto(producto) {
                     type="button"
                     key={`selector-cuenta-prov-${prov.id}`}
                     onClick={() => {
-                      setProveedorCuentaSeleccionado(prov);
-                      setBusquedaCuentaProveedor(prov.nombre || '');
-                      setMostrarSugerenciasCuentaProveedor(false);
+                      abrirCuentaProveedor(prov);
                       setSelectorProveedoresCuentaAbierto(false);
                     }}
                     className="sf-picker-row"
