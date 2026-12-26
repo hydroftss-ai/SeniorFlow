@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferredValue, startTransition } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useDeferredValue, startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { 
@@ -8,7 +8,7 @@ import {
   LogOut, User, UserCog, UserPlus, ShieldCheck, Settings, Image as ImageIcon,
   Search, Loader2, ClipboardList, Send, FilePlus2, Check, CheckCircle, XCircle, Package, Truck,
   Eye, EyeOff, Copy, Monitor, Smartphone, ShoppingCart, Layers, BookOpen,
-  Camera, Pencil, FileDown, Receipt, Banknote, ChevronsUpDown, ScanBarcode, ArrowDownCircle, Mail, MapPin, Globe, History, Download, Upload, Paperclip, ChevronDown, ChevronRight, Bell, Landmark, Undo2, RefreshCw,
+  Camera, Pencil, FileDown, Receipt, Banknote, ChevronsUpDown, ScanBarcode, ArrowDownCircle, Mail, MapPin, Globe, History, Download, Upload, Paperclip, ChevronDown, ChevronUp, ChevronRight, Bell, Landmark, Undo2, RefreshCw,
   Percent, Boxes, PiggyBank, CalendarClock, ArrowUp, ArrowDown, ArrowUpDown, MessageSquare,
   MoreVertical, Menu as IconoMenuLateral, Palette, Building2, ScanSearch
 } from 'lucide-react';
@@ -25,7 +25,7 @@ import { COMPANY_RUNTIME_CONFIG } from './company-runtime-config.js';
 // --- INTEGRACIÓN FIREBASE ---
 import { auth, db, storage } from './firebase-config.js?v=seniorflow-online-firestore-20260825-33';
 import { signInWithCustomToken, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { collection as firestoreCollection, doc as firestoreDoc, setDoc as setDocFirestore, onSnapshot, deleteDoc as deleteDocFirestore, updateDoc as updateDocFirestore, addDoc as addDocFirestore, increment, getDoc, getDocs as getDocsFirestore, arrayUnion, arrayRemove, writeBatch } from 'firebase/firestore';
+import { collection as firestoreCollection, doc as firestoreDoc, setDoc as setDocFirestore, onSnapshot, deleteDoc as deleteDocFirestore, updateDoc as updateDocFirestore, addDoc as addDocFirestore, increment, getDoc, getDocs as getDocsFirestore, arrayUnion, arrayRemove, writeBatch, runTransaction } from 'firebase/firestore';
 import { ref as storageRef, uploadString as uploadStringStorage, getDownloadURL } from 'firebase/storage';
 
 // ---------- Indicador de carga global ----------
@@ -1597,6 +1597,179 @@ const MOTIVOS_DEVOLUCION = ['Anulación de factura', 'Arrepentimiento', 'Product
 const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
+  {
+    version: '2026.12.22-309',
+    fecha: '2026-12-26',
+    titulo: 'PDF del combo con diseño nuevo',
+    cambios: [
+      'El PDF del combo se rediseñó: el nombre del combo como título, los productos con foto y detalle, y un solo total destacado al final.',
+      'Ya no se repiten datos: los contactos salen una sola vez y, si se lleva una unidad, no se muestran cantidad, precio unitario y subtotal iguales.',
+      'Los nombres largos ya no se cortan con puntos suspensivos a los 90 caracteres y los productos se reparten mejor entre hojas.',
+      'En la vista previa se puede mostrar u ocultar el precio de cada producto y el logo de marca.'
+    ]
+  },
+  {
+    version: '2026.12.22-308',
+    fecha: '2026-12-26',
+    titulo: 'Compras con todos los impuestos y reporte impositivo corregido',
+    cambios: [
+      'Cargar compra: se agregan Percepción de IVA, Percepción de Ingresos Brutos, Impuestos internos, Impuestos municipales e Importe exento. Suman al total, a la cuenta del proveedor y al reporte.',
+      'IVA «Exento» como opción en productos, ventas, compras y en la app.',
+      'Reporte de impuestos corregido: ahora cuenta el IVA de las compras con factura A (antes no sumaba ninguna) y el de las facturas hechas sobre remitos de cuenta corriente.',
+      'Nuevo Libro de compras del período, con todos los impuestos por factura y descarga a Excel.',
+      'Los costos escritos con punto de miles (15.000) se cargan bien.',
+      'Avisa si la factura del proveedor ya estaba cargada o si a una factura A le falta el número.',
+      'Punto de venta → Servicio: ventana nueva. El precio cambia con las cantidades, se puede poner el detalle que ve el cliente, cobrar solo mano de obra y editar un servicio ya agregado.',
+      'Un servicio con cantidad 2 descuenta el doble de cada producto del stock (antes descontaba uno).'
+    ]
+  },
+  {
+    version: '2026.12.22-307',
+    fecha: '2026-12-26',
+    titulo: 'Presupuestos y combos en un solo lugar',
+    cambios: [
+      'Presupuestos, Combos y Entregas parciales son pestañas del mismo módulo, con listados nuevos: búsqueda, estado, período, orden, páginas y descarga en PDF o Excel.',
+      'Al convertir un presupuesto en venta pasan también el descuento general y el IVA de cada producto.',
+      'Un presupuesto con venta cargada figura como Vendido, y avisa si se intenta vender otra vez.',
+      'Los precios escritos con punto de miles (15.000) se guardan bien en presupuestos y combos.',
+      'Al editar un combo se conservan los productos que ya no están en el inventario.',
+      'Nuevo: duplicar un presupuesto, pasar un combo a presupuesto y marcarlo como enviado al mandarlo por WhatsApp.',
+      'Eliminar presupuestos y combos queda solo para administradores.'
+    ]
+  },
+  {
+    version: '2026.12.22-306',
+    fecha: '2026-12-26',
+    titulo: 'Pago con tarjeta: ventana nueva y correcciones',
+    cambios: [
+      'Se elige Crédito o Débito, la tarjeta y el plan en una sola lista que muestra el recargo, el valor de cada cuota y el total de cada uno.',
+      'Al elegir una tarjeta con varios planes ya no se carga el primero solo: así no se cobra un recargo por error.',
+      '«Otra tarjeta» permite indicar cuotas y recargo. También se puede guardar el número de cupón, y buscar la venta por ese número.',
+      'Ya se puede registrar la devolución de una compra con tarjeta, por lo que se cobró en el posnet.',
+      'Al corregir una venta con un plan vencido o modificado, la pantalla y lo guardado usan las condiciones con las que se cobró.'
+    ]
+  },
+  {
+    version: '2026.12.22-305',
+    fecha: '2026-12-26',
+    titulo: 'Punto de venta: el cuadro del total queda fijo',
+    cambios: ['El cuadro con el descuento, el IVA y el total mide siempre lo mismo, sin importar el largo del importe.']
+  },
+  {
+    version: '2026.12.22-304',
+    fecha: '2026-12-26',
+    titulo: 'Punto de venta: más rápido y sin errores de carga',
+    cambios: [
+      'Precios y cantidades: «15.000» son quince mil. En lo que se vende por metro, litro o kilo, el punto sigue siendo decimal.',
+      'Lector de códigos: después de cada código pasa solo al renglón siguiente. Si el producto ya está, suma una unidad. Un código que no existe queda en rojo.',
+      'Cada renglón muestra el stock. Si no alcanza, avisa antes de guardar y se puede vender igual.',
+      'El número de comprobante se toma al guardar: dos computadoras que venden a la vez ya no lo repiten.',
+      'Se respeta el IVA elegido en cada renglón. Un renglón sin descripción o sin cantidad ya no se pierde: avisa cuál falta completar.',
+      'Descuento general sobre el total, además del descuento por ítem.',
+      'Al cancelar pregunta antes de perder la venta. Si el cliente nuevo ya existe, ofrece usar el que está. El límite de cuenta corriente ya no cuenta dos veces la venta que se corrige.',
+      'App: los presupuestos se editan y se eliminan desde el mismo presupuesto o manteniendo apretado en la lista.',
+      'Teclas: F2 busca un producto, F4 el cliente y F9 guarda. Hay más lugar para los ítems y «Pantalla cliente» pasó a un menú.'
+    ]
+  },
+  {
+    version: '2026.12.22-303',
+    fecha: '2026-12-26',
+    titulo: 'Ventas: panel rediseñado y controles al eliminar',
+    cambios: [
+      'Ventas: buscador por cliente, número o importe, filtros por comprobante, forma de pago y vendedor, y orden por columna.',
+      'Ventas: arriba están total vendido, cobrado, cuenta corriente, devoluciones y ticket promedio, con la comparación contra el período anterior.',
+      'Ventas: cada comprobante muestra si está autorizado por ARCA, facturado, anulado o con devolución. También se listan las facturas hechas desde cuenta corriente, sin sumarlas dos veces.',
+      'Ventas: el listado se descarga en PDF o Excel. Las acciones están en el menú de tres puntos y el cliente se lee completo.',
+      'Una venta autorizada por ARCA, ya facturada o con una devolución no se puede eliminar, tampoco desde Caja. Eliminar ventas es solo para administradores.'
+    ]
+  },
+  {
+    version: '2026.12.22-302',
+    fecha: '2026-12-26',
+    titulo: 'App: editar productos',
+    cambios: [
+      'App: los productos se pueden editar desde su ficha o manteniendo apretado en la lista: foto, descripción, códigos, proveedor, costo, ganancia, precio, stock, marca y categoría.',
+      'Al editar un producto sin tocar el stock, ya no se pisa lo que se haya vendido mientras tanto.'
+    ]
+  },
+  {
+    version: '2026.12.22-301',
+    fecha: '2026-12-26',
+    titulo: 'App: actualizar precios de remitos y eliminar manteniendo apretado',
+    cambios: [
+      'App: en la cuenta del cliente aparecen los remitos impagos con precios nuevos. Se actualizan de a uno o todos juntos, con el mismo cálculo de la computadora.',
+      'App: manteniendo apretado un renglón se abren sus opciones, entre ellas Eliminar. Vale para ventas, remitos, cobros, clientes, productos, presupuestos, proveedores, pagos, compras y movimientos de caja.',
+      'App: eliminar pide confirmación y es solo para administradores. Lo que ya está facturado no se puede borrar: se anula con nota de crédito.',
+      'Al eliminar una venta, la pregunta del stock ahora dice «Sí, volver al stock» o «No, dejar el stock como está».'
+    ]
+  },
+  {
+    version: '2026.12.22-300',
+    fecha: '2026-12-25',
+    titulo: 'Avisos: sin espacio vacío abajo',
+    cambios: [
+      'Cuando un aviso sigue a otro (por ejemplo «Actualizar precios» y después «Remito actualizado»), cada uno toma su propio alto y no queda una franja blanca abajo.'
+    ]
+  },
+  {
+    version: '2026.12.22-299',
+    fecha: '2026-12-25',
+    titulo: 'App: el teclado ya no tapa las ventanas',
+    cambios: [
+      'App: al escribir, la pantalla se acomoda al espacio que deja el teclado. El campo, el subtotal y los botones quedan a la vista.',
+      'Vale para toda la app: cantidades, precios, compras, clientes, productos, pagos, cobros, avisos e ingreso.'
+    ]
+  },
+  {
+    version: '2026.12.22-298',
+    fecha: '2026-12-25',
+    titulo: 'Facturas de cuenta corriente: sin repetir',
+    cambios: [
+      'Un remito facturado no se puede volver a facturar hasta anular su factura con una nota de crédito. En «Facturar varios» se ve bloqueado, con el número de su factura.',
+      'Antes de emitir se comprueba en la base que ningún otro equipo lo haya facturado o lo esté facturando.',
+      'Si ARCA no contesta, los remitos quedan marcados y se pide confirmar en ARCA antes de repetir la factura.',
+      'Ya no se puede editar un remito facturado y convertirlo en otra factura.',
+      'App: al crear un producto, la marca y la categoría se eligen de una lista con buscador, o se escribe una nueva.',
+      'App: en iPhone la barra de abajo ya no tapa «Quitar» y «Listo» al cambiar cantidades.',
+      'App: en Cliente nuevo (ventas y presupuestos) está el buscador de ARCA por CUIT o DNI: trae los datos y crea el cliente.',
+      'App: al facturar, cuando ya se trajeron los datos de ARCA el buscador desaparece y queda un renglón con el CUIT y la condición.',
+      'App: Caja muestra los movimientos de hoy, también las facturas de cuenta corriente, y la cuenta del cliente marca qué remitos están facturados.'
+    ]
+  },
+  {
+    version: '2026.12.22-297',
+    fecha: '2026-12-25',
+    titulo: 'App para el celular: IVA de las compras',
+    cambios: ['Cargar compra usa «IVA incluido» o «+ IVA» igual que en la computadora: mismos nombres, mismo subtotal por renglón y el importe de IVA se puede corregir a mano.',
+      'La pestaña Ventas muestra las ventas del día, de la semana o del mes, con su total y cuánto fue en efectivo, transferencia, tarjeta o cuenta corriente. Para vender se toca «Nueva venta».',
+      'Los importes grandes se achican para entrar en un renglón, y el estado de la caja no se mueve de lugar.',
+      'Más → Actualizar la app trae la última versión en el momento.']
+  },
+  {
+    version: '2026.12.22-296',
+    fecha: '2026-12-25',
+    titulo: 'App para el celular: proveedores, pagos y compras',
+    cambios: [
+      'Más → Proveedores: a quién le debés, qué está vencido y la cuenta de cada uno con sus compras y pagos.',
+      'Pagar a un proveedor: a cuenta, a compras elegidas o como anticipo, con transferencia, efectivo o cheques de clientes. El recibo se envía en PDF.',
+      'El PDF del presupuesto es la misma hoja que en la computadora, con sus opciones: imágenes, logo de marca y solo precios.',
+      'Corregido, también en la computadora: los pagos a proveedores se guardaban a las 12:00 y, si la caja se había abierto después, el efectivo no se descontaba.',
+      'Cargar una compra: productos del inventario, escaneados o nuevos. Suma stock, actualiza costos y precios, y queda en la cuenta del proveedor.'
+    ]
+  },
+  {
+    version: '2026.12.22-295',
+    fecha: '2026-12-25',
+    titulo: 'App para el celular: proveedor del producto',
+    cambios: ['Al crear o clonar un producto se asigna el proveedor como en la computadora: condición de compra, código, lista con o sin IVA, descuentos en cascada, flete, moneda y unidad de compra. Admite más de un proveedor.',
+      'En la venta y en los presupuestos cada producto tiene su tacho siempre a la vista. En «Agregar producto» se puede restar o sacar lo que ya se eligió.']
+  },
+  {
+    version: '2026.12.22-294',
+    fecha: '2026-12-25',
+    titulo: 'App para el celular: clonar productos',
+    cambios: ['En la ficha de un producto, «Clonar» abre uno nuevo con todos los datos copiados, menos los códigos y el stock.']
+  },
   {
     version: '2026.12.22-293',
     fecha: '2026-12-25',
@@ -3747,7 +3920,7 @@ const PERMISOS_USUARIO_OPCIONES = [
   { key: 'puedeVerProveedores', label: 'Proveedores', description: 'Acceso al módulo de proveedores.' },
   { key: 'puedeVerInventario', label: 'Inventario', description: 'Acceso al inventario y edición de productos.' },
   { key: 'puedeVerPresupuestos', label: 'Presupuestos', description: 'Acceso al módulo de presupuestos.' },
-  { key: 'puedeUsarCombos', label: 'Presupuesto Combo', description: 'Acceso al módulo de combos.' },
+  { key: 'puedeUsarCombos', label: 'Combos', description: 'Acceso a la pestaña Combos de Presupuestos.' },
   { key: 'puedeUsarFlyer', label: 'Flyer', description: 'Acceso al creador de flyers.' },
   { key: 'puedeVerReportes', label: 'Reportes', description: 'Acceso al panel de reportes.' },
   { key: 'puedeVerComparativa', label: 'Comparativa', description: 'Acceso a la comparativa de precios.' },
@@ -3920,7 +4093,7 @@ const AYUDA_SECCIONES = [
       { titulo: 'Cómo crear un presupuesto', pasos: ['Entrá a Presupuestos y tocá "Nuevo presupuesto".', 'Elegí el cliente.', 'Agregá productos, cantidades y ajustá precios o descuentos.', 'Guardá con el estado que corresponda.'] },
       { titulo: 'Cómo enviarlo al cliente', pasos: ['Abrí el presupuesto desde el listado.', 'Descargá el PDF o imprimilo.', 'Mandalo por el medio que uses con el cliente.'] },
       { titulo: 'Cómo registrar una entrega', pasos: ['Abrí el presupuesto aprobado.', 'Registrá lo entregado, total o parcial.', 'Lo pendiente de entrega sigue visible para el seguimiento.'] },
-      { titulo: 'Cómo armar un presupuesto combo', pasos: ['Entrá a Presupuesto combo.', 'Elegí los productos que forman el combo y su precio.', 'Previsualizá y descargá el resultado.'] }
+      { titulo: 'Cómo armar un presupuesto combo', pasos: ['Entrá a Presupuestos y abrí la pestaña Combos.', 'Tocá "Nuevo combo".', 'Elegí los productos que forman el combo y su precio.', 'Previsualizá y descargá el resultado.'] }
     ],
     claves: ['Un presupuesto no descuenta stock hasta que se convierte en venta.']
   },
@@ -4259,6 +4432,32 @@ const textoSeguroTrim = (valor, fallback = '') => {
 const esCompraConIvaEnTotal = (pedido = null) => (
   textoSeguroTrim(pedido?.tipoRegistro, '') === 'compra_directa' || pedido?.ivaIncluidoEnTotal === true
 );
+// Impuestos de la factura del proveedor que se escriben a mano y suman al total.
+const IMPUESTOS_COMPRA = [
+  ['percepcionIva', 'Percepción IVA'], ['percepcionIibb', 'Percepción Ing. Brutos'], ['ingresosBrutos', 'Ingresos Brutos'], ['impuestosInternos', 'Impuestos internos'], ['impuestosMunicipales', 'Impuestos municipales']
+];
+const leerImpuestosCompra = (origen = null) => Object.fromEntries(IMPUESTOS_COMPRA.map(([campo]) => [campo, Math.max(0, parseNumeroConSigno(origen?.[campo]))]));
+const sumarImpuestosCompra = (origen = null) => Object.values(leerImpuestosCompra(origen)).reduce((acc, n) => acc + n, 0);
+const esIvaExento = (iva) => /^exento$/i.test(String(iva ?? '').trim());
+// Cómo entra una compra en el reporte de impuestos. Solo la factura A da crédito de IVA.
+const leerCompraFiscal = (p = {}) => {
+  const tipo = textoSeguroTrim(p.tipoComprobanteProveedor, '');
+  const base = normalizarTextoBusqueda(tipo);
+  const letra = (/^[abcm]$/.test(base) ? base : (/(?:factura|nota de (?:credito|debito))\s*([abcm])$/.exec(base) || [])[1] || '').toUpperCase();
+  const signo = base.includes('credito') ? -1 : 1;
+  const resumen = obtenerResumenImpuestosCompraGuardada(p) || { iva21: Math.max(0, Number(p.iva21) || 0), iva105: Math.max(0, Number(p.iva105) || 0) };
+  const items = Array.isArray(p.items) ? p.items : [];
+  const suma = (cumple) => items.reduce((acc, item) => (cumple(item) ? acc + Math.max(0, Number(item?.subtotal) || 0) : acc), 0);
+  const exento = suma((item) => esIvaExento(item?.iva));
+  const noGravado = suma((item) => !esIvaExento(item?.iva) && !(parseNumeroBasico(item?.iva) > 0));
+  const daCredito = ['A', 'M'].includes(letra);
+  return {
+    letra, tipo: base.length === 1 ? `Factura ${letra}` : tipo, signo, daCredito, numero: textoSeguroTrim(p.numeroComprobanteProveedor, textoSeguroTrim(p.numeroComprobante, '')),
+    proveedor: textoSeguroTrim(p.proveedor, textoSeguroTrim((p.proveedores || [])[0], textoSeguroTrim(items[0]?.proveedor, 'Proveedor'))),
+    iva: resumen.iva21 + resumen.iva105, iva21: resumen.iva21, iva105: resumen.iva105, exento, noGravado,
+    neto: Math.max(0, suma(() => true) - exento - noGravado), impuestos: leerImpuestosCompra(p), flete: Math.max(0, Number(p.flete) || 0), total: Math.max(0, Number(p.totalEstimado) || 0)
+  };
+};
 // Resumen de impuestos de una compra guardada, para el PDF.
 const obtenerResumenImpuestosCompraGuardada = (pedido = null) => {
   if (!esCompraConIvaEnTotal(pedido)) return null;
@@ -4276,7 +4475,7 @@ const obtenerResumenImpuestosCompraGuardada = (pedido = null) => {
     return {
       iva21: ivaDeItems(21),
       iva105: ivaDeItems(10.5),
-      ingresosBrutos: Math.max(0, numero(pedido?.ingresosBrutos)),
+      ...leerImpuestosCompra(pedido),
       flete: Math.max(0, numero(pedido?.flete)),
       ajuste: numero(pedido?.ajusteMonto),
       total: 0
@@ -4285,7 +4484,7 @@ const obtenerResumenImpuestosCompraGuardada = (pedido = null) => {
   return {
     iva21: Math.max(0, numero(pedido?.iva21)),
     iva105: Math.max(0, numero(pedido?.iva105)),
-    ingresosBrutos: Math.max(0, numero(pedido?.ingresosBrutos)),
+    ...leerImpuestosCompra(pedido),
     flete: Math.max(0, numero(pedido?.flete)),
     ajuste: numero(pedido?.ajusteMonto),
     total: Math.max(0, numero(pedido?.totalEstimado))
@@ -4571,7 +4770,8 @@ const calcularFinanciacionTarjeta = (importeContado = 0, plan = null) => {
   const baseVentaTarjeta = (contado + normalizado.cargoFijo) / divisorComercio;
   const totalCalculado = baseVentaTarjeta * (1 + costoFinancieroCliente);
   const cuotas = Math.max(1, normalizado.cuotas);
-  const centavosMinimos = Math.ceil((totalCalculado - Number.EPSILON) * 100);
+  // El margen evita que un resto de cálculo (150360,00000001) sume un centavo.
+  const centavosMinimos = Math.ceil(totalCalculado * 100 - 1e-4);
   const centavosPorCuota = Math.ceil(centavosMinimos / cuotas);
   const totalPosnet = (centavosPorCuota * cuotas) / 100;
   const cuota = centavosPorCuota / 100;
@@ -4589,6 +4789,150 @@ const calcularFinanciacionTarjeta = (importeContado = 0, plan = null) => {
     comisionComercio: comisionComercio * 100
   };
 };
+// Trabajo o instalación: productos y mano de obra que salen en un solo renglón del comprobante.
+const VentanaServicioVenta = ({ productos, precioDe, inicial = null, onGuardar, onCerrar }) => {
+  const [texto, setTexto] = useState('');
+  const [lineas, setLineas] = useState(() => (inicial?.componentesServicio || []).map((c) => ({ productoId: c.productoId, codigo: c.codigo || '', descripcion: c.descripcion, cantidad: String(c.cantidad ?? 1), precio: Math.max(0, parseNumeroBasico(c.precio) || 0), unidad: c.unidad || 'unid' })));
+  const sumaDe = (lista) => lista.reduce((acc, l) => acc + l.precio * Math.max(0, parseNumeroBasico(l.cantidad) || 0), 0);
+  // Si el precio se cambió a mano en el renglón, la diferencia es mano de obra.
+  const [manoObra, setManoObra] = useState(() => { const n = inicial ? Math.round((parseNumeroBasico(inicial.precio) - sumaDe(lineas)) * 100) / 100 : 0; return n > 0 ? String(n) : ''; });
+  const automatico = (lista) => (lista.length ? lista.map((l) => l.descripcion).join(' + ') : 'Mano de obra');
+  const [detalle, setDetalle] = useState(() => (inicial && inicial.descripcion !== automatico(lineas) ? inicial.descripcion : ''));
+  const buscar = useRef(null);
+  const elegidos = new Map(lineas.map((l) => [l.productoId, l]));
+  const lista = useMemo(() => {
+    const tokens = tokenizarBusquedaCompuesta(texto);
+    return productos.filter((p) => !tokens.length || coincidePreparado(prepararCamposBusqueda([p.descripcion, p.codigo, p.codigoInterno, p.codigoBarras, p.marca]), tokens)).slice(0, 100);
+  }, [productos, texto]);
+  const stockDe = (id) => { const p = productos.find((x) => x.id === id); return p ? parseNumeroBasico(p.cantidad ?? p.stock) || 0 : 0; };
+  const cambiar = (id, cantidad) => setLineas((prev) => prev.map((l) => (l.productoId === id ? { ...l, cantidad } : l)));
+  const sumar = (p) => setLineas((prev) => (prev.some((l) => l.productoId === p.id)
+    ? prev.map((l) => (l.productoId === p.id ? { ...l, cantidad: String((parseNumeroBasico(l.cantidad) || 0) + 1) } : l))
+    : [...prev, { productoId: p.id, codigo: p.codigo || p.codigoInterno || '', descripcion: textoSeguroTrim(p.descripcion, 'Producto'), cantidad: '1', precio: Math.max(0, precioDe(p) || 0), unidad: textoSeguroTrim(p.unidad, 'unid') }]));
+  const enProductos = sumaDe(lineas);
+  const enTrabajo = Math.max(0, parseNumeroBasico(manoObra) || 0);
+  const total = enProductos + enTrabajo;
+  const sinCantidad = lineas.some((l) => !(parseNumeroBasico(l.cantidad) > 0));
+  const listo = total > 0.009 && !sinCantidad;
+  const guardar = () => { if (listo) onGuardar({ lineas: lineas.map((l) => ({ ...l, cantidad: parseNumeroBasico(l.cantidad) })), manoObra: enTrabajo, enProductos, total: Math.round(total * 100) / 100, descripcion: detalle.trim() || automatico(lineas) }); };
+  return (
+    <form className="sf-sv" onSubmit={(e) => { e.preventDefault(); guardar(); }}>
+      <div className="sf-sv-cuerpo">
+        <section className="sf-sv-panel">
+          <label className="sf-w-buscar sf-sv-buscar"><Search size={16} /><input ref={buscar} type="text" autoFocus autoComplete="off" placeholder="Buscar producto, código o marca" value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); if (texto.trim() && lista[0]) { sumar(lista[0]); setTexto(''); } }} /></label>
+          <div className="sf-sv-lista">
+            {lista.map((p) => { const stock = parseNumeroBasico(p.cantidad ?? p.stock) || 0; const puesto = elegidos.get(p.id); return (
+              <button key={p.id} type="button" className={puesto ? 'is-on' : ''} onClick={() => sumar(p)}>
+                <span><b>{p.descripcion || 'Producto sin descripción'}</b><small>{p.codigo || p.codigoInterno || 'Sin código'} · <i className={stock > 0 ? '' : 'is-falta'}>{stock > 0 ? `Stock ${formatearCantidad(stock)}` : 'Sin stock'}</i></small></span>
+                <strong>{formatearDinero(precioDe(p) || 0)}</strong>
+                <em aria-hidden="true">{puesto ? `${formatearCantidad(parseNumeroBasico(puesto.cantidad) || 0)}` : <Plus size={16} />}</em>
+              </button>
+            ); })}
+            {!lista.length && <p>Ningún producto coincide.</p>}
+          </div>
+        </section>
+        <section className="sf-sv-panel">
+          <h3>Este trabajo incluye</h3>
+          <div className="sf-sv-lineas">
+            {!lineas.length ? <p>Tocá los productos de la izquierda para sumarlos. También podés cobrar solo la mano de obra.</p> : lineas.map((l) => { const falta = (parseNumeroBasico(l.cantidad) || 0) - stockDe(l.productoId); return (
+              <div key={l.productoId}>
+                <span title={l.descripcion}><b>{l.descripcion}</b><small className={falta > 0 ? 'is-falta' : ''}>{falta > 0 ? `Stock ${formatearCantidad(stockDe(l.productoId))}, faltan ${formatearCantidad(falta)}` : `${formatearDinero(l.precio)} c/u`}</small></span>
+                <div className="sf-sv-cant"><button type="button" aria-label="Uno menos" disabled={!((parseNumeroBasico(l.cantidad) || 0) > 1)} onClick={() => cambiar(l.productoId, String((parseNumeroBasico(l.cantidad) || 0) - 1))}>−</button><NumeroPuntoVenta valor={l.cantidad} unidad={l.unidad} aria-label={`Cantidad de ${l.descripcion}`} onCambio={(v) => cambiar(l.productoId, v)} /><button type="button" aria-label="Uno más" onClick={() => cambiar(l.productoId, String((parseNumeroBasico(l.cantidad) || 0) + 1))}>+</button></div>
+                <strong>{formatearDinero(l.precio * (parseNumeroBasico(l.cantidad) || 0))}</strong>
+                <button type="button" className="sf-w-icono" title="Quitar" aria-label={`Quitar ${l.descripcion}`} onClick={() => setLineas((prev) => prev.filter((x) => x.productoId !== l.productoId))}><Trash2 size={15} /></button>
+              </div>
+            ); })}
+          </div>
+        </section>
+      </div>
+      <div className="sf-sv-pie">
+        <label className="sf-pvw-f"><span>Detalle en el comprobante</span><input type="text" autoComplete="off" placeholder={automatico(lineas)} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
+        <label className="sf-pvw-f is-mano"><span>Mano de obra</span><NumeroPuntoVenta placeholder="0,00" valor={manoObra} onCambio={setManoObra} /></label>
+        <div className="sf-sv-total"><span>Productos {formatearDinero(enProductos)} + mano de obra {formatearDinero(enTrabajo)}</span><strong>{formatearDinero(total)}</strong></div>
+        <button type="button" className="sf-w-btn" onClick={onCerrar}>Cancelar</button>
+        <button type="submit" className="sf-bud-new" disabled={!listo}>{inicial ? 'Guardar' : 'Agregar'}</button>
+      </div>
+      <p className="sf-sv-nota">El cliente ve un solo renglón con el precio final. Del stock se descuenta cada producto.</p>
+    </form>
+  );
+};
+// Elegir tarjeta y plan en el punto de venta. Cada plan muestra lo que paga el cliente.
+const VentanaTarjetaVenta = ({ tipo, contado, planes, elegido, form, onCambiar, onTipo, onCerrar }) => {
+  const clave = (nombre) => normalizarTextoBusqueda(nombre || '');
+  const tarjetas = [...new Map(planes.map((p) => [clave(p.tarjeta), p])).entries()].map(([id, p]) => ({ id, nombre: p.tarjeta, color: p.color, logo: p.logoTarjeta }));
+  const manual = Boolean(textoSeguroTrim(form.tarjetaManual, ''));
+  const [vista, setVista] = useState(() => (manual ? 'otra' : elegido ? clave(elegido.tarjeta) : tarjetas.length === 1 ? tarjetas[0].id : tarjetas.length ? '' : 'otra'));
+  const deTarjeta = planes.filter((p) => clave(p.tarjeta) === vista).sort((a, b) => a.cuotas - b.cuotas || a.plan.localeCompare(b.plan, 'es'));
+  // Un plan ya guardado que hoy no se ofrece (venció o cambió) igual se muestra elegido.
+  const lista = elegido && !manual && clave(elegido.tarjeta) === vista && !deTarjeta.some((p) => p.id === elegido.id) ? [elegido, ...deTarjeta] : deTarjeta;
+  const abrir = (id) => {
+    setVista(id);
+    if (id === 'otra') { onCambiar({ tarjetaPlanId: '' }); return; }
+    const suyos = planes.filter((p) => clave(p.tarjeta) === id);
+    // Con un solo plan no hay nada que elegir; con varios lo decide quien vende.
+    onCambiar({ tarjetaManual: '', tarjetaPlanId: suyos.length === 1 ? suyos[0].id : '' });
+  };
+  const listo = Boolean(elegido || manual);
+  const cajaRef = useRef(null);
+  useEffect(() => {
+    if (!listo && tarjetas.length === 1 && planes.length === 1) onCambiar({ tarjetaManual: '', tarjetaPlanId: planes[0].id });
+    // El teclado queda dentro de la ventana: Enter confirma lo elegido.
+    const espera = setTimeout(() => {
+      const caja = cajaRef.current;
+      if (caja && !caja.querySelector('.sf-tj-otra')) (caja.querySelector('.sf-tj-planes input:checked') || caja.querySelector('.sf-tj-planes input') || caja.querySelector('.sf-tj-tarjetas button'))?.focus();
+    }, 60);
+    return () => clearTimeout(espera);
+  }, []);
+  const f = calcularFinanciacionTarjeta(contado, elegido);
+  const cuenta = (plan) => calcularFinanciacionTarjeta(contado > 0 ? contado : 100000, plan);
+  const recargoTexto = (x) => (x.porcentajeRecuperacion > 0.004 ? `${formatearCantidad(Math.round(x.porcentajeRecuperacion * 100) / 100)}%` : 'Sin recargo');
+  return (
+    <form ref={cajaRef} className="sf-tj" onSubmit={(e) => { e.preventDefault(); if (listo) onCerrar(); }}>
+      <div className="sf-tj-cab">
+        <div className="sf-pvw-seg" role="group" aria-label="Tipo de tarjeta">{[['credito', 'Crédito'], ['debito', 'Débito']].map(([valor, texto]) => <button key={valor} type="button" aria-pressed={tipo === valor} className={tipo === valor ? 'is-active' : ''} onClick={() => { if (tipo === valor) return; setVista(''); onTipo(valor); }}>{texto}</button>)}</div>
+        <p><span>Precio contado</span><b>{formatearDinero(contado)}</b></p>
+      </div>
+      <div className="sf-tj-tarjetas" role="group" aria-label="Tarjeta">
+        {tarjetas.map((t) => <button key={t.id} type="button" aria-pressed={vista === t.id} onClick={() => abrir(t.id)}>{t.logo ? <img src={t.logo} alt="" /> : <i style={{ background: t.color }} aria-hidden="true" />}{t.nombre}</button>)}
+        <button type="button" aria-pressed={vista === 'otra'} onClick={() => abrir('otra')}><Plus size={14} />Otra tarjeta</button>
+      </div>
+      <div className="sf-tj-cuerpo">
+        {vista === 'otra' ? (
+          <>
+            {!tarjetas.length && <p className="sf-tj-nota">No hay planes de {tipo === 'debito' ? 'débito' : 'crédito'} cargados. Se agregan en Ajustes → Tarjetas y planes; mientras tanto, completá los datos acá.</p>}
+            <div className="sf-tj-otra">
+              <label className="sf-pvw-f"><span>Tarjeta</span><input type="text" autoFocus autoComplete="off" value={form.tarjetaManual || ''} placeholder={tipo === 'debito' ? 'Ej: Maestro' : 'Ej: Cabal'} onChange={(e) => onCambiar({ tarjetaManual: e.target.value, tarjetaPlanId: '' })} /></label>
+              {tipo === 'credito' && <label className="sf-pvw-f"><span>Cuotas</span><NumeroPuntoVenta valor={form.tarjetaManualCuotas} vacio="" placeholder="1" maximo={60} onCambio={(v) => onCambiar({ tarjetaManualCuotas: v === '' ? '' : String(Math.floor(Number(v))) })} /></label>}
+              <label className="sf-pvw-f"><span>Recargo %</span><NumeroPuntoVenta valor={form.tarjetaManualRecargo} unidad="kg" vacio="" placeholder="0" maximo={99} onCambio={(v) => onCambiar({ tarjetaManualRecargo: v })} /></label>
+            </div>
+          </>
+        ) : !vista ? <p className="sf-tj-nota is-centro">Elegí la tarjeta para ver sus planes.</p> : (
+          <table className="sf-tj-planes">
+            <thead><tr><th>Plan</th><th>Recargo</th><th className="sf-r">Cada cuota</th><th className="sf-r">Total</th></tr></thead>
+            <tbody>{lista.map((plan) => {
+              const x = cuenta(plan);
+              const puesto = elegido?.id === plan.id;
+              const elegir = () => onCambiar({ tarjetaPlanId: plan.id, tarjetaManual: '' });
+              return (
+                <tr key={plan.id} className={puesto ? 'is-on' : ''} onClick={elegir} onDoubleClick={(e) => { e.preventDefault(); elegir(); onCerrar(); }}>
+                  <td><label><input type="radio" name="sf-plan-tarjeta" checked={puesto} onChange={elegir} /><span>{plan.plan}</span>{esPlanTarjetaPromoVigente(plan) && <em title={plan.vigenciaHasta ? `Vigente hasta el ${formatearFechaInputLocal(plan.vigenciaHasta)}` : undefined}>Promo{plan.vigenciaHasta ? ` hasta ${formatearFechaInputLocal(plan.vigenciaHasta)}` : ''}</em>}{!planes.some((p) => p.id === plan.id) && <em className="is-gris">El de esta venta</em>}</label></td>
+                  <td>{recargoTexto(x)}</td>
+                  <td className="sf-r">{contado > 0 ? `${x.cuotas} × ${formatearDinero(x.cuota)}` : `${x.cuotas}`}</td>
+                  <td className="sf-r"><b>{contado > 0 ? formatearDinero(x.totalPosnet) : '—'}</b></td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        )}
+      </div>
+      <div className="sf-tj-pie">
+        <label className="sf-pvw-f"><span>N° de cupón (opcional)</span><input type="text" inputMode="numeric" autoComplete="off" value={form.tarjetaCupon || ''} onChange={(e) => onCambiar({ tarjetaCupon: e.target.value })} /></label>
+        <div className="sf-tj-total"><span>Cobrar en el posnet</span><strong>{listo ? formatearDinero(f.totalPosnet) : '—'}</strong><small>{!listo ? 'Falta elegir' : `${f.cuotas === 1 ? '1 pago' : `${f.cuotas} cuotas de ${formatearDinero(f.cuota)}`}${f.recargo > 0.009 ? ` · recargo ${formatearDinero(f.recargo)}` : ''}`}</small></div>
+        <button type="submit" className="sf-bud-new" disabled={!listo}>Listo</button>
+      </div>
+    </form>
+  );
+};
 const redondearImporteVentaHaciaArriba = (importe = 0) => {
   const importeConCentavos = Math.round((Math.max(0, Number(importe) || 0) + Number.EPSILON) * 100) / 100;
   return Math.ceil(importeConCentavos - Number.EPSILON);
@@ -4598,36 +4942,47 @@ const desglosarIvaIncluidoVenta = (importe = 0, iva = 'sin_iva') => {
   const neto = precioUnitarioNetoVenta(total, iva);
   return { neto, iva: total - neto, total };
 };
-const PrecioUnitarioNetoPuntoVenta = ({ precioFinal, iva, readOnly, onChange }) => {
-  const [editando, setEditando] = useState(false);
-  const [borrador, setBorrador] = useState('');
+// En pantalla «15.000» son quince mil. En lo que se vende por metro, litro o kilo el
+// punto se toma como decimal: del teclado numérico sale «1.250» para 1,250 kg.
+const leerNumeroVenta = (texto, unidad = '') => Math.max(0, (['mts', 'lts', 'kg', 'cm'].includes(unidad) ? parseNumeroBasico(texto) : numeroEscrito(texto)) || 0);
+const textoNumeroVenta = (valor, decimales = null, miles = true) => { const n = parseNumeroBasico(valor) || 0; return n.toLocaleString('es-AR', decimales === null ? { maximumFractionDigits: 3, useGrouping: miles } : { minimumFractionDigits: decimales, maximumFractionDigits: decimales }); };
+// Mientras se escribe respeta lo tecleado; al salir muestra lo que quedó cargado.
+const NumeroPuntoVenta = ({ valor, onCambio, unidad = '', maximo = null, vacio = '', ...resto }) => {
+  const [texto, setTexto] = useState(null);
+  const escrito = String(valor ?? '').trim();
+  return <input type="text" inputMode="decimal" autoComplete="off" {...resto} value={texto ?? (escrito === '' ? vacio : textoNumeroVenta(escrito, null, !['mts', 'lts', 'kg', 'cm'].includes(unidad)))} onFocus={(e) => e.target.select()} onBlur={() => setTexto(null)} onChange={(e) => { setTexto(e.target.value); const n = leerNumeroVenta(e.target.value, unidad); onCambio(e.target.value.trim() === '' ? '' : String(maximo === null ? n : Math.min(maximo, n))); }} />;
+};
+const PrecioUnitarioNetoPuntoVenta = ({ precioFinal, iva, readOnly, onChange, onKeyDown }) => {
+  const [borrador, setBorrador] = useState(null);
   const tieneIva = tasaIvaVenta(iva) > 0;
-  const valorVisible = tieneIva
-    ? precioUnitarioNetoVenta(parseNumeroBasico(precioFinal), iva).toFixed(2)
-    : String(precioFinal ?? '');
+  const escrito = String(precioFinal ?? '').trim();
+  const numero = tieneIva ? precioUnitarioNetoVenta(parseNumeroBasico(precioFinal), iva) : parseNumeroBasico(precioFinal);
   return (
     <input
       type="text"
       inputMode="decimal"
-      required
-      value={editando ? borrador : valorVisible}
+      autoComplete="off"
+      value={borrador ?? (escrito === '' ? '' : textoNumeroVenta(numero, 2))}
       readOnly={readOnly}
-      onFocus={() => { if (!readOnly) { setBorrador(valorVisible); setEditando(true); } }}
-      onBlur={() => setEditando(false)}
+      onFocus={(event) => event.target.select()}
+      onBlur={() => setBorrador(null)}
+      onKeyDown={onKeyDown}
       onChange={(event) => {
         const valor = event.target.value;
         setBorrador(valor);
-        onChange(valor.trim() === '' ? '' : (tieneIva
-          ? String(precioFinalDesdeNetoVenta(parseNumeroBasico(valor), iva))
-          : valor));
+        const n = leerNumeroVenta(valor);
+        onChange(valor.trim() === '' ? '' : String(tieneIva ? precioFinalDesdeNetoVenta(n, iva) : n));
       }}
       className="sf-r"
-      placeholder="0.00"
+      placeholder="0,00"
       aria-label={tieneIva ? 'Precio unitario neto sin IVA' : 'Precio unitario'}
       title={tieneIva ? 'Precio sin IVA. Al editarlo se recalcula el precio final.' : 'Precio final por unidad'}
     />
   );
 };
+// El descuento general se reparte en cada renglón: así la factura, las devoluciones,
+// los reportes y las comisiones usan el mismo importe.
+const descuentoConGeneral = (item, general) => { const g = Math.min(100, Math.max(0, parseNumeroBasico(general) || 0)); const d = Math.min(100, Math.max(0, parseNumeroBasico(item) || 0)); return g > 0 ? Math.round((100 - ((100 - d) * (100 - g)) / 100) * 1e4) / 1e4 : d; };
 const redondearPrecioProducto = (importe = 0, modo = 'ninguno') => {
   const factor = modo === 'cien' ? 100 : (modo === 'mil' ? 1000 : 1);
   const valor = Number.isFinite(Number(importe)) ? Number(importe) : 0;
@@ -5071,51 +5426,62 @@ const construirPaginasCatalogo = (grupos = []) => {
   return paginas;
 };
 
-const PAGINA_COMBO_ITEMS = 8;
-const construirPaginasCombo = (items = []) => {
+// Reparte los productos del combo en hojas A4 según el alto real de cada renglón.
+const construirPaginasCombo = (items = [], { conFotos = true, notas = '' } = {}) => {
   const lista = Array.isArray(items) ? items : [];
-  if (!lista.length) {
-    return [{ items: [], esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }];
-  }
-
-  if (lista.length === 1) {
-    return [{ items: lista, esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }];
-  }
-
-  const capacidadUnaPagina = PAGINA_COMBO_ITEMS;
-  const capacidadPrimeraSinTotales = PAGINA_COMBO_ITEMS;
-  const capacidadIntermedia = 11;
-  const capacidadFinal = 9;
-
-  if (lista.length <= capacidadUnaPagina) {
-    return [{ items: lista, esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }];
-  }
-
+  if (lista.length <= 1) return [{ items: lista, esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }];
+  const alto = conFotos ? 105 : 74;
+  const renglonesNotas = String(notas || '').trim() ? String(notas).trim().split('\n').reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / 58)), 0) : 0;
+  const cierre = Math.max(96, 40 + renglonesNotas * 19) + 60;
+  const espacio = (primera, final) => Math.max(1, Math.floor((1059 - (primera ? 214 : 78) - (final ? cierre : 26)) / alto));
   const paginas = [];
   let cursor = 0;
-  const cantidadPrimera = Math.min(capacidadPrimeraSinTotales, Math.max(1, lista.length - 1));
-  paginas.push({ items: lista.slice(cursor, cursor + cantidadPrimera), esPrimera: true, esFinal: false });
-  cursor += cantidadPrimera;
-
-  let restantes = Math.max(0, lista.length - cursor);
-  while (restantes > capacidadFinal) {
-    const cantidadIntermedia = Math.min(capacidadIntermedia, Math.max(1, restantes - capacidadFinal));
-    paginas.push({ items: lista.slice(cursor, cursor + cantidadIntermedia), esPrimera: false, esFinal: false });
-    cursor += cantidadIntermedia;
-    restantes = Math.max(0, lista.length - cursor);
+  while (cursor < lista.length) {
+    const primera = !paginas.length;
+    const restantes = lista.length - cursor;
+    const final = restantes <= espacio(primera, true);
+    // Siempre queda al menos un producto en la hoja del total.
+    const cantidad = final ? restantes : Math.min(espacio(primera, false), restantes - 1);
+    paginas.push(lista.slice(cursor, cursor + cantidad));
+    cursor += cantidad;
   }
-
-  paginas.push({ items: lista.slice(cursor), esPrimera: false, esFinal: true });
-  const totalPaginas = paginas.length;
-  return paginas.map((pagina, idx) => ({
-    ...pagina,
-    esPrimera: idx === 0,
-    esFinal: idx === totalPaginas - 1,
-    pagina: idx + 1,
-    totalPaginas
-  }));
+  return paginas.map((hoja, i) => ({ items: hoja, esPrimera: i === 0, esFinal: i === paginas.length - 1, pagina: i + 1, totalPaginas: paginas.length }));
 };
-
+const PDF_COMBO_CSS = `
+  .pdfc { display:flex; flex-direction:column; color:#111827; }
+  .pdfc-titulo { margin:16px 0 14px; }
+  .pdfc-titulo h1 { margin:0; font-size:28px; line-height:34px; font-weight:800; letter-spacing:-.3px; color:#111827; overflow-wrap:anywhere; }
+  .pdfc-titulo p { margin:4px 0 0; font-size:13px; line-height:18px; color:#4b5563; }
+  .pdfc-sigue { display:flex; justify-content:space-between; gap:16px; margin-bottom:10px; padding-bottom:8px; border-bottom:2px solid #111827; font-size:12px; line-height:16px; color:#4b5563; }
+  .pdfc-sigue b { color:#111827; font-weight:700; }
+  .pdfc-fila { display:flex; align-items:center; gap:16px; min-height:72px; padding:8px 0; border-bottom:1px solid #e5e7eb; break-inside:avoid; }
+  .pdfc-lista { border-top:1px solid #e5e7eb; }
+  .pdfc-foto { flex:none; display:flex; align-items:center; justify-content:center; width:88px; height:88px; border-radius:6px; overflow:hidden; }
+  .pdfc-foto img { width:100%; height:100%; object-fit:contain; background:#fff; }
+  .pdfc-texto { flex:1; min-width:0; }
+  .pdfc-nombre { margin:0; font-size:14.5px; line-height:19px; font-weight:700; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .pdfc-detalle { margin:2px 0 0; font-size:11.5px; line-height:15px; color:#4b5563; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .pdfc-cuenta { margin:3px 0 0; font-size:12px; line-height:16px; color:#374151; font-variant-numeric:tabular-nums; }
+  .pdfc-marca { flex:none; width:64px; height:36px; object-fit:contain; }
+  .pdfc-importe { flex:none; min-width:118px; text-align:right; font-size:15px; line-height:20px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .pdfc-unico { display:flex; flex-direction:column; gap:16px; }
+  .pdfc-unico .pdfc-foto { width:100%; height:470px; border:1px solid #e5e7eb; }
+  .pdfc-unico .pdfc-foto img { padding:18px; box-sizing:border-box; }
+  .pdfc-unico .pdfc-cab { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; }
+  .pdfc-unico .pdfc-nombre { font-size:20px; line-height:26px; display:block; overflow:visible; }
+  .pdfc-unico .pdfc-detalle { margin-top:6px; font-size:13.5px; line-height:20px; display:block; overflow:visible; white-space:pre-wrap; }
+  .pdfc-unico .pdfc-cuenta { margin-top:8px; font-size:14px; line-height:20px; }
+  .pdfc-unico .pdfc-marca { width:110px; height:56px; object-position:right top; }
+  .pdfc-cierre { display:flex; align-items:flex-start; justify-content:space-between; gap:28px; margin-top:20px; break-inside:avoid; }
+  .pdfc-notas { flex:1; min-width:0; }
+  .pdfc-notas h2 { margin:0 0 4px; font-size:12px; line-height:16px; font-weight:700; color:#b3261e; }
+  .pdfc-notas p { margin:0; font-size:13px; line-height:19px; color:#b3261e; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .pdfc-total { flex:none; min-width:270px; margin-left:auto; padding:12px 18px; border-radius:8px; background:#111827; color:#fff; text-align:right; }
+  .pdfc-total span { display:block; font-size:12.5px; line-height:17px; color:#d1d5db; }
+  .pdfc-total strong { display:block; font-size:30px; line-height:38px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; color:#fff; }
+  .pdfc-pie { margin-top:auto; padding-top:14px; display:flex; justify-content:space-between; font-size:10.5px; line-height:14px; color:#6b7280; }
+  @media print { .pdfc-total { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+`;
 const construirPaginasPresupuesto = (items = [], incluirImagenes = false, notas = '') => {
   const lista = Array.isArray(items) ? items : [];
   const notasTexto = (notas || '').toString();
@@ -5216,7 +5582,8 @@ const etiquetaEstadoPresupuesto = (estado) => ({
   aprobado: 'Aprobado',
   rechazado: 'Rechazado',
   pendiente_entrega: 'Entrega parcial',
-  venta_finalizada: 'Venta finalizada'
+  venta_finalizada: 'Entregado',
+  vendido: 'Vendido'
 }[estado] || 'Borrador');
 
 const crearFormularioPresupuestoVacio = () => ({
@@ -5432,9 +5799,14 @@ const crearFormularioPuntoVentaVacio = () => ({
   tipoComprobante: 'remito_x',
   numeroComprobante: '',
   numeroComprobanteManual: false,
+  descuentoGeneral: '',
   metodoPago: 'cuenta_corriente',
   tarjetaPlanId: '',
   tarjetaManual: '',
+  tarjetaManualCuotas: '',
+  tarjetaManualRecargo: '',
+  tarjetaCupon: '',
+  tarjetaOriginal: null,
   vendedorId: '',
   vendedorNombre: '',
   comisionPorcentaje: '',
@@ -5945,7 +6317,7 @@ const Modal = ({ titulo, children, onClose, customWidth = 'max-w-md', extraClase
     if (!panel) return undefined;
     const ventana = {};
     pilaVentanasSF.push(ventana);
-    const previo = focoPrevioRef.current;
+    const previo = focoPrevioRef.current?.isConnected ? focoPrevioRef.current : document.activeElement;
     let tocada = false;
     let avisoHasta = 0;
     let reloj = 0;
@@ -7063,6 +7435,63 @@ const LectorCodigoMovil = ({ onLeer, onCerrar }) => {
   );
 };
 
+// En el iPhone el teclado se dibuja encima de la página y no la achica: se mide lo
+// que queda libre y la app entera se acomoda ahí (ver «html.sf-m-teclado» en el CSS).
+const escribeMovil = (el) => Boolean(el && el.closest?.('.sf-m') && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|range|date|time|month|color)$/.test(el.type))) && !el.readOnly && !el.disabled);
+const useTecladoMovil = () => {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const raiz = document.documentElement;
+    if (!vv) return undefined;
+    const iphone = /iPhone|iPod/.test(navigator.userAgent);
+    const instalada = window.navigator.standalone === true;
+    let ancho = vv.width; let base = vv.height; let desde = 0; let reloj = 0; let cuadro = 0; let ultimo = null;
+    const acomodar = () => {
+      cancelAnimationFrame(cuadro);
+      cuadro = requestAnimationFrame(() => {
+        if (Math.abs((vv.scale || 1) - 1) > 0.05) return;
+        const campo = document.activeElement;
+        const escribe = escribeMovil(campo);
+        if (Math.abs(vv.width - ancho) > 40) { ancho = vv.width; base = vv.height; }
+        if (!escribe || vv.height > base) base = Math.max(vv.height, escribe ? base : 0);
+        const medido = base - vv.height > 120;
+        // Algunas versiones de iPhone no avisan: pasado un momento se da por abierto.
+        const supuesto = !medido && iphone && escribe && Date.now() - desde > 650;
+        if (!escribe || (!medido && !supuesto)) {
+          ultimo = null;
+          if (raiz.classList.contains('sf-m-teclado')) { raiz.classList.remove('sf-m-teclado'); window.scrollTo(0, 0); }
+          return;
+        }
+        let alto = medido ? vv.height : base * 0.56;
+        // La barrita con las flechas y el tilde no siempre viene descontada.
+        if (iphone && instalada) alto = Math.min(alto, base * 0.59);
+        raiz.style.setProperty('--m-alto', `${Math.round(alto)}px`);
+        raiz.style.setProperty('--m-arriba', `${Math.round(vv.offsetTop || 0)}px`);
+        raiz.classList.add('sf-m-teclado');
+        if (ultimo === campo) return;
+        ultimo = campo;
+        const c = campo.getBoundingClientRect();
+        const marco = campo.closest('.sf-m-dialogo') || campo.closest('.sf-m').querySelector('main') || campo.closest('.sf-m');
+        const m = marco.getBoundingClientRect();
+        const pie = marco.querySelector('.sf-m-pie-fijo')?.offsetHeight || 0;
+        const cabeza = marco.querySelector('.sf-m-cab')?.offsetHeight || 0;
+        if (c.bottom > m.bottom - pie - 8 || c.top < m.top + cabeza + 24) campo.scrollIntoView({ block: 'center' });
+      });
+    };
+    const alEntrar = () => { desde = Date.now(); clearTimeout(reloj); acomodar(); reloj = setTimeout(acomodar, 700); };
+    // Con demora: si se tocó un botón, que no se corra justo debajo del dedo.
+    const alSalir = () => { clearTimeout(reloj); reloj = setTimeout(acomodar, 250); };
+    vv.addEventListener('resize', acomodar); vv.addEventListener('scroll', acomodar);
+    document.addEventListener('focusin', alEntrar); document.addEventListener('focusout', alSalir);
+    if (escribeMovil(document.activeElement)) alEntrar();
+    return () => {
+      clearTimeout(reloj); cancelAnimationFrame(cuadro); raiz.classList.remove('sf-m-teclado');
+      vv.removeEventListener('resize', acomodar); vv.removeEventListener('scroll', acomodar);
+      document.removeEventListener('focusin', alEntrar); document.removeEventListener('focusout', alSalir);
+    };
+  }, []);
+};
+
 const DialogoMovil = ({ dialogo, onResolver }) => {
   const [valor, setValor] = useState(dialogo.inputValue || '');
   const conCancelar = dialogo.confirmar || dialogo.prompt;
@@ -7074,7 +7503,7 @@ const DialogoMovil = ({ dialogo, onResolver }) => {
         {dialogo.prompt && <input type={dialogo.inputType || 'text'} aria-label={dialogo.inputLabel || dialogo.titulo} placeholder={dialogo.inputPlaceholder || ''} value={valor} onChange={(e) => setValor(e.target.value)} />}
         <div>
           {conCancelar && <button type="button" className="sf-m-btn is-suave" onClick={() => onResolver(dialogo.prompt ? null : false)}>{dialogo.textoCancelar || 'Cancelar'}</button>}
-          <button type="button" className="sf-m-btn" autoFocus onClick={() => onResolver(dialogo.prompt ? valor : true)}>{dialogo.textoAceptar || 'Aceptar'}</button>
+          <button type="button" className={`sf-m-btn ${dialogo.tipo === 'danger' ? 'is-peligro' : ''}`} autoFocus onClick={() => onResolver(dialogo.prompt ? valor : true)}>{dialogo.textoAceptar || 'Aceptar'}</button>
         </div>
       </div>
     </div>
@@ -7088,6 +7517,7 @@ const MarcoIngresoMovil = ({ children }) => {
     color?.setAttribute('content', '#f3f5f8');
     return () => color?.setAttribute('content', '#0b2a4a');
   }, []);
+  useTecladoMovil();
   return <div className="sf-m sf-m-ingreso"><div><img src="./assets/sf-mark.png" alt="" />{children}<footer>SeniorFlow</footer></div></div>;
 };
 const PantallaIngresoMovil = ({ empresa, form, setForm, recordar, setRecordar, onIngresar }) => {
@@ -7120,10 +7550,48 @@ const ListaMovil = ({ items, vacio, children }) => {
     </>
   );
 };
-const FilaMovil = ({ titulo, detalle, importe, nota, tono = '', onClick, foto = null, quieta = false, conFlecha = false }) => {
+// Mantener apretado abre las opciones del renglón. Al soltar no se toma como un toque.
+const useMantener = (alMantener) => {
+  const e = useRef({});
+  const accion = useRef(alMantener);
+  accion.current = alMantener;
+  useEffect(() => () => clearTimeout(e.current.reloj), []);
+  if (!alMantener) return {};
+  const soltar = () => { clearTimeout(e.current.reloj); };
+  // Al levantar el dedo, el celular manda un toque a lo que haya quedado debajo: no cuenta
+  // ninguno hasta que se vuelva a apoyar.
+  const frenar = () => {
+    const parar = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); listo(); };
+    const listo = () => { window.removeEventListener('click', parar, true); window.removeEventListener('pointerdown', listo, true); };
+    window.addEventListener('click', parar, true); window.addEventListener('pointerdown', listo, true);
+  };
+  const abrir = () => { e.current.hecho = true; frenar(); clearTimeout(e.current.reloj); try { navigator.vibrate?.(15); } catch { /* sin vibración */ } accion.current?.(); };
+  return {
+    'data-mantener': '',
+    onPointerDown: (ev) => { if (ev.button > 0) return; clearTimeout(e.current.reloj); e.current = { x: ev.clientX, y: ev.clientY, hecho: false, reloj: setTimeout(abrir, 480) }; },
+    onPointerMove: (ev) => { if (Math.hypot(ev.clientX - e.current.x, ev.clientY - e.current.y) > 10) soltar(); },
+    onPointerUp: soltar, onPointerCancel: soltar, onPointerLeave: soltar,
+    onContextMenu: (ev) => { ev.preventDefault(); if (!e.current.hecho) abrir(); }
+  };
+};
+const ItemMovil = ({ alMantener, children }) => <div className="sf-m-item" {...useMantener(alMantener)}>{children}</div>;
+// Opciones de un renglón.
+const MenuMovil = ({ menu, onCerrar }) => (
+    <div className="sf-m-velo is-abajo" role="dialog" aria-modal="true" aria-label={menu.titulo} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="sf-m-dialogo sf-m-menu">
+        <h2>{menu.titulo}</h2>
+        {menu.detalle && <p>{menu.detalle}</p>}
+        <ul>{menu.opciones.filter(Boolean).map((o) => <li key={o.texto}><button type="button" className={o.peligro ? 'is-mal' : ''} onClick={() => { onCerrar(); o.hacer(); }}>{o.icono}{o.texto}</button></li>)}</ul>
+        {menu.nota && <p className="sf-m-nota">{menu.nota}</p>}
+        <button type="button" className="sf-m-btn is-suave" onClick={onCerrar}>Cancelar</button>
+      </div>
+    </div>
+);
+const FilaMovil = ({ titulo, detalle, importe, nota, tono = '', onClick, foto = null, quieta = false, conFlecha = false, alMantener = null }) => {
+  const mantener = useMantener(alMantener);
   const Etiqueta = onClick ? 'button' : 'div';
   return (
-    <Etiqueta type={onClick ? 'button' : undefined} className="sf-m-fila" onClick={onClick}>
+    <Etiqueta type={onClick ? 'button' : undefined} className="sf-m-fila" onClick={onClick} {...mantener}>
       {foto}
       <span className="sf-m-fila-txt"><span>{titulo}</span>{detalle && <small>{detalle}</small>}</span>
       {(importe || nota) && <span className="sf-m-fila-num">{importe && <b>{importe}</b>}{nota && <small className={tono ? `is-${tono}` : ''}>{nota}</small>}</span>}
@@ -7156,6 +7624,13 @@ const subtotalItemVenta = (item = {}) => {
   const bruto = Math.max(0, parseNumeroBasico(item.cantidad) || 0) * Math.max(0, parseNumeroBasico(item.precio) || 0);
   return Math.max(0, bruto * (1 - Math.min(100, Math.max(0, parseNumeroBasico(item.descuento) || 0)) / 100));
 };
+// Cantidad con su tacho siempre a la vista: no hace falta bajar hasta 1 para sacar algo.
+const CantidadMovil = ({ cantidad, onCambio, onQuitar, onEditar = null }) => (
+  <span className="sf-m-cantidad">
+    <span className="sf-m-paso"><button type="button" aria-label="Quitar uno" disabled={cantidad <= 1} onClick={() => onCambio(Number((cantidad - 1).toFixed(3)))}><Minus size={20} /></button>{onEditar ? <button type="button" aria-label="Cambiar cantidad" onClick={onEditar}>{formatearCantidad(cantidad)}</button> : <b>{formatearCantidad(cantidad)}</b>}<button type="button" aria-label="Agregar uno" onClick={() => onCambio(Number((cantidad + 1).toFixed(3)))}><Plus size={20} /></button></span>
+    <button type="button" className="sf-m-tacho" aria-label="Sacar de la lista" onClick={onQuitar}><Trash2 size={19} /></button>
+  </span>
+);
 const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false }) => {
   const [nombre, setNombre] = useState('');
   const [cantidad, setCantidad] = useState(importeCampo(parseNumeroBasico(item.cantidad)));
@@ -7164,7 +7639,8 @@ const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false }
   const valores = { cantidad: numeroEscrito(cantidad), precio: numeroEscrito(precio), descuento: Math.min(100, numeroEscrito(descuento)) };
   const valido = valores.cantidad > 0 && valores.precio > 0 && (!manual || nombre.trim());
   const guardar = (e) => { e.preventDefault(); if (valido) onGuardar(manual ? { ...valores, descripcion: nombre.trim() } : valores); };
-  return (
+  // Va fuera del área que se desplaza: en iPhone, adentro, la barra de abajo la tapaba.
+  return createPortal((
     <div className="sf-m-velo is-abajo" role="dialog" aria-modal="true" aria-label={manual ? 'Agregar a mano' : item.descripcion} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
       <form className="sf-m-dialogo" onSubmit={guardar}>
         <h2>{manual ? 'Agregar a mano' : item.descripcion}</h2>
@@ -7178,7 +7654,7 @@ const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false }
         <div><button type="button" className="sf-m-btn is-suave is-mal" onClick={onQuitar}>{manual ? 'Cancelar' : <><Trash2 size={18} /> Quitar</>}</button><button type="submit" className="sf-m-btn" disabled={!valido}>Listo</button></div>
       </form>
     </div>
-  );
+  ), document.querySelector('.sf-m') || document.body);
 };
 // El control general corta a los 3,5 segundos: con 4G floja puede dar «sin señal»
 // habiendo. Antes de frenar una venta se vuelve a probar con más paciencia.
@@ -7216,20 +7692,18 @@ const desgloseArcaMovil = (items = [], productos = [], total = 0) => {
   });
   return { neto, exento, iva: Object.entries(porAlicuota).sort((a, b) => Number(b[0]) - Number(a[0])) };
 };
-const DatosFiscalesMovil = ({ cliente, nombre, tipo, condicion, onCondicion, onPersona, consultar, conArca }) => {
-  const documento = documentoClienteArca(cliente);
-  const [abierto, setAbierto] = useState(false);
-  const [numero, setNumero] = useState('');
+// Trae a la persona del padrón de ARCA. Al encontrarla se la pasa a quien lo usa, que lo saca de la pantalla.
+const BuscadorArcaMovil = ({ consultar, onPersona, inicial = '', aviso = '' }) => {
+  const [numero, setNumero] = useState(inicial);
   const [estado, setEstado] = useState({ buscando: false, error: '', personas: [] });
-  const error = errorFiscalMovil(tipo, condicion, documento);
-  const pide = abierto || (tipo === 'factura_a' && documento.docTipo !== 'CUIT');
   const elegir = async (persona) => {
     setEstado({ buscando: true, error: '', personas: [] });
-    try { await onPersona(persona); setAbierto(false); setNumero(''); setEstado({ buscando: false, error: '', personas: [] }); }
+    try { await onPersona(persona); setNumero(''); setEstado({ buscando: false, error: '', personas: [] }); }
     catch (e) { setEstado({ buscando: false, error: e?.message || 'No se pudo guardar el cliente.', personas: [] }); }
   };
   const buscar = async (e) => {
     e?.preventDefault?.();
+    if (estado.buscando) return;
     const digitos = numero.replace(/\D/g, '');
     if (!(digitos.length === 11 || digitos.length === 7 || digitos.length === 8)) { setEstado({ buscando: false, error: 'Escribí el CUIT (11 números) o el DNI.', personas: [] }); return; }
     setEstado({ buscando: true, error: '', personas: [] });
@@ -7242,22 +7716,2030 @@ const DatosFiscalesMovil = ({ cliente, nombre, tipo, condicion, onCondicion, onP
     }
   };
   return (
+    <>
+      <div className="sf-m-cuit"><input type="text" inputMode="numeric" autoComplete="off" aria-label="CUIT o DNI" placeholder="CUIT o DNI" value={numero} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') buscar(e); }} /><button type="button" className="sf-m-btn" disabled={estado.buscando} onClick={buscar}>{estado.buscando ? <Loader2 size={20} className="animate-spin" /> : 'Buscar en ARCA'}</button></div>
+      {estado.personas.length > 1 && <div className="sf-m-tarjeta">{estado.personas.map((x) => <FilaMovil key={x.cuit} titulo={x.nombre} detalle={`CUIT ${x.cuit} · ${ETIQUETAS_CONDICION_FISCAL[x.condicionFiscal] || 'Consumidor Final'}`} onClick={() => elegir(x)} />)}</div>}
+      {(estado.error || aviso) && <p className="sf-m-nota">{estado.error || aviso}</p>}
+    </>
+  );
+};
+const DatosFiscalesMovil = ({ cliente, nombre, tipo, condicion, onCondicion, onPersona, consultar, conArca }) => {
+  const [abierto, setAbierto] = useState(false);
+  // Lo recién traído vale enseguida, sin esperar a que la ficha vuelva de la base.
+  const [traido, setTraido] = useState(null);
+  const deFicha = documentoClienteArca(cliente);
+  const documento = traido && deFicha.docTipo !== 'CUIT' ? documentoClienteArca({ ...cliente, documento: traido.cuit }) : deFicha;
+  const error = errorFiscalMovil(tipo, condicion, documento);
+  const conCuit = documento.docTipo === 'CUIT';
+  const pide = conArca && (abierto || (tipo === 'factura_a' && !conCuit));
+  // Con el CUIT cargado queda un solo renglón; lo demás aparece con «Cambiar».
+  const resumido = conCuit && !abierto && !error;
+  return (
     <div className="sf-m-fiscal">
       <div className="sf-m-tarjeta">
-        <div className="sf-m-fila"><span className="sf-m-fila-txt"><span>{cliente?.nombre || nombre}</span><small>{documento.docTipo === 'CONSUMIDOR_FINAL' ? 'Sin CUIT ni DNI' : `${documento.docTipo} ${documento.docNro}`}</small></span>{conArca && !pide && <button type="button" className="sf-m-texto" onClick={() => setAbierto(true)}>{documento.docTipo === 'CUIT' ? 'Actualizar' : 'Buscar CUIT'}</button>}</div>
-        <label className="sf-m-fila">IVA<select value={condicion} disabled={!cliente} onChange={(e) => onCondicion(e.target.value)}>{Object.entries(ETIQUETAS_CONDICION_FISCAL).map(([clave, texto]) => <option key={clave} value={clave}>{texto}</option>)}</select></label>
+        <div className="sf-m-fila"><span className="sf-m-fila-txt"><span>{cliente?.nombre || nombre}</span><small>{documento.docTipo === 'CONSUMIDOR_FINAL' ? 'Sin CUIT ni DNI' : `${documento.docTipo} ${documento.docNro}`}{resumido ? ` · ${ETIQUETAS_CONDICION_FISCAL[condicion] || 'Consumidor Final'}` : ''}</small></span>{(conArca || conCuit) && (conCuit || !pide) && <button type="button" className="sf-m-texto" onClick={() => setAbierto(!abierto)}>{abierto ? 'Cancelar' : conCuit ? 'Cambiar' : 'Buscar CUIT'}</button>}</div>
+        {!resumido && <label className="sf-m-fila">IVA<select value={condicion} disabled={!cliente} onChange={(e) => onCondicion(e.target.value)}>{Object.entries(ETIQUETAS_CONDICION_FISCAL).map(([clave, texto]) => <option key={clave} value={clave}>{texto}</option>)}</select></label>}
       </div>
-      {pide && conArca && <div className="sf-m-cuit"><input type="text" inputMode="numeric" autoComplete="off" aria-label="CUIT o DNI" placeholder="CUIT o DNI" value={numero} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') buscar(e); }} /><button type="button" className="sf-m-btn" disabled={estado.buscando} onClick={buscar}>{estado.buscando ? <Loader2 size={20} className="animate-spin" /> : 'Buscar en ARCA'}</button></div>}
-      {estado.personas.length > 1 && <div className="sf-m-tarjeta">{estado.personas.map((x) => <FilaMovil key={x.cuit} titulo={x.nombre} detalle={`CUIT ${x.cuit} · ${ETIQUETAS_CONDICION_FISCAL[x.condicionFiscal] || 'Consumidor Final'}`} onClick={() => elegir(x)} />)}</div>}
-      {(estado.error || error) && <p className="sf-m-nota">{estado.error || error}</p>}
+      {pide ? <BuscadorArcaMovil consultar={consultar} aviso={error} onPersona={async (persona) => { await onPersona(persona); setTraido(persona); setAbierto(false); }} /> : error && <p className="sf-m-nota">{error}</p>}
     </div>
   );
+};
+// Lo vendido por forma de pago: el mismo cálculo para la computadora y la app.
+const desglosarVentasPorMetodo = (movimientos = []) => {
+  const acumulado = {};
+  movimientos.filter((mov) => mov?.detallesPago?.origen !== 'remito_r').forEach((mov) => {
+    const clave = claveMetodoVentaResumen(mov?.metodoPago);
+    if (!acumulado[clave]) acumulado[clave] = { clave, etiqueta: ETIQUETAS_METODOS_VENTA[clave], total: 0, cantidad: 0 };
+    acumulado[clave].total += obtenerSignoPuntoVenta(mov) * Math.max(0, Number(mov?.monto || 0));
+    acumulado[clave].cantidad += 1;
+  });
+  return [...ORDEN_METODOS_VENTA, 'otros'].map((clave) => acumulado[clave]).filter(Boolean);
+};
+// Panel de Ventas: período, resumen y listado de comprobantes.
+const TIPOS_FILTRO_VENTAS = [['', 'Todos los comprobantes'], ['remito_x', 'Remito X'], ['factura', 'Facturas'], ['nota_credito', 'Notas de crédito'], ['nota_debito', 'Notas de débito'], ['remito_r', 'Remito R'], ['cuenta', 'Facturas de cuenta corriente']];
+const FILTROS_VENTAS_VACIOS = { texto: '', tipo: '', metodo: '', vendedor: '' };
+const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, onPeriodo, paginacion, onPaginacion, foco, puedeVendedores, puedeEliminar, acciones }) => {
+  const [filtros, setFiltros] = useState(FILTROS_VENTAS_VACIOS);
+  const [orden, setOrden] = useState({ campo: 'fecha', asc: false });
+  const [libre, setLibre] = useState(false);
+  const dia = (d) => fechaISOLocal(d);
+  const hoy = new Date();
+  const hoyISO = dia(hoy);
+  const restar = (n, base = hoy) => { const d = new Date(base.getFullYear(), base.getMonth(), base.getDate()); d.setDate(d.getDate() - n); return d; };
+  const rangos = [
+    { id: 'hoy', texto: 'Hoy', desde: hoyISO, hasta: hoyISO, antes: [dia(restar(1)), dia(restar(1))], nombre: 'ayer' },
+    { id: '7dias', texto: '7 días', desde: dia(restar(6)), hasta: hoyISO, antes: [dia(restar(13)), dia(restar(7))], nombre: '7 días anteriores' },
+    { id: 'mes', texto: 'Este mes', desde: dia(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: hoyISO, antes: [dia(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), dia(new Date(hoy.getFullYear(), hoy.getMonth() - 1, Math.min(hoy.getDate(), new Date(hoy.getFullYear(), hoy.getMonth(), 0).getDate())))], nombre: 'mes pasado, mismos días' },
+    { id: 'todo', texto: 'Todo', desde: '', hasta: '' }
+  ];
+  const rango = libre ? null : rangos.find((x) => x.desde === desde && x.hasta === hasta);
+  // Con las fechas al revés se toma igual el período: no hay otra lectura posible.
+  const [ini, fin] = desde && hasta && desde > hasta ? [hasta, desde] : [desde, hasta];
+  const entre = (lista, a, b) => lista.filter((x) => (!a || x.dia >= a) && (!b || x.dia <= b));
+
+  const todas = useMemo(() => {
+    const notas = new Map();
+    ventas.forEach((m) => { const d = m.detallesPago || {}; if (d.tipoComprobante === 'nota_credito' && d.devolucionOrigenId) notas.set(d.devolucionOrigenId, (notas.get(d.devolucionOrigenId) || 0) + Math.abs(Number(m.monto || 0))); });
+    const filas = ventas.map((mov) => {
+      const d = mov.detallesPago || {};
+      const fecha = new Date(mov.fecha);
+      if (Number.isNaN(fecha.getTime())) return null;
+      const esR = d.origen === 'remito_r' || d.tipoComprobante === 'remito_r';
+      const monto = Math.max(0, Number(mov.monto || 0)) * obtenerSignoPuntoVenta(mov);
+      const devuelto = notas.get(mov.id) || 0;
+      const factura = facturaDeRemito(mov);
+      return {
+        id: mov.id, mov, fecha: fecha.getTime(), hora: fecha, dia: dia(fecha), suma: !esR, esR, monto, metodo: esR ? '' : claveMetodoVentaResumen(mov.metodoPago),
+        tipo: esR ? 'remito_r' : d.tipoComprobante, nombre: OPCIONES_COMPROBANTE_VENTA.find((op) => op.value === (esR ? 'remito_r' : d.tipoComprobante))?.label || 'Comprobante',
+        numero: textoSeguroTrim(d.numeroComprobante, 'Sin número'), cliente: textoSeguroTrim(d.cliente, 'Consumidor final'), vendedor: textoSeguroTrim(d.vendedorId, ''), vendedorNombre: textoSeguroTrim(d.vendedorNombre, 'Vendedor'),
+        marcas: [
+          d.arca?.cae && ['is-verde', 'ARCA', `Autorizada por ARCA · CAE ${d.arca.cae}`],
+          factura && ['', 'Facturado', `Está en la factura N° ${factura.numeroFactura || '-'}`],
+          devuelto > 0.009 && (devuelto >= Math.abs(monto) - 0.01 ? ['is-rojo', 'Anulada', 'Se devolvió completa con nota de crédito'] : ['is-ambar', 'Con devolución', `Devuelto ${formatearDinero(devuelto)}`])
+        ].filter(Boolean)
+      };
+    }).filter(Boolean);
+    facturasCuenta.forEach((x) => {
+      const fecha = new Date(x.fecha);
+      if (Number.isNaN(fecha.getTime())) return;
+      const f = x.factura;
+      const nota = x.esNotaCreditoInformativa;
+      filas.push({
+        id: x.id, factura: f, fecha: fecha.getTime(), hora: fecha, dia: dia(fecha), suma: false, monto: (nota ? -1 : 1) * Math.abs(x.monto), metodo: 'cuenta_corriente', tipo: 'cuenta',
+        nombre: obtenerEtiquetaFactura(textoSeguroTrim(f.tipoComprobante, 'factura_b')), numero: textoSeguroTrim(f.numeroFactura, 'Sin número'), cliente: x.cliente || 'Cliente', vendedor: '', esNota: nota,
+        marcas: [['', 'De cuenta corriente', 'No suma al total: los remitos que incluye ya están contados'], f.arca?.cae && ['is-verde', 'ARCA', `Autorizada por ARCA · CAE ${f.arca.cae}`], f.anulada && ['is-rojo', 'Anulada', 'Anulada con nota de crédito']].filter(Boolean)
+      });
+    });
+    return filas;
+  }, [ventas, facturasCuenta, facturaDeRemito]);
+
+  const delPeriodo = useMemo(() => entre(todas, ini, fin), [todas, ini, fin]);
+  const totales = (lista) => {
+    const quecuentan = lista.filter((x) => x.suma);
+    const total = quecuentan.reduce((acc, x) => acc + x.monto, 0);
+    const devoluciones = quecuentan.filter((x) => x.monto < 0);
+    const vendidas = quecuentan.filter((x) => x.monto > 0);
+    const cuenta = quecuentan.filter((x) => x.metodo === 'cuenta_corriente').reduce((acc, x) => acc + x.monto, 0);
+    const cheques = quecuentan.filter((x) => ['cheque', 'echeq'].includes(x.metodo)).reduce((acc, x) => acc + x.monto, 0);
+    return { total, cuenta, cobrado: total - cuenta, cheques, cantidad: quecuentan.length, devuelto: devoluciones.reduce((acc, x) => acc - x.monto, 0), devoluciones: devoluciones.length, promedio: vendidas.length ? vendidas.reduce((acc, x) => acc + x.monto, 0) / vendidas.length : 0, vendidas: vendidas.length };
+  };
+  const t = useMemo(() => totales(delPeriodo), [delPeriodo]);
+  const metodos = useMemo(() => desglosarVentasPorMetodo(delPeriodo.filter((x) => x.suma).map((x) => x.mov)), [delPeriodo]);
+  // Período anterior: para el elegido a mano, los mismos días justo antes.
+  const anterior = useMemo(() => {
+    let antes = rango?.antes; let nombre = rango?.nombre;
+    if (!rango && ini && fin) {
+      const a = new Date(`${ini}T12:00:00`); const dias = Math.round((new Date(`${fin}T12:00:00`) - a) / 86400000) + 1;
+      antes = [dia(restar(dias, a)), dia(restar(1, a))]; nombre = dias === 1 ? 'el día anterior' : `${dias} días anteriores`;
+    }
+    if (!antes) return '';
+    const previo = totales(entre(todas, antes[0], antes[1])).total;
+    // Contra un día completo el porcentaje de hoy engaña hasta el cierre.
+    const cambio = rango?.id !== 'hoy' && previo > 0.009 ? Math.round(((t.total - previo) / previo) * 100) : null;
+    return `${cambio === null || Math.abs(cambio) > 999 ? '' : `${cambio > 0 ? '+' : ''}${cambio}% · `}${nombre[0].toUpperCase()}${nombre.slice(1)}: ${formatearDinero(previo)}`;
+  }, [todas, t.total, rango?.id, ini, fin]);
+
+  const vendedores = useMemo(() => [...new Map(delPeriodo.filter((x) => x.vendedor).map((x) => [x.vendedor, x.vendedorNombre]))].sort((a, b) => a[1].localeCompare(b[1], 'es')), [delPeriodo]);
+  const conVendedor = puedeVendedores && vendedores.length > 0;
+  const lista = useMemo(() => {
+    const tokens = tokenizarBusquedaCompuesta(filtros.texto);
+    const importe = filtros.texto.replace(/[^\d,.]/g, '');
+    const filas = delPeriodo.filter((x) => (!filtros.tipo || (filtros.tipo === 'factura' ? /^factura_/.test(x.tipo || '') : x.tipo === filtros.tipo))
+      && (!filtros.metodo || (x.suma && x.metodo === filtros.metodo)) && (!filtros.vendedor || x.vendedor === filtros.vendedor)
+      && (!tokens.length || coincidePreparado(prepararCamposBusqueda([x.nombre, x.numero, x.cliente, x.vendedor && x.vendedorNombre, x.mov?.descripcion, x.mov?.detallesPago?.tarjetaCupon]), tokens)
+        || (importe.length >= 3 && (formatearDinero(Math.abs(x.monto)).includes(importe) || String(Math.abs(x.monto).toFixed(2)).replace('.', ',').startsWith(importe.replace(/\.(?=\d{3})/g, ''))))));
+    const valor = { fecha: (x) => x.fecha, comprobante: (x) => `${x.nombre} ${x.numero}`, cliente: (x) => x.cliente, total: (x) => x.monto }[orden.campo];
+    return filas.sort((a, b) => { const va = valor(a); const vb = valor(b); const c = typeof va === 'number' ? va - vb : va.localeCompare(vb, 'es', { numeric: true, sensitivity: 'base' }); return (orden.asc ? c : -c) || b.fecha - a.fecha; });
+  }, [delPeriodo, filtros, orden]);
+  const pagina = obtenerPaginaLista(lista, paginacion.pagina, paginacion.porPagina);
+  const hayFiltros = Object.values(filtros).some(Boolean);
+  const sumaLista = lista.reduce((acc, x) => acc + (x.suma ? x.monto : 0), 0);
+  const noSuman = lista.filter((x) => !x.suma).length;
+  const filtrar = (cambios) => { setFiltros((prev) => ({ ...prev, ...cambios })); onPaginacion({ pagina: 1 }); };
+
+  // Se llegó desde otra pantalla buscando un comprobante: se muestra en su página.
+  const focoHecho = useRef(null);
+  useEffect(() => {
+    if (!foco || focoHecho.current === foco) return;
+    if (hayFiltros || orden.campo !== 'fecha' || orden.asc) { setFiltros(FILTROS_VENTAS_VACIOS); setOrden({ campo: 'fecha', asc: false }); return; }
+    const i = lista.findIndex((x) => x.id === foco.id);
+    if (i < 0) return;
+    focoHecho.current = foco;
+    onPaginacion({ pagina: Math.floor(i / paginacion.porPagina) + 1 });
+    window.setTimeout(() => { const fila = document.getElementById(`venta-${foco.id}`); fila?.scrollIntoView({ block: 'center' }); fila?.setAttribute('data-sf-activa', ''); }, 200);
+  }, [foco, lista]);
+
+  const textoPeriodo = !ini && !fin ? 'Todo el historial' : ini === fin ? formatearFechaInputLocal(ini) : `${ini ? `Desde ${formatearFechaInputLocal(ini)} ` : ''}${fin ? `hasta ${formatearFechaInputLocal(fin)}` : ''}`.trim();
+  const pago = (x) => (x.metodo ? ETIQUETAS_METODOS_VENTA[x.metodo] || 'Otros' : '');
+  const exportar = (tipo) => acciones.exportar(tipo, { periodo: textoPeriodo, totales: t, filtrado: hayFiltros, sumaLista, filas: lista.map((x) => ({ fecha: x.hora, comprobante: x.nombre, numero: x.numero, cliente: x.cliente, vendedor: x.vendedor ? x.vendedorNombre : '', pago: pago(x), estado: x.marcas.map((m) => m[1]).join(', '), suma: x.suma, total: x.monto })) });
+  const titulo = (campo, texto, clase = '') => <th className={clase} aria-sort={orden.campo === campo ? (orden.asc ? 'ascending' : 'descending') : 'none'}><button type="button" className="sf-v-orden" onClick={() => { setOrden((prev) => ({ campo, asc: prev.campo === campo ? !prev.asc : !['fecha', 'total'].includes(campo) })); onPaginacion({ pagina: 1 }); }}>{texto}{orden.campo === campo && (orden.asc ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}</button></th>;
+
+  return (
+    <div className="sf-w sf-v print:hidden">
+      <header className="sf-v-cab">
+        <div className="sf-sales-range" role="group" aria-label="Período">
+          {rangos.map((x) => <button key={x.id} type="button" aria-pressed={rango?.id === x.id} className={`sf-sales-range-btn ${rango?.id === x.id ? 'sf-sales-range-btn-active' : ''}`} onClick={() => { setLibre(false); onPeriodo(x.desde, x.hasta); }}>{x.texto}</button>)}
+          <button type="button" aria-pressed={!rango} className={`sf-sales-range-btn ${!rango ? 'sf-sales-range-btn-active' : ''}`} onClick={() => { setLibre(true); if (!desde || !hasta) onPeriodo(rangos[2].desde, hoyISO); }}>Personalizado</button>
+        </div>
+        {!rango && <div className="sf-sales-dates">
+          <label className="sf-sales-date-field"><span>Desde</span><input type="date" className="sf-sales-date-input" value={desde} onChange={(e) => { setLibre(true); onPeriodo(e.target.value, hasta); }} /></label>
+          <label className="sf-sales-date-field"><span>Hasta</span><input type="date" className="sf-sales-date-input" value={hasta} onChange={(e) => { setLibre(true); onPeriodo(desde, e.target.value); }} /></label>
+        </div>}
+        <div className="sf-w-head-acciones">
+          <MenuFilaSF texto="Descargar" icono={Download}>
+            <button type="button" role="menuitem" disabled={!lista.length} onClick={() => exportar('pdf')}><FileDown size={16} /> PDF</button>
+            <button type="button" role="menuitem" disabled={!lista.length} onClick={() => exportar('excel')}><FileText size={16} /> Excel</button>
+          </MenuFilaSF>
+          <button type="button" className="sf-w-btn" onClick={acciones.devoluciones}><Undo2 size={16} /> Devoluciones</button>
+          <button type="button" className="sf-w-btn" onClick={acciones.remitoR}><FileText size={16} /> Remito R</button>
+          <button type="button" className="sf-w-btn is-primary" onClick={acciones.nueva}><Plus size={16} /> Nueva venta</button>
+        </div>
+      </header>
+      <TotalesSF items={[
+        { etiqueta: 'Total vendido', valor: formatearDinero(t.total), nota: anterior },
+        { etiqueta: 'Cobrado', valor: formatearDinero(t.cobrado), nota: Math.abs(t.cheques) > 0.009 ? `Incluye ${formatearDinero(t.cheques)} en cheques` : '' },
+        { etiqueta: 'A cuenta corriente', valor: formatearDinero(t.cuenta) },
+        { etiqueta: 'Devoluciones', valor: formatearDinero(t.devuelto), tono: t.devuelto > 0.009 ? 'rojo' : '', nota: t.devoluciones ? `${t.devoluciones} ${t.devoluciones === 1 ? 'nota' : 'notas'} de crédito` : '' },
+        { etiqueta: 'Ticket promedio', valor: formatearDinero(t.promedio), nota: t.vendidas ? `${t.vendidas} ${t.vendidas === 1 ? 'venta' : 'ventas'}` : '' }
+      ]} />
+      <section className="sf-w-panel is-lista">
+        <div className="sf-w-barra">
+          <label className="sf-w-buscar"><Search size={16} /><input type="text" placeholder="Buscar por cliente, número o importe" aria-label="Buscar comprobante" value={filtros.texto} onChange={(e) => filtrar({ texto: e.target.value })} />{filtros.texto && <button type="button" className="sf-v-limpiar" aria-label="Borrar la búsqueda" onClick={() => filtrar({ texto: '' })}><X size={14} /></button>}</label>
+          <select aria-label="Tipo de comprobante" value={filtros.tipo} onChange={(e) => filtrar({ tipo: e.target.value })}>{TIPOS_FILTRO_VENTAS.map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}</select>
+          {conVendedor && <select aria-label="Vendedor" value={filtros.vendedor} onChange={(e) => filtrar({ vendedor: e.target.value })}><option value="">Todos los vendedores</option>{vendedores.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}</select>}
+          {hayFiltros && <button type="button" className="sf-w-enlace" onClick={() => filtrar(FILTROS_VENTAS_VACIOS)}>Quitar filtros</button>}
+          <span className="sf-w-nota sf-v-cuenta" title={noSuman ? 'Los remitos R y las facturas de cuenta corriente se listan, pero no suman al total.' : undefined}>{lista.length} {lista.length === 1 ? 'comprobante' : 'comprobantes'}{noSuman ? ` (${noSuman} sin sumar)` : ''}{hayFiltros ? ` · ${formatearDinero(sumaLista)}` : ''}</span>
+        </div>
+        {metodos.length > 0 && <div className="sf-v-metodos" role="group" aria-label="Forma de pago">
+          {metodos.map((x) => <button key={x.clave} type="button" className={`sf-pay--${x.clave}`} aria-pressed={filtros.metodo === x.clave} title={`${x.cantidad} ${x.cantidad === 1 ? 'comprobante' : 'comprobantes'}. Tocá para ver solo estos.`} onClick={() => filtrar({ metodo: filtros.metodo === x.clave ? '' : x.clave })}><i className="sf-pay-dot" aria-hidden="true" /><span>{x.etiqueta}</span><b>{formatearDinero(x.total)}</b></button>)}
+        </div>}
+        <div className="sf-w-scroll">
+          {!lista.length ? <p className="sf-w-vacio">{hayFiltros ? 'Ningún comprobante del período coincide con lo que buscás.' : 'No hay ventas en este período.'}</p> : (
+            <table className="sf-w-tabla">
+              <thead><tr>{titulo('fecha', 'Fecha')}{titulo('comprobante', 'Comprobante')}{titulo('cliente', 'Cliente', 'sf-v-cliente')}{conVendedor && <th>Vendedor</th>}<th>Pago</th>{titulo('total', 'Total', 'is-num')}<th aria-label="Acciones" /></tr></thead>
+              <tbody>{pagina.items.map((x) => {
+                const { mov, factura } = x;
+                const d = mov?.detallesPago || {};
+                const ver = () => (mov ? acciones.ver(mov) : acciones.verFactura(factura));
+                const esNc = mov && d.tipoComprobante === 'nota_credito';
+                return (
+                  <tr key={x.id} id={`venta-${x.id}`} onDoubleClick={(e) => { if (e.target.closest('button')) return; e.preventDefault(); ver(); }}>
+                    <td className="is-corta">{formatearFecha(x.hora)} <span className="sf-w-nota">{x.hora.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span></td>
+                    <td className="is-corta">{x.nombre} {x.numero}{x.marcas.length > 0 && <span className="sf-v-marcas">{x.marcas.map(([tono, texto, ayuda]) => <span key={texto} className={`sf-w-tag ${tono}`} title={ayuda}>{texto}</span>)}</span>}</td>
+                    <td className="sf-v-cliente"><span title={x.cliente}>{x.cliente}</span></td>
+                    {conVendedor && <td className="is-corta">{x.vendedor ? <span title={`Comisión ${formatearDinero(Number(d.comisionMonto || 0))}`}>{x.vendedorNombre}<small>{formatearCantidad(d.comisionPorcentaje)}%</small></span> : '—'}</td>}
+                    <td className="is-corta">{x.metodo ? <span className={`sf-pay-chip sf-pay--${x.metodo}`} title={d.tarjetaNombre ? [d.tarjetaNombre, d.tarjetaPlanNombre, d.tarjetaCupon && `cupón ${d.tarjetaCupon}`].filter(Boolean).join(' · ') : undefined}><i className="sf-pay-dot" aria-hidden="true" />{x.metodo === 'cuenta_corriente' ? 'Cta. cte.' : pago(x)}</span> : '—'}</td>
+                    <td className={`is-num ${x.monto < 0 ? 'is-resta' : ''} ${x.suma ? '' : 'is-aparte'}`}>{x.esR ? '—' : <b>{x.monto < 0 ? '− ' : ''}{formatearDinero(Math.abs(x.monto))}</b>}</td>
+                    <td className="is-acc">
+                      <button type="button" data-en-menu="" className="sf-w-btn is-fila" onClick={ver}>Ver</button>
+                      {mov ? <MenuFilaSF>
+                        <button type="button" role="menuitem" onClick={ver}><Eye size={16} /> Ver comprobante</button>
+                        <button type="button" role="menuitem" onClick={() => acciones.descargar(mov)}><FileDown size={16} /> Descargar PDF</button>
+                        {!x.esR && <button type="button" role="menuitem" onClick={() => acciones.generarRemitoR(mov)}><FileText size={16} /> Generar Remito R</button>}
+                        {!x.esR && !esNc && (d.arca?.cae && TIPOS_FACTURA.includes(d.tipoComprobante)
+                          ? <button type="button" role="menuitem" onClick={() => acciones.nota(mov)}><Undo2 size={16} /> Nota de crédito o débito</button>
+                          : <button type="button" role="menuitem" onClick={() => acciones.devolver(mov)}><Undo2 size={16} /> Registrar devolución</button>)}
+                        {puedeVendedores && !esNc && <button type="button" role="menuitem" onClick={() => acciones.vendedor(mov)}><UserCog size={16} /> {d.vendedorId ? 'Editar vendedor y comisión' : 'Asignar vendedor'}</button>}
+                        <button type="button" role="menuitem" onClick={() => acciones.editar(mov)}><Pencil size={16} /> Editar</button>
+                        {puedeEliminar && <button type="button" role="menuitem" className="is-peligro" onClick={() => acciones.eliminar(mov)}><Trash2 size={16} /> Eliminar</button>}
+                      </MenuFilaSF> : <MenuFilaSF>
+                        <button type="button" role="menuitem" onClick={ver}><Eye size={16} /> Ver factura</button>
+                        {!factura.anulada && !x.esNota && <button type="button" role="menuitem" onClick={() => acciones.anularFactura(factura)}><Undo2 size={16} /> Anular con nota de crédito</button>}
+                      </MenuFilaSF>}
+                    </td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          )}
+        </div>
+        {lista.length > 0 && <SFPagination pagina={pagina.pagina} porPagina={paginacion.porPagina} total={pagina.total} entidad="comprobantes" onPaginaChange={(n) => onPaginacion({ pagina: n })} onPorPaginaChange={(porPagina) => onPaginacion({ pagina: 1, porPagina })} />}
+      </section>
+    </div>
+  );
+};
+// Presupuestos, combos y entregas pendientes: un solo módulo con pestañas.
+const TONOS_PRESUPUESTO = { enviado: 'is-ambar', aprobado: 'is-azul', rechazado: 'is-rojo', pendiente_entrega: 'is-ambar', vendido: 'is-verde', venta_finalizada: 'is-verde' };
+const GRUPOS_PRESUPUESTO = [['borrador', 'Borradores', '#6e6e6e'], ['enviado', 'Enviados', '#b88a00'], ['aprobado', 'Aprobados', '#0067c0'], ['pendiente_entrega', 'Entrega parcial', '#c75000'], ['vendido', 'Vendidos', '#0e700e'], ['venta_finalizada', 'Entregados', '#0e700e'], ['rechazado', 'Rechazados', '#a4262c']];
+const FILTROS_PRESUPUESTOS_VACIOS = { texto: '', estado: '', periodo: '', desde: '', hasta: '' };
+const DIAS_SIN_RESPUESTA = 7;
+const diasEsperaPresupuesto = (p) => { const t = new Date(p?.fechaEnviado || p?.fecha || '').getTime(); return Number.isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : 0; };
+const resumenItemsTexto = (items) => { const lista = (Array.isArray(items) ? items : []).map((x) => textoSeguroTrim(x?.descripcion, '')).filter(Boolean); return lista.length > 1 ? `${lista[0]} y ${lista.length - 1} más` : lista[0] || 'Sin productos'; };
+const totalCombo = (c) => Number(c?.total || 0) || (Array.isArray(c?.items) ? c.items : []).reduce((acc, x) => acc + (parseNumeroBasico(x?.precio) || 0) * (parseNumeroBasico(x?.cantidad) || 1), 0);
+const PanelPresupuestos = ({ pestana, onPestana, presupuestos, combos, entregas, ventas, ganancias, gananciasCombo, puedePresupuestos, puedeCombos, puedeVender, esAdmin, acciones }) => {
+  const [filtros, setFiltros] = useState(FILTROS_PRESUPUESTOS_VACIOS);
+  const [textoCombos, setTextoCombos] = useState('');
+  const [orden, setOrden] = useState({ campo: 'fecha', asc: false });
+  const [ordenCombos, setOrdenCombos] = useState({ campo: 'fecha', asc: false });
+  const [paginacion, setPaginacion] = useState({ pagina: 1, porPagina: 25 });
+  const [verGanancia, setVerGanancia] = useState(false);
+  const actual = pestana === 'combos' ? (puedeCombos ? 'combos' : 'listado') : (puedePresupuestos ? pestana : 'combos');
+  const irA = (valor) => { setPaginacion((prev) => ({ ...prev, pagina: 1 })); onPestana(valor); };
+  const filtrar = (cambios) => { setFiltros((prev) => ({ ...prev, ...cambios })); setPaginacion((prev) => ({ ...prev, pagina: 1 })); };
+
+  const todos = useMemo(() => presupuestos.map((p) => {
+    const fecha = new Date(p.fecha || p.fechaCreacion || 0);
+    const estado = acciones.estado(p);
+    return {
+      id: p.id, p, estado, fecha: Number.isNaN(fecha.getTime()) ? 0 : fecha.getTime(), dia: Number.isNaN(fecha.getTime()) ? '' : fechaISOLocal(fecha), numero: acciones.numero(p), cliente: textoSeguroTrim(p.clienteNombre, 'Sin cliente'),
+      total: Number(p.total || 0), espera: estado === 'enviado' ? diasEsperaPresupuesto(p) : 0,
+      campos: prepararCamposBusqueda([acciones.numero(p), String(parseInt(p.numero, 10) || ''), p.clienteNombre, p.whatsapp, p.notas, p.usuario, etiquetaEstadoPresupuesto(estado), ...(Array.isArray(p.items) ? p.items : []).map((x) => `${x?.descripcion || ''} ${x?.codigo || ''}`)])
+    };
+  }), [presupuestos, ventas]);
+  const hoy = new Date();
+  const periodo = {
+    '': ['', ''], hoy: [fechaISOLocal(hoy), fechaISOLocal(hoy)],
+    '7dias': [fechaISOLocal(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 6)), fechaISOLocal(hoy)],
+    mes: [fechaISOLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), fechaISOLocal(hoy)],
+    anterior: [fechaISOLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), fechaISOLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 0))],
+    libre: filtros.desde && filtros.hasta && filtros.desde > filtros.hasta ? [filtros.hasta, filtros.desde] : [filtros.desde, filtros.hasta]
+  }[filtros.periodo];
+  const [ini, fin] = periodo;
+  const delPeriodo = useMemo(() => todos.filter((x) => (!ini || x.dia >= ini) && (!fin || x.dia <= fin)), [todos, ini, fin]);
+  const suma = (lista) => lista.reduce((acc, x) => acc + x.total, 0);
+  const de = (...estados) => delPeriodo.filter((x) => estados.includes(x.estado));
+  const enviados = de('enviado');
+  const demorados = enviados.filter((x) => x.espera >= DIAS_SIN_RESPUESTA).length;
+  const cerrados = de('vendido', 'venta_finalizada', 'pendiente_entrega');
+  const ofrecidos = delPeriodo.length - de('borrador').length;
+  const ordenar = (filas, valores, o) => [...filas].sort((a, b) => { const va = valores[o.campo](a); const vb = valores[o.campo](b); const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es', { numeric: true, sensitivity: 'base' }); return (o.asc ? c : -c) || b.fecha - a.fecha; });
+  const lista = useMemo(() => {
+    const tokens = tokenizarBusquedaCompuesta(filtros.texto);
+    return ordenar(delPeriodo.filter((x) => (!filtros.estado || x.estado === filtros.estado) && (!tokens.length || coincidePreparado(x.campos, tokens))), { fecha: (x) => x.fecha, numero: (x) => x.numero, cliente: (x) => x.cliente, total: (x) => x.total }, orden);
+  }, [delPeriodo, filtros.texto, filtros.estado, orden]);
+  const listaCombos = useMemo(() => {
+    const tokens = tokenizarBusquedaCompuesta(textoCombos);
+    return ordenar(combos.map((c) => ({ id: c.id, c, titulo: textoSeguroTrim(c.titulo, 'Combo Especial'), fecha: new Date(c.fechaActualizacion || c.fechaCreacion || 0).getTime() || 0, total: totalCombo(c) }))
+      .filter((x) => !tokens.length || coincidePreparado(prepararCamposBusqueda([x.titulo, x.c.usuario, x.c.aclaraciones, ...(Array.isArray(x.c.items) ? x.c.items : []).map((i) => `${i?.descripcion || ''} ${i?.codigo || ''}`)]), tokens)), { fecha: (x) => x.fecha, titulo: (x) => x.titulo, total: (x) => x.total }, ordenCombos);
+  }, [combos, textoCombos, ordenCombos]);
+  const pagina = obtenerPaginaLista(actual === 'combos' ? listaCombos : lista, paginacion.pagina, paginacion.porPagina);
+  const hayFiltros = Boolean(filtros.texto || filtros.estado || filtros.periodo);
+  const titulo = (campo, texto, clase = '', o = orden, poner = setOrden) => <th className={clase} aria-sort={o.campo === campo ? (o.asc ? 'ascending' : 'descending') : 'none'}><button type="button" className="sf-v-orden" onClick={() => { poner({ campo, asc: o.campo === campo ? !o.asc : !['fecha', 'total', 'numero'].includes(campo) }); setPaginacion((prev) => ({ ...prev, pagina: 1 })); }}>{texto}{o.campo === campo && (o.asc ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}</button></th>;
+  const celdaGanancia = (g) => <td className={`is-num ${g && g.ganancia < 0 ? 'is-resta' : ''}`}>{g && g.costo > 0 ? <><b>{formatearDinero(g.ganancia)}</b><small>{g.margen.toFixed(1).replace('.', ',')}%</small></> : <span className="sf-w-nota" title="Los productos no tienen costo cargado">Sin costo</span>}</td>;
+  const buscador = (valor, poner, texto) => <label className="sf-w-buscar"><Search size={16} /><input type="text" placeholder={texto} aria-label={texto} value={valor} onChange={(e) => poner(e.target.value)} />{valor && <button type="button" className="sf-v-limpiar" aria-label="Borrar la búsqueda" onClick={() => poner('')}><X size={14} /></button>}</label>;
+  const botonGanancia = esAdmin && <button type="button" className="sf-w-enlace" aria-pressed={verGanancia} onClick={() => setVerGanancia(!verGanancia)}>{verGanancia ? 'Ocultar ganancia' : 'Ver ganancia'}</button>;
+  const paginador = (total, entidad) => total > 0 && <SFPagination pagina={pagina.pagina} porPagina={paginacion.porPagina} total={total} entidad={entidad} onPaginaChange={(n) => setPaginacion((prev) => ({ ...prev, pagina: n }))} onPorPaginaChange={(porPagina) => setPaginacion({ pagina: 1, porPagina })} />;
+  const textoPeriodo = !ini && !fin ? 'Todo el historial' : ini === fin ? formatearFechaInputLocal(ini) : `${ini ? `Desde ${formatearFechaInputLocal(ini)} ` : ''}${fin ? `hasta ${formatearFechaInputLocal(fin)}` : ''}`.trim();
+  const exportar = (tipo) => acciones.exportar(tipo, { periodo: textoPeriodo, filas: lista.map((x) => ({ fecha: new Date(x.fecha), numero: x.numero, cliente: x.cliente, items: Array.isArray(x.p.items) ? x.p.items.length : 0, usuario: textoSeguroTrim(x.p.usuario, ''), estado: etiquetaEstadoPresupuesto(x.estado), total: x.total })) });
+
+  return (
+    <div className="sf-w sf-v sf-pr print:hidden">
+      <EncabezadoSF titulo="Presupuestos" pestanas={<PestanasSF valor={actual} onChange={irA} etiqueta="Presupuestos y combos" opciones={[...(puedePresupuestos ? [{ valor: 'listado', texto: 'Presupuestos' }] : []), ...(puedeCombos ? [{ valor: 'combos', texto: 'Combos' }] : []), ...(puedePresupuestos ? [{ valor: 'pendientes_entrega', texto: 'Entregas parciales', cantidad: entregas.length }] : [])]} />}>
+        {actual === 'listado' && <MenuFilaSF texto="Descargar" icono={Download}>
+          <button type="button" role="menuitem" disabled={!lista.length} onClick={() => exportar('pdf')}><FileDown size={16} /> PDF</button>
+          <button type="button" role="menuitem" disabled={!lista.length} onClick={() => exportar('excel')}><FileText size={16} /> Excel</button>
+        </MenuFilaSF>}
+        {actual === 'combos' ? <button type="button" className="sf-w-btn is-primary" onClick={acciones.nuevoCombo}><Plus size={16} /> Nuevo combo</button> : <button type="button" className="sf-w-btn is-primary" onClick={acciones.nuevo}><Plus size={16} /> Nuevo presupuesto</button>}
+      </EncabezadoSF>
+
+      {actual === 'listado' && <>
+        <TotalesSF items={[
+          { etiqueta: 'Presupuestado', valor: formatearDinero(suma(delPeriodo)), nota: `${delPeriodo.length} ${delPeriodo.length === 1 ? 'presupuesto' : 'presupuestos'}` },
+          { etiqueta: 'Esperando respuesta', valor: formatearDinero(suma(enviados)), nota: demorados ? `${demorados} ${demorados === 1 ? 'lleva' : 'llevan'} más de ${DIAS_SIN_RESPUESTA} días` : `${enviados.length} ${enviados.length === 1 ? 'enviado' : 'enviados'}` },
+          { etiqueta: 'Aprobado, falta vender', valor: formatearDinero(suma(de('aprobado'))), nota: `${de('aprobado').length} ${de('aprobado').length === 1 ? 'presupuesto' : 'presupuestos'}` },
+          { etiqueta: 'Vendido o entregado', valor: formatearDinero(suma(cerrados)), nota: ofrecidos > 0 ? `${cerrados.length} de ${ofrecidos} ofrecidos (${Math.round((cerrados.length / ofrecidos) * 100)}%)` : '' }
+        ]} />
+        <section className="sf-w-panel is-lista">
+          <div className="sf-w-barra">
+            {buscador(filtros.texto, (texto) => filtrar({ texto }), 'Buscar por cliente, número o producto')}
+            <select aria-label="Período" value={filtros.periodo} onChange={(e) => filtrar({ periodo: e.target.value, ...(e.target.value === 'libre' && !filtros.desde ? { desde: fechaISOLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: fechaISOLocal(hoy) } : {}) })}>
+              <option value="">Todas las fechas</option><option value="hoy">Hoy</option><option value="7dias">Últimos 7 días</option><option value="mes">Este mes</option><option value="anterior">Mes pasado</option><option value="libre">Elegir fechas</option>
+            </select>
+            {filtros.periodo === 'libre' && <><input type="date" className="sf-sales-date-input" aria-label="Desde" value={filtros.desde} onChange={(e) => filtrar({ desde: e.target.value })} /><input type="date" className="sf-sales-date-input" aria-label="Hasta" value={filtros.hasta} onChange={(e) => filtrar({ hasta: e.target.value })} /></>}
+            {hayFiltros && <button type="button" className="sf-w-enlace" onClick={() => filtrar(FILTROS_PRESUPUESTOS_VACIOS)}>Quitar filtros</button>}
+            {botonGanancia}
+            <span className="sf-w-nota sf-v-cuenta">{lista.length} {lista.length === 1 ? 'presupuesto' : 'presupuestos'}{hayFiltros ? ` · ${formatearDinero(suma(lista))}` : ''}</span>
+          </div>
+          {delPeriodo.length > 0 && <div className="sf-v-metodos" role="group" aria-label="Estado">
+            {GRUPOS_PRESUPUESTO.map(([clave, texto, color]) => { const n = de(clave).length; return (n > 0 || filtros.estado === clave) && <button key={clave} type="button" style={{ '--pay': color, '--pay-bg': '#f3f3f3' }} aria-pressed={filtros.estado === clave} onClick={() => filtrar({ estado: filtros.estado === clave ? '' : clave })}><i className="sf-pay-dot" aria-hidden="true" /><span>{texto}</span><b>{n}</b></button>; })}
+          </div>}
+          <div className="sf-w-scroll">
+            {!lista.length ? <p className="sf-w-vacio">{hayFiltros ? 'Ningún presupuesto coincide con lo que buscás.' : 'Todavía no hay presupuestos. Tocá «Nuevo presupuesto» para hacer el primero.'}</p> : (
+              <table className="sf-w-tabla">
+                <thead><tr>{titulo('numero', 'Número')}{titulo('fecha', 'Fecha')}{titulo('cliente', 'Cliente', 'sf-v-cliente')}<th>Estado</th>{titulo('total', 'Total', 'is-num')}{esAdmin && verGanancia && <th className="is-num">Ganancia</th>}<th aria-label="Acciones" /></tr></thead>
+                <tbody>{pagina.items.map((x) => {
+                  const { p, estado } = x;
+                  const venta = ventas.get(p.id);
+                  const ver = () => acciones.ver(p);
+                  return (
+                    <tr key={p.id} onDoubleClick={(e) => { if (e.target.closest('button')) return; e.preventDefault(); ver(); }}>
+                      <td className="is-corta">{x.numero}</td>
+                      <td className="is-corta">{x.fecha ? formatearFecha(new Date(x.fecha)) : '—'}</td>
+                      <td className="sf-v-cliente"><span title={x.cliente}>{x.cliente}</span><small title={(Array.isArray(p.items) ? p.items : []).map((i) => `${formatearCantidad(i?.cantidad)} × ${i?.descripcion || ''}`).join('\n')}>{resumenItemsTexto(p.items)}</small></td>
+                      <td className="is-corta"><span className={`sf-w-tag ${TONOS_PRESUPUESTO[estado] || ''}`}>{etiquetaEstadoPresupuesto(estado)}</span>{x.espera >= DIAS_SIN_RESPUESTA && <small className="is-alerta">Hace {x.espera} días</small>}{venta && <small>Venta {textoSeguroTrim(venta.detallesPago?.numeroComprobante, '')}</small>}</td>
+                      <td className="is-num"><b>{formatearDinero(x.total)}</b></td>
+                      {esAdmin && verGanancia && celdaGanancia(ganancias[p.id])}
+                      <td className="is-acc">
+                        <button type="button" data-en-menu="" className="sf-w-btn is-fila" onClick={ver}>Ver</button>
+                        <MenuFilaSF>
+                          <button type="button" role="menuitem" onClick={ver}><Eye size={16} /> Ver presupuesto</button>
+                          <button type="button" role="menuitem" onClick={() => acciones.editar(p)}><Pencil size={16} /> Editar</button>
+                          <button type="button" role="menuitem" onClick={() => acciones.duplicar(p)}><Copy size={16} /> Duplicar</button>
+                          <button type="button" role="menuitem" onClick={() => acciones.pdf(p)}><FileDown size={16} /> Ver PDF o imprimir</button>
+                          <button type="button" role="menuitem" onClick={() => acciones.whatsapp(p)}><Send size={16} /> Enviar por WhatsApp</button>
+                          {venta ? <button type="button" role="menuitem" onClick={() => acciones.verVenta(venta)}><Eye size={16} /> Ver la venta</button> : puedeVender && <button type="button" role="menuitem" onClick={() => acciones.vender(p)}><ShoppingCart size={16} /> Convertir en venta</button>}
+                          <button type="button" role="menuitem" onClick={() => acciones.remitoR(p)}><Truck size={16} /> Generar Remito R</button>
+                          {!venta && ['borrador', 'enviado', 'aprobado', 'rechazado'].includes(estado) && <>
+                            {estado !== 'enviado' && <button type="button" role="menuitem" onClick={() => acciones.cambiarEstado(p.id, 'enviado')}><Clock size={16} /> Marcar como enviado</button>}
+                            {estado !== 'aprobado' && <button type="button" role="menuitem" onClick={() => acciones.cambiarEstado(p.id, 'aprobado')}><CheckCircle size={16} /> Marcar como aprobado</button>}
+                            {estado !== 'rechazado' && <button type="button" role="menuitem" onClick={() => acciones.cambiarEstado(p.id, 'rechazado')}><XCircle size={16} /> Marcar como rechazado</button>}
+                          </>}
+                          {esAdmin && <button type="button" role="menuitem" className="is-peligro" onClick={() => acciones.eliminar(p.id)}><Trash2 size={16} /> Eliminar</button>}
+                        </MenuFilaSF>
+                      </td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            )}
+          </div>
+          {paginador(lista.length, 'presupuestos')}
+        </section>
+      </>}
+
+      {actual === 'combos' && <section className="sf-w-panel is-lista">
+        <div className="sf-w-barra">
+          {buscador(textoCombos, (texto) => { setTextoCombos(texto); setPaginacion((prev) => ({ ...prev, pagina: 1 })); }, 'Buscar por nombre o producto')}
+          {botonGanancia}
+          <span className="sf-w-nota sf-v-cuenta">{listaCombos.length} {listaCombos.length === 1 ? 'combo' : 'combos'}</span>
+        </div>
+        <div className="sf-w-scroll">
+          {!listaCombos.length ? <p className="sf-w-vacio">{combos.length ? 'Ningún combo coincide con lo que buscás.' : 'Todavía no hay combos. Tocá «Nuevo combo» para armar el primero.'}</p> : (
+            <table className="sf-w-tabla">
+              <thead><tr>{titulo('titulo', 'Combo', 'sf-v-cliente', ordenCombos, setOrdenCombos)}{titulo('fecha', 'Actualizado', '', ordenCombos, setOrdenCombos)}<th>Precio en el PDF</th>{titulo('total', 'Total', 'is-num', ordenCombos, setOrdenCombos)}{esAdmin && verGanancia && <th className="is-num">Ganancia</th>}<th aria-label="Acciones" /></tr></thead>
+              <tbody>{pagina.items.map(({ c, titulo: nombre, fecha, total }) => (
+                <tr key={c.id} onDoubleClick={(e) => { if (e.target.closest('button')) return; e.preventDefault(); acciones.editarCombo(c); }}>
+                  <td className="sf-v-cliente"><span title={nombre}>{nombre}</span><small title={(Array.isArray(c.items) ? c.items : []).map((i) => `${formatearCantidad(i?.cantidad)} × ${i?.descripcion || ''}`).join('\n')}>{resumenItemsTexto(c.items)}</small></td>
+                  <td className="is-corta">{fecha ? formatearFecha(new Date(fecha)) : '—'}</td>
+                  <td className="is-corta">{c.mostrarPrecioPorItem !== false ? 'Por producto' : 'Solo el total'}</td>
+                  <td className="is-num"><b>{formatearDinero(total)}</b></td>
+                  {esAdmin && verGanancia && celdaGanancia(gananciasCombo[c.id])}
+                  <td className="is-acc">
+                    <button type="button" data-en-menu="" className="sf-w-btn is-fila" onClick={() => acciones.editarCombo(c)}>Editar</button>
+                    <MenuFilaSF>
+                      <button type="button" role="menuitem" onClick={() => acciones.editarCombo(c)}><Pencil size={16} /> Editar</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.duplicarCombo(c)}><Copy size={16} /> Duplicar</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.pdfCombo(c)}><FileDown size={16} /> Ver PDF o imprimir</button>
+                      {puedePresupuestos && <button type="button" role="menuitem" onClick={() => acciones.comboAPresupuesto(c)}><FileText size={16} /> Pasar a presupuesto</button>}
+                      {puedeVender && <button type="button" role="menuitem" onClick={() => acciones.venderCombo(c)}><ShoppingCart size={16} /> Convertir en venta</button>}
+                      {esAdmin && <button type="button" role="menuitem" className="is-peligro" onClick={() => acciones.eliminarCombo(c.id)}><Trash2 size={16} /> Eliminar</button>}
+                    </MenuFilaSF>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
+        {paginador(listaCombos.length, 'combos')}
+      </section>}
+
+      {actual === 'pendientes_entrega' && <section className="sf-w-panel is-lista">
+        <div className="sf-w-scroll">
+          {!entregas.length ? <p className="sf-w-vacio">No hay presupuestos con entregas a medias.</p> : (
+            <table className="sf-w-tabla">
+              <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th className="sf-v-cliente">Falta entregar</th><th className="is-num">Unidades</th><th aria-label="Acciones" /></tr></thead>
+              <tbody>{entregas.map(({ presupuesto: p, entrega }) => (
+                <tr key={p.id} onDoubleClick={(e) => { if (e.target.closest('button')) return; e.preventDefault(); acciones.verFaltante(p, entrega); }}>
+                  <td className="is-corta">{acciones.numero(p)}</td>
+                  <td className="is-corta">{formatearFecha(p.fecha)}</td>
+                  <td className="sf-pr-nombre">{textoSeguroTrim(p.clienteNombre, 'Sin cliente')}</td>
+                  <td className="sf-v-cliente"><span title={entrega.pendientes.map((i) => `${formatearCantidad(i.pendienteEntrega)} × ${i.descripcion}`).join('\n')}>{entrega.pendientes.map((i) => `${formatearCantidad(i.pendienteEntrega)} × ${i.descripcion}`).join(', ') || '—'}</span></td>
+                  <td className="is-num"><b>{formatearCantidad(entrega.totalPendiente)}</b></td>
+                  <td className="is-acc">
+                    <button type="button" data-en-menu="" className="sf-w-btn is-fila" onClick={() => acciones.terminarEntrega(p)}>Entregar</button>
+                    <MenuFilaSF>
+                      <button type="button" role="menuitem" onClick={() => acciones.terminarEntrega(p)}><Truck size={16} /> Entregar lo que falta</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.verFaltante(p, entrega)}><Eye size={16} /> Ver lo que falta</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.pdfFaltante(p, entrega)}><FileDown size={16} /> Descargar PDF</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.ver(p)}><FileText size={16} /> Ver presupuesto</button>
+                      <button type="button" role="menuitem" onClick={() => acciones.cuentaCliente(p)}><Users size={16} /> Cuenta del cliente</button>
+                    </MenuFilaSF>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
+      </section>}
+    </div>
+  );
+};
+// El presupuesto completo en una ventana, con todo lo que se puede hacer con él.
+const FichaPresupuesto = ({ p, estado, venta, resumen, ganancia, esAdmin, puedeVender, acciones }) => {
+  const items = Array.isArray(p.items) ? p.items : [];
+  const conDescuento = items.some((i) => parseNumeroBasico(i?.descuento) > 0);
+  const fijo = venta || !['borrador', 'enviado', 'aprobado', 'rechazado'].includes(estado);
+  return (
+    <div className="sf-w sf-pr-ficha">
+      <div className="sf-pr-cab">
+        <div><strong>{textoSeguroTrim(p.clienteNombre, 'Sin cliente')}</strong><span>{[formatearFecha(p.fecha), p.whatsapp, p.usuario && `Hecho por ${p.usuario}`].filter(Boolean).join(' · ')}</span></div>
+        {fijo ? <span className={`sf-w-tag ${TONOS_PRESUPUESTO[estado] || ''}`}>{etiquetaEstadoPresupuesto(estado)}{venta ? ` · Venta ${textoSeguroTrim(venta.detallesPago?.numeroComprobante, '')}` : ''}</span>
+          : <div className="sf-pvw-seg" role="group" aria-label="Estado">{['borrador', 'enviado', 'aprobado', 'rechazado'].map((e) => <button key={e} type="button" aria-pressed={estado === e} className={estado === e ? 'is-active' : ''} onClick={() => estado !== e && acciones.cambiarEstado(p.id, e)}>{etiquetaEstadoPresupuesto(e)}</button>)}</div>}
+      </div>
+      <div className="sf-pr-items">
+        <table className="sf-w-tabla">
+          <thead><tr><th>Código</th><th>Producto</th><th className="is-num">Cantidad</th><th className="is-num">Precio</th>{conDescuento && <th className="is-num">Desc.</th>}<th className="is-num">Total</th></tr></thead>
+          <tbody>{items.map((i, n) => { const bruto = (parseNumeroBasico(i?.cantidad) || 0) * (parseNumeroBasico(i?.precio) || 0); const dto = Math.min(100, Math.max(0, parseNumeroBasico(i?.descuento) || 0)); return <tr key={`${i?.id ?? ''}-${n}`}><td className="is-corta">{i?.codigo || '—'}</td><td>{i?.descripcion}</td><td className="is-num">{formatearCantidad(i?.cantidad)} {i?.unidad || ''}</td><td className="is-num">{formatearDinero(i?.precio)}</td>{conDescuento && <td className="is-num">{dto ? `${formatearCantidad(dto)}%` : '—'}</td>}<td className="is-num"><b>{formatearDinero(bruto * (1 - dto / 100))}</b></td></tr>; })}</tbody>
+        </table>
+      </div>
+      <div className="sf-pr-resumen">
+        <p>{textoSeguroTrim(p.notas, '')}</p>
+        <dl>
+          {resumen.descuentoGeneralMonto > 0.009 && <><div><dt>Subtotal</dt><dd>{formatearDinero(resumen.subtotalConDescuentos)}</dd></div><div><dt>Descuento {formatearCantidad(resumen.descuentoGeneralPct)}%</dt><dd>− {formatearDinero(resumen.descuentoGeneralMonto)}</dd></div></>}
+          {esAdmin && ganancia?.costo > 0 && <div><dt>Ganancia estimada</dt><dd>{formatearDinero(ganancia.ganancia)} ({ganancia.margen.toFixed(1).replace('.', ',')}%)</dd></div>}
+          <div className="is-total"><dt>Total</dt><dd>{formatearDinero(p.total)}</dd></div>
+        </dl>
+      </div>
+      <div className="sf-pr-pie">
+        <MenuFilaSF texto="Más">
+          <button type="button" role="menuitem" onClick={() => acciones.duplicar(p)}><Copy size={16} /> Duplicar</button>
+          <button type="button" role="menuitem" onClick={() => acciones.remitoR(p)}><Truck size={16} /> Generar Remito R</button>
+          <button type="button" role="menuitem" onClick={() => acciones.pedido(p)}><FileSpreadsheet size={16} /> Convertir en pedido de compra</button>
+          <button type="button" role="menuitem" onClick={() => acciones.pedidosProveedor(p)}><Download size={16} /> Pedidos por proveedor</button>
+          {esAdmin && <button type="button" role="menuitem" onClick={() => acciones.costos(p)}><BarChart2 size={16} /> Analizar costos</button>}
+          {esAdmin && <button type="button" role="menuitem" className="is-peligro" onClick={() => acciones.eliminar(p.id)}><Trash2 size={16} /> Eliminar</button>}
+        </MenuFilaSF>
+        <span />
+        <button type="button" className="sf-w-btn" onClick={() => acciones.whatsapp(p)}><Send size={16} /> WhatsApp</button>
+        <button type="button" className="sf-w-btn" onClick={() => acciones.pdf(p)}><Printer size={16} /> PDF</button>
+        <button type="button" className="sf-w-btn" onClick={() => acciones.editar(p)}><Pencil size={16} /> Editar</button>
+        {venta ? <button type="button" className="sf-w-btn is-primary" onClick={() => acciones.verVenta(venta)}>Ver la venta</button> : puedeVender && <button type="button" className="sf-w-btn is-primary" onClick={() => acciones.vender(p)}><ShoppingCart size={16} /> Convertir en venta</button>}
+      </div>
+    </div>
+  );
+};
+// Un importe grande entra siempre en un renglón: cuanto más largo, más chica la letra.
+const MontoMovil = ({ children, maximo = 40, margen = 40 }) => {
+  const largo = String(children).length;
+  return <b style={{ fontSize: `min(${maximo}px, calc((min(100vw, 560px) - ${margen}px) / ${(largo * 0.58).toFixed(2)}))`, whiteSpace: 'nowrap' }}>{children}</b>;
+};
+const EditorCompraMovil = ({ item = null, onGuardar, onQuitar, onCerrar }) => {
+  const [v, setV] = useState({ descripcion: item?.descripcion || '', cantidad: item ? String(item.cantidad ?? '') : '1', costo: item ? String(item.costoFacturaBruto ?? item.costoPesos ?? '') : '', descuento: String(item?.descuento || ''), iva: item ? String(item.iva || '') : '21' });
+  const poner = (campo) => (valor) => setV((prev) => ({ ...prev, [campo]: valor }));
+  const valido = v.descripcion.trim() && parseNumeroBasico(v.cantidad) > 0 && parseNumeroBasico(v.costo) > 0;
+  // Va fuera del área que se desplaza: en iPhone, adentro, la barra de abajo la tapaba.
+  return createPortal((
+    <div className="sf-m-velo is-abajo" role="dialog" aria-modal="true" aria-label={item?.descripcion || 'Producto que no está en el inventario'} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <form className="sf-m-dialogo" onSubmit={(e) => { e.preventDefault(); if (valido) onGuardar(v); }}>
+        <h2>{item ? item.descripcion : 'Producto nuevo'}</h2>
+        {!item && <label className="sf-m-campo-txt">Descripción<input type="text" autoComplete="off" value={v.descripcion} onChange={(e) => poner('descripcion')(e.target.value)} /></label>}
+        <div className="sf-m-dos">
+          <label className="sf-m-campo-txt">Cantidad{item?.unidad ? ` (${item.unidad})` : ''}<NumeroMovil valor={v.cantidad} onCambio={poner('cantidad')} /></label>
+          <label className="sf-m-campo-txt">Costo c/u<NumeroMovil placeholder="0,00" valor={v.costo} onCambio={poner('costo')} /></label>
+          <label className="sf-m-campo-txt">Descuento %<NumeroMovil placeholder="0" valor={v.descuento} onCambio={poner('descuento')} /></label>
+          <label className="sf-m-campo-txt">IVA<select value={v.iva} onChange={(e) => poner('iva')(e.target.value)}><option value="">No</option><option value="21">21%</option><option value="10.5">10,5%</option><option value="exento">Exento</option></select></label>
+        </div>
+        <div><button type="button" className="sf-m-btn is-suave is-mal" onClick={onQuitar}>{item ? <><Trash2 size={18} /> Quitar</> : 'Cancelar'}</button><button type="submit" className="sf-m-btn" disabled={!valido}>Listo</button></div>
+      </form>
+    </div>
+  ), document.querySelector('.sf-m') || document.body);
 };
 const MEDIOS_MOVIL = [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['tarjeta_debito', 'Débito'], ['tarjeta_credito', 'Crédito'], ['cuenta_corriente', 'Cuenta corriente']];
 const CLAVE_VENTA_MOVIL = 'seniorflow-app-venta';
 const CLAVE_PRESUPUESTO_MOVIL = 'seniorflow-app-presupuesto';
+const CLAVE_COMPRA_MOVIL = 'seniorflow-app-compra';
 
-const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo, puede, acciones, dialogo, onResolverDialogo, sinInternet, eventoInstalar }) => {
+// Estilos de la computadora. La app los usa solo para armar las hojas PDF iguales.
+const CSS_SISTEMA = `
+        .sf-app-shell table thead th {
+          white-space: nowrap;
+          vertical-align: middle;
+          line-height: 1.15;
+        }
+        .sf-app-shell table thead {
+          min-height: 2.5rem;
+        }
+        .sf-app-shell table td,
+        .sf-app-shell table th {
+          vertical-align: middle;
+        }
+        .sf-modal-fullscreen {
+          height: min(calc(96*var(--sf-1vh,1vh)), calc(calc(100*var(--sf-1vh,1vh)) - 1.5rem));
+        }
+        .sf-modal-fullscreen .sf-modal-body {
+          min-height: 0;
+        }
+        .sf-app-shell label {
+          line-height: 1.2;
+        }
+        .sf-app-shell .card {
+          position: relative;
+          background: #fff;
+          border: 1px solid #e5e7eb;
+          border-radius: 1rem;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+        }
+        .sf-app-shell .btn {
+          min-height: 42px;
+          border: 1px solid transparent;
+          border-radius: .75rem;
+          padding: .65rem 1rem;
+          font-size: 14px;
+          line-height: 1.25rem;
+          cursor: pointer;
+          user-select: none;
+        }
+        .sf-app-shell .btn-sm {
+          min-height: 36px;
+          padding: .5rem .75rem;
+          font-size: 12px;
+        }
+        .sf-app-shell .btn-primary {
+          background: #4f46e5;
+          color: #fff;
+          border-color: #4f46e5;
+          box-shadow: 0 4px 10px rgba(79, 70, 229, .18);
+        }
+        .sf-app-shell .btn-primary:hover { background: #4338ca; border-color: #4338ca; }
+        .sf-app-shell .btn-secondary {
+          background: #fff;
+          color: #475569;
+          border-color: #dbe3ef;
+        }
+        .sf-app-shell .btn-secondary:hover { background: #f8fafc; border-color: #cbd5e1; }
+        .sf-app-shell .btn-ghost { background: transparent; color: #475569; }
+        .sf-app-shell .btn-danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+        .sf-app-shell .btn-soft { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+        .sf-app-shell .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+        .sf-app-shell .label {
+          display: block;
+          color: #475569;
+          font-size: 12px;
+          font-weight: 900;
+          line-height: 1.1;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+        .sf-app-shell .input {
+          width: 100%;
+          border: 1px solid #dbe3ef;
+          border-radius: .75rem;
+          background: #fff;
+          color: #0f172a;
+          padding: .65rem .75rem;
+          font-size: 14px;
+          font-weight: 700;
+          outline: none;
+        }
+        .sf-app-shell .input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, .18); }
+        .sf-punto-venta-items { height: clamp(220px, calc(38*var(--sf-1vh,1vh)), 430px); }
+        @media (max-width: 640px) { .sf-punto-venta-items { height: min(calc(40*var(--sf-1vh,1vh)), 340px); } }
+
+        /* Sistema visual empresarial */
+        .sf-enterprise-shell { --sf-navy:#071d41; --sf-navy-2:#102d5a; --sf-blue:#1769d5; --sf-green:#079669; --sf-border:#e3e9f2; --sf-bg:#f5f7fb; }
+        .sf-enterprise-shell { background:var(--sf-bg) !important; color:#17233c; }
+        .sf-enterprise-shell .sf-main { background:radial-gradient(circle at 88% 0%,rgba(47,120,213,.055),transparent 30rem),linear-gradient(180deg,#f7f9fc 0%,#f3f6fa 100%); }
+        .sf-enterprise-shell .sf-sidebar { background:linear-gradient(180deg,var(--sf-navy),#061633); color:#dbe7f7; }
+        .sf-enterprise-shell .sf-sidebar button { color:#cbd8eb; border:1px solid transparent; transition:background .18s ease,color .18s ease; }
+        .sf-enterprise-shell .sf-sidebar button:hover { background:rgba(255,255,255,.08); color:#fff; }
+        .sf-enterprise-shell .sf-sidebar button.sf-nav-active { background:linear-gradient(90deg,rgba(35,105,190,.72),rgba(35,105,190,.34)); color:#fff; box-shadow:inset 3px 0 #43c6a0; }
+        .sf-enterprise-shell .sf-topbar { background:rgba(255,255,255,.94); border-bottom:1px solid var(--sf-border); box-shadow:0 1px 10px rgba(15,34,67,.04); }
+        .sf-enterprise-shell .card { border-color:var(--sf-border); border-radius:1rem; box-shadow:0 2px 8px rgba(15,34,67,.045); }
+        .sf-enterprise-shell .card:hover { box-shadow:0 6px 18px rgba(15,34,67,.08); }
+        .sf-enterprise-shell table thead { background:#f7f9fc; }
+        .sf-enterprise-shell table thead th { color:#61708a; font-size:12px; letter-spacing:.055em; text-transform:uppercase; border-bottom:1px solid var(--sf-border); }
+        .sf-enterprise-shell table tbody tr { border-color:#edf1f6; }
+        .sf-enterprise-shell table tbody tr:hover { background:#f7fbff; }
+        .sf-enterprise-shell .btn-primary { background:var(--sf-green); border-color:var(--sf-green); box-shadow:0 4px 10px rgba(7,150,105,.16); }
+        .sf-enterprise-shell .btn-primary:hover { background:#07815c; border-color:#07815c; }
+        .sf-enterprise-shell .btn-secondary { border-color:#d6dfeb; color:#33445e; }
+        .sf-enterprise-shell .btn-soft { background:#edf4ff; border-color:#cfe0fb; color:#1459b8; }
+        .sf-enterprise-shell .sf-modal-overlay { background:rgba(4,17,39,.56); backdrop-filter:blur(5px); }
+        .sf-enterprise-shell .sf-modal-overlay { z-index:100 !important; }
+        .sf-enterprise-shell .sf-modal-panel { border:1px solid #e1e8f2; border-radius:1.15rem; box-shadow:0 24px 70px rgba(3,19,45,.28); }
+        .sf-enterprise-shell .sf-modal-panel > div:first-child { background:#fff; border-bottom-color:#edf1f6; padding:1rem 1.25rem; }
+        .sf-enterprise-shell .sf-modal-panel h2 { color:#17233c; font-weight:900; letter-spacing:-.02em; }
+        .sf-enterprise-shell input, .sf-enterprise-shell select, .sf-enterprise-shell textarea { border-color:#dbe3ee; }
+        .sf-enterprise-shell input:focus, .sf-enterprise-shell select:focus, .sf-enterprise-shell textarea:focus { border-color:#2f78d5; box-shadow:0 0 0 3px rgba(47,120,213,.13); }
+        .sf-enterprise-shell .sf-main { scrollbar-color:#c8d3e3 transparent; }
+        .sf-enterprise-shell button.bg-blue-600, .sf-enterprise-shell button.bg-emerald-600, .sf-enterprise-shell button.bg-green-600, .sf-enterprise-shell button.bg-indigo-600, .sf-enterprise-shell button.bg-purple-600, .sf-enterprise-shell button.bg-violet-600, .sf-enterprise-shell button.bg-teal-600, .sf-enterprise-shell button.bg-sky-600, .sf-enterprise-shell button.bg-orange-600, .sf-enterprise-shell button.bg-rose-600 { border-radius:.65rem; font-weight:900; box-shadow:0 2px 6px rgba(15,34,67,.08); }
+        .sf-enterprise-shell button.bg-blue-600, .sf-enterprise-shell button.bg-indigo-600 { background:#1769d5; }
+        .sf-enterprise-shell button.bg-blue-600:hover, .sf-enterprise-shell button.bg-indigo-600:hover { background:#1257b3; }
+        .sf-enterprise-shell button.bg-green-600, .sf-enterprise-shell button.bg-emerald-600 { background:#079669; }
+        .sf-enterprise-shell button.bg-green-600:hover, .sf-enterprise-shell button.bg-emerald-600:hover { background:#07815c; }
+        .sf-enterprise-shell button.bg-purple-600, .sf-enterprise-shell button.bg-violet-600 { background:#6546d9; }
+        .sf-enterprise-shell button.bg-purple-600:hover, .sf-enterprise-shell button.bg-violet-600:hover { background:#5638c3; }
+        .sf-enterprise-shell button.bg-red-600, .sf-enterprise-shell button.bg-rose-600 { background:#d64545; }
+        .sf-enterprise-shell .badge { border-radius:999px; font-weight:900; letter-spacing:.02em; }
+        .sf-enterprise-shell .table-container { border:1px solid var(--sf-border); border-radius:1rem; box-shadow:0 2px 8px rgba(15,34,67,.04); background:#fff; }
+        .sf-enterprise-shell .table-container table { background:#fff; }
+        .sf-enterprise-shell .sf-main h1 { color:#142441; letter-spacing:-.035em; }
+        .sf-enterprise-shell .sf-main h2 { color:#172844; letter-spacing:-.025em; }
+        .sf-enterprise-shell .sf-main h3 { color:#1d2e49; }
+        .sf-enterprise-shell .sf-main > section, .sf-enterprise-shell .sf-main > .card { border-color:var(--sf-border); }
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-xl,
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-2xl,
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-3xl { border-color:var(--sf-border); box-shadow:0 2px 8px rgba(15,34,67,.045); }
+        .sf-enterprise-shell .sf-main .bg-gray-50.border,
+        .sf-enterprise-shell .sf-main .bg-slate-50.border { border-color:#e2e9f2; }
+        .sf-enterprise-shell .sf-main .bg-slate-900 { background:#10284f; }
+        .sf-enterprise-shell .sf-main .bg-gray-900 { background:#152b50; }
+        .sf-enterprise-shell .sf-main .text-gray-900, .sf-enterprise-shell .sf-main .text-slate-900 { color:#172844; }
+        .sf-enterprise-shell .sf-main .text-gray-700, .sf-enterprise-shell .sf-main .text-slate-700 { color:#40516b; }
+        .sf-enterprise-shell .sf-main .text-gray-500, .sf-enterprise-shell .sf-main .text-slate-500 { color:#718098; }
+        .sf-enterprise-shell .sf-main button[class*="rounded-xl"], .sf-enterprise-shell .sf-main button[class*="rounded-lg"] { transition:transform .16s ease,box-shadow .16s ease,background .16s ease; }
+        .sf-enterprise-shell .sf-main button[class*="rounded-xl"]:hover, .sf-enterprise-shell .sf-main button[class*="rounded-lg"]:hover { box-shadow:0 3px 9px rgba(15,34,67,.09); }
+        .sf-enterprise-shell .sf-main .rounded-3xl { border-radius:1.15rem; }
+        .sf-enterprise-shell .sf-main .rounded-2xl { border-radius:1rem; }
+        .sf-enterprise-shell .sf-main .rounded-xl { border-radius:.75rem; }
+        .sf-enterprise-shell .sf-main label.block { color:#53637b; }
+        .sf-enterprise-shell .sf-main .uppercase { letter-spacing:.055em; }
+        .sf-enterprise-shell .sf-main .shadow-sm { box-shadow:0 2px 8px rgba(15,34,67,.05); }
+        .sf-enterprise-shell .sf-main .shadow-md, .sf-enterprise-shell .sf-main .shadow-lg { box-shadow:0 8px 22px rgba(15,34,67,.09); }
+        .sf-enterprise-shell .sf-stat-card { min-height:112px; border-color:#e0e8f2; box-shadow:0 3px 12px rgba(15,34,67,.055); }
+        .sf-enterprise-shell .sf-stat-card p:first-child { color:#687991; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.055em; }
+        .sf-enterprise-shell .sf-stat-card h3 { color:#142441; font-size:28px; letter-spacing:-.035em; }
+        .sf-enterprise-shell .sf-module-page > div:first-child { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.06); }
+        .sf-enterprise-shell .sf-module-sales > div:first-child, .sf-enterprise-shell .sf-module-inventory > div:first-child { background:linear-gradient(135deg,#fff 0%,#f7fbff 100%); border-left:4px solid #1769d5; padding-left:16px; }
+        .sf-enterprise-shell .sf-module-sales > div:first-child h2, .sf-enterprise-shell .sf-module-inventory > div:first-child h2 { font-size:20px; font-weight:900; }
+        .sf-enterprise-shell .sf-module-sales > div:nth-child(3), .sf-enterprise-shell .sf-module-inventory > div:nth-child(2) { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.045); }
+        .sf-enterprise-shell .sf-module-sales table tbody td, .sf-enterprise-shell .sf-module-inventory table tbody td { color:#3d4f68; }
+        .sf-enterprise-shell .sf-sales-hero { background:linear-gradient(135deg,#ffffff 0%,#f3fbf8 100%); border:1px solid #d8ece5; border-left:4px solid #079669; }
+        .sf-enterprise-shell .sf-sales-hero > div:first-child > div:first-child { background:#079669; box-shadow:0 8px 20px rgba(7,150,105,.2); }
+        .sf-enterprise-shell .sf-inventory-hero { background:linear-gradient(135deg,#fff 0%,#f3f8ff 100%); border:1px solid #d8e5f5; border-left:4px solid #1769d5; }
+        .sf-enterprise-shell .sf-inventory-hero > div:first-child > div:first-child { background:#1769d5; box-shadow:0 8px 20px rgba(23,105,213,.18); }
+        .sf-enterprise-shell .sf-clients-hero { background:linear-gradient(135deg,#fff 0%,#f8f5ff 100%); border-color:#e3daf9; border-left:4px solid #6546d9; }
+        .sf-enterprise-shell .sf-sales-filter { border-color:#dfe7f1; background:#fff; }
+        .sf-enterprise-shell .sf-sales-table { border-color:#dfe7f1; }
+        .sf-enterprise-shell .sf-sales-table thead { background:#f6f8fc; }
+        .sf-enterprise-shell .sf-sales-table tbody tr:hover { background:#f3fbf8; }
+        .sf-enterprise-shell .sf-sales-side { position:sticky; top:88px; }
+        @media (max-width:1279px) { .sf-enterprise-shell .sf-sales-side { position:static; } }
+        /* Encabezados operativos: permanecen visibles mientras se consulta el listado. */
+        .sf-enterprise-shell .sf-screen-header { position:sticky; top:0; z-index:35; }
+        .sf-enterprise-shell .sf-main > .sf-screen-header,
+        .sf-enterprise-shell .sf-main > div > .sf-screen-header { box-shadow:0 5px 18px rgba(15,34,67,.10); }
+        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { position:sticky; top:0; z-index:35; }
+        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { background-clip:padding-box; }
+        /* Densidad operativa: menos espacios vacíos y más registros visibles. */
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body { padding:.75rem; }
+        .sf-enterprise-shell .sf-client-account-history { max-height:calc(calc(100*var(--sf-1vh,1vh)) - 23rem); min-height:14rem; }
+        .sf-enterprise-shell .sf-client-account-row { padding-top:.6rem; padding-bottom:.6rem; gap:.55rem; }
+        .sf-enterprise-shell .sf-client-account-row .mt-2 { margin-top:.4rem; }
+        .sf-enterprise-shell .sf-client-account-row .p-3 { padding:.55rem .7rem; }
+        .sf-enterprise-shell .sf-client-account-row .py-2 { padding-top:.35rem; padding-bottom:.35rem; }
+        .sf-enterprise-shell .sf-client-account-row .py-1\.5 { padding-top:.3rem; padding-bottom:.3rem; }
+        .sf-enterprise-shell .sf-main .p-5 { padding:1rem; }
+        .sf-enterprise-shell .sf-main .p-4 { padding:.875rem; }
+        .sf-enterprise-shell .sf-main .gap-4 { gap:.875rem; }
+        .sf-enterprise-shell .sf-main .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top:1rem; }
+        .sf-enterprise-shell .sf-module-inventory table thead { background:#10284f !important; }
+        .sf-enterprise-shell .sf-module-inventory table thead th { color:#eaf2ff !important; border-color:rgba(255,255,255,.12) !important; }
+        .sf-enterprise-shell .sf-module-inventory table thead button { color:#fff; }
+        .sf-enterprise-shell .sf-module-inventory table thead button:hover { color:#a7f3d0; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-modal-body { display:flex; overflow:hidden; padding:.75rem; }
+        .sf-enterprise-shell .sf-client-account-layout { display:flex; flex:1; min-height:0; flex-direction:column; }
+        .sf-enterprise-shell .sf-client-account-history-card { display:flex; flex:1; min-height:0; flex-direction:column; }
+        .sf-enterprise-shell .sf-client-account-history { flex:1; min-height:0; max-height:none; }
+        .sf-enterprise-shell .sf-reports-page { min-height:0; }
+        .sf-enterprise-shell .sf-report-result { min-height:0; }
+        .sf-enterprise-shell .sf-report-list { flex:1; min-height:0; overflow:auto; }
+        .sf-enterprise-shell .sf-sales-list { flex:1; min-height:0; overflow:auto; }
+        .sf-enterprise-shell .sf-sales-list { min-width:0; overflow-x:hidden; }
+        .sf-enterprise-shell .sf-sales-data-table { width:100%; min-width:0; table-layout:fixed; }
+        .sf-enterprise-shell .sf-sales-data-table th,
+        .sf-enterprise-shell .sf-sales-data-table td { min-width:0; overflow:hidden; }
+        .sf-enterprise-shell .sf-sales-data-table td { overflow-wrap:anywhere; }
+        .sf-enterprise-shell .sf-sales-data-table td > div { min-width:0; }
+        .sf-enterprise-shell .sf-sales-data-table td button { flex:0 0 auto; }
+        .sf-enterprise-shell .sf-sales-data-table th:last-child,
+        .sf-enterprise-shell .sf-sales-data-table td:last-child { overflow:visible; }
+        @media (max-width:1500px) {
+          .sf-enterprise-shell .sf-sales-data-table td:last-child button { padding:.375rem !important; }
+        }
+        @media (max-width:1279px) {
+          .sf-enterprise-shell .sf-sales-data-table { font-size:12px; }
+          .sf-enterprise-shell .sf-sales-data-table th,
+          .sf-enterprise-shell .sf-sales-data-table td { padding-left:.55rem !important; padding-right:.55rem !important; }
+          .sf-enterprise-shell .sf-sales-data-table td:first-child { white-space:normal !important; line-height:1.25; }
+          .sf-enterprise-shell .sf-sales-data-table td:last-child > div { gap:.25rem; }
+          .sf-enterprise-shell .sf-sales-data-table td:last-child button { padding:.35rem !important; }
+        }
+        .sf-enterprise-shell .sf-module-sales > .sf-sales-workspace { align-items:stretch; }
+        .sf-enterprise-shell .sf-module-sales .sf-sales-column { height:100%; min-height:0; }
+        .sf-enterprise-shell .sf-module-inventory { height:100% !important; min-height:0 !important; }
+        .sf-enterprise-shell .sf-module-inventory .sf-inventory-table { overflow:auto; }
+        @media (min-width:1280px) { .sf-enterprise-shell .sf-module-inventory .sf-inventory-table { overflow-x:hidden; } }
+        .sf-enterprise-shell .sf-budget-list, .sf-enterprise-shell .sf-tracking-list { flex:1; min-height:0; overflow:auto; }
+        @media (min-width:768px) {
+          /* El panel principal nunca se desplaza: cada módulo entrega el scroll a su listado. */
+          .sf-enterprise-shell .sf-main { overflow:hidden !important; }
+          .sf-enterprise-shell .sf-main > .space-y-5,
+          .sf-enterprise-shell .sf-main > .space-y-6 {
+            height:100%; min-height:0; display:flex; flex-direction:column; gap:1rem;
+            overflow:hidden;
+          }
+          .sf-enterprise-shell .sf-main > .space-y-5 > :not([hidden]) ~ :not([hidden]),
+          .sf-enterprise-shell .sf-main > .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top:0; }
+          .sf-enterprise-shell .sf-main > .space-y-5 > :last-child,
+          .sf-enterprise-shell .sf-main > .space-y-6 > :last-child {
+            flex:1; min-height:0; overflow:hidden;
+          }
+          .sf-enterprise-shell .sf-main:has(.sf-module-sales),
+          .sf-enterprise-shell .sf-main:has(.sf-module-cash),
+          .sf-enterprise-shell .sf-main:has(.sf-module-clients),
+          .sf-enterprise-shell .sf-main:has(.sf-module-inventory),
+          .sf-enterprise-shell .sf-main:has(.sf-module-budgets),
+          .sf-enterprise-shell .sf-main:has(.sf-module-tracking),
+          .sf-enterprise-shell .sf-main:has(.sf-module-providers),
+          .sf-enterprise-shell .sf-main:has(.sf-module-stock-low),
+          .sf-enterprise-shell .sf-main:has(.sf-module-price-variation),
+          .sf-enterprise-shell .sf-main:has(.sf-reports-page) { overflow:hidden; }
+        }
+        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.05); }
+        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child h2,
+        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child h3 { font-weight:900; letter-spacing:-.025em; }
+        .sf-enterprise-shell .sf-main input[type="checkbox"] { accent-color:var(--sf-green); }
+        .sf-enterprise-shell .sf-main .divide-y > * { border-color:#edf1f6; }
+        .sf-enterprise-shell .sf-main .sticky.top-0 { background:#f7f9fc; }
+        .sf-enterprise-shell .sf-main .bg-emerald-50 { background:#effaf6; }
+        .sf-enterprise-shell .sf-main .bg-blue-50 { background:#eff6ff; }
+        .sf-enterprise-shell .sf-main .bg-purple-50 { background:#f5f2ff; }
+        .sf-enterprise-shell .sf-main .bg-amber-50 { background:#fff9eb; }
+        .sf-enterprise-shell .sf-main .bg-red-50 { background:#fff3f3; }
+        .sf-enterprise-shell .sf-main .border-emerald-200 { border-color:#b8ead8; }
+        .sf-enterprise-shell .sf-main .border-blue-200 { border-color:#c4dcfa; }
+        .sf-enterprise-shell .sf-main .border-purple-200 { border-color:#ddd1ff; }
+        .sf-enterprise-shell .sf-main .border-amber-200 { border-color:#f4ddb0; }
+        .sf-enterprise-shell .sf-main .border-red-200 { border-color:#f4caca; }
+        .sf-enterprise-shell .sf-modal-body table thead { background:#f7f9fc; color:#5c6d85; }
+        .sf-enterprise-shell .sf-modal-body .bg-slate-900 { background:#10284f; }
+        .sf-enterprise-shell .sf-modal-body button.bg-blue-600, .sf-enterprise-shell .sf-modal-body button.bg-indigo-600 { background:#1769d5; }
+        .sf-enterprise-shell .sf-modal-body button.bg-emerald-600, .sf-enterprise-shell .sf-modal-body button.bg-green-600 { background:#079669; }
+        .sf-enterprise-shell .sf-modal-body button.bg-purple-600, .sf-enterprise-shell .sf-modal-body button.bg-violet-600 { background:#6546d9; }
+        .sf-enterprise-shell .sf-modal-body button.bg-red-600 { background:#d64545; }
+
+        /* SeniorFlow Design System · base visual compartida */
+        .sf-enterprise-shell {
+          --sf-canvas:#f8fafc;
+          --sf-surface:#ffffff;
+          --sf-surface-muted:#f4f7f8;
+          --sf-border-subtle:#e3e9ea;
+          --sf-border-strong:#cfdadc;
+          --sf-text:#1f2937;
+          --sf-text-secondary:#64748b;
+          --sf-text-muted:#94a3b8;
+          --sf-primary:#0f8d87;
+          --sf-primary-hover:#0b756f;
+          --sf-primary-soft:#e7f7f5;
+          --sf-success:#15803d;
+          --sf-warning:#b45309;
+          --sf-danger:#dc2626;
+          --sf-info:#2563eb;
+          background:var(--sf-canvas);
+          color:var(--sf-text);
+        }
+        .sf-enterprise-shell .sf-main {
+          background:var(--sf-canvas);
+          color:var(--sf-text);
+        }
+        .sf-enterprise-shell .sf-sidebar {
+          background:var(--sf-surface);
+          color:var(--sf-text);
+          border-right:1px solid var(--sf-border-subtle);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sidebar > div:first-child {
+          border-bottom-color:var(--sf-border-subtle);
+        }
+        .sf-enterprise-shell .sf-sidebar button {
+          color:#475569;
+          border:1px solid transparent;
+          border-radius:6px;
+          font-weight:600;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sidebar button:hover {
+          background:#f1f7f7;
+          color:#0f766e;
+        }
+        .sf-enterprise-shell .sf-sidebar button.sf-nav-active {
+          background:var(--sf-primary-soft);
+          color:#0f766e;
+          border-color:#c7e9e5;
+          box-shadow:inset 2px 0 var(--sf-primary);
+        }
+        .sf-enterprise-shell .sf-sidebar .sf-sidebar-label {
+          color:#94a3b8;
+          font-size:12px;
+          font-weight:700;
+          letter-spacing:.08em;
+        }
+        .sf-enterprise-shell .sf-sidebar .sf-brand-mark {
+          background:var(--sf-primary);
+          border-radius:8px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sidebar .sf-brand-mark-white {
+          background:transparent;
+          border-radius:0;
+          filter:brightness(0) invert(1);
+        }
+        .sf-enterprise-shell .sf-topbar {
+          background:rgba(255,255,255,.98);
+          border-bottom:1px solid var(--sf-border-subtle);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-breadcrumb {
+          color:var(--sf-text-secondary);
+          font-size:14px;
+          font-weight:500;
+        }
+        .sf-enterprise-shell .sf-breadcrumb-current {
+          color:#334155;
+          font-weight:600;
+        }
+        .sf-enterprise-shell .sf-user-menu {
+          color:#334155;
+          font-size:14px;
+          font-weight:600;
+        }
+        .sf-enterprise-shell .sf-user-avatar {
+          background:#eef2f3;
+          color:#475569;
+          border:1px solid var(--sf-border-subtle);
+        }
+        .sf-enterprise-shell .card,
+        .sf-enterprise-shell .table-container,
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-xl,
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-2xl,
+        .sf-enterprise-shell .sf-main .bg-white.border.rounded-3xl {
+          border-color:var(--sf-border-subtle);
+          border-radius:8px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .card:hover { box-shadow:none; }
+        .sf-enterprise-shell .sf-main .rounded-3xl,
+        .sf-enterprise-shell .sf-main .rounded-2xl,
+        .sf-enterprise-shell .sf-main .rounded-xl { border-radius:8px; }
+        .sf-enterprise-shell .sf-main .font-black { font-weight:700; }
+        .sf-enterprise-shell .sf-main .font-extrabold { font-weight:700; }
+        .sf-enterprise-shell .sf-main h1 { font-size:28px; font-weight:700; letter-spacing:-.025em; }
+        .sf-enterprise-shell .sf-main h2 { font-weight:700; letter-spacing:-.018em; }
+        .sf-enterprise-shell .sf-main h3 { font-weight:650; }
+        .sf-enterprise-shell .sf-main .text-gray-500,
+        .sf-enterprise-shell .sf-main .text-slate-500 { color:var(--sf-text-secondary); }
+        .sf-enterprise-shell input,
+        .sf-enterprise-shell select,
+        .sf-enterprise-shell textarea {
+          border-color:var(--sf-border-strong);
+          border-radius:6px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell input:focus,
+        .sf-enterprise-shell select:focus,
+        .sf-enterprise-shell textarea:focus {
+          border-color:var(--sf-primary);
+          box-shadow:0 0 0 3px rgba(15,141,135,.12);
+        }
+        .sf-enterprise-shell table thead,
+        .sf-enterprise-shell .sf-module-inventory table thead {
+          background:#f8fafc;
+        }
+        .sf-enterprise-shell table thead th,
+        .sf-enterprise-shell .sf-module-inventory table thead th {
+          color:#64748b;
+          border-color:var(--sf-border-subtle);
+          font-size:12px;
+          font-weight:700;
+          letter-spacing:.035em;
+        }
+        .sf-enterprise-shell table tbody td { border-color:#edf1f2; }
+        .sf-enterprise-shell table tbody tr:hover { background:#f8fcfc; }
+        .sf-enterprise-shell .badge {
+          border-radius:4px;
+          font-weight:600;
+          letter-spacing:0;
+        }
+        .sf-enterprise-shell button.bg-blue-600,
+        .sf-enterprise-shell button.bg-indigo-600,
+        .sf-enterprise-shell button.bg-emerald-600,
+        .sf-enterprise-shell button.bg-green-600,
+        .sf-enterprise-shell button.bg-teal-600 {
+          background:var(--sf-primary);
+          border-radius:6px;
+          box-shadow:none;
+          font-weight:700;
+        }
+        .sf-enterprise-shell button.bg-blue-600:hover,
+        .sf-enterprise-shell button.bg-indigo-600:hover,
+        .sf-enterprise-shell button.bg-emerald-600:hover,
+        .sf-enterprise-shell button.bg-green-600:hover,
+        .sf-enterprise-shell button.bg-teal-600:hover { background:var(--sf-primary-hover); }
+        .sf-enterprise-shell .btn {
+          min-height:38px;
+          border-radius:6px;
+          box-shadow:none;
+          font-weight:600;
+        }
+        .sf-enterprise-shell .btn-primary { background:var(--sf-primary); border-color:var(--sf-primary); }
+        .sf-enterprise-shell .btn-primary:hover { background:var(--sf-primary-hover); border-color:var(--sf-primary-hover); }
+        .sf-enterprise-shell .sf-modal-panel {
+          border-color:var(--sf-border-subtle);
+          border-radius:10px;
+          box-shadow:0 18px 45px rgba(15,23,42,.18);
+        }
+        .sf-enterprise-shell .sf-modal-panel h2 { font-weight:700; }
+
+        /* Caja diaria · dashboard operativo */
+        .sf-enterprise-shell .sf-cash-header {
+          background:transparent;
+          border:0;
+          border-radius:0;
+          box-shadow:none;
+          padding:0 0 4px;
+        }
+        .sf-enterprise-shell .sf-cash-header .sf-cash-kicker {
+          color:#0f766e;
+          font-size:12px;
+          font-weight:700;
+          letter-spacing:.06em;
+          text-transform:uppercase;
+        }
+        .sf-enterprise-shell .sf-cash-header h1 { margin-top:2px; font-size:20px; }
+        .sf-enterprise-shell .sf-cash-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
+        .sf-enterprise-shell .sf-cash-kpis { gap:12px; }
+        .sf-enterprise-shell .sf-cash-kpi,
+        .sf-enterprise-shell .sf-cash-kpis .sf-stat-card {
+          min-height:94px;
+          border-radius:8px;
+          padding:16px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-cash-kpi:hover,
+        .sf-enterprise-shell .sf-cash-kpis .sf-stat-card:hover {
+          transform:none;
+          box-shadow:none;
+          border-color:#b8dcd9;
+        }
+        .sf-enterprise-shell .sf-cash-actions {
+          display:grid;
+          grid-template-columns:repeat(5,minmax(0,1fr));
+          gap:8px;
+          padding:0;
+        }
+        .sf-enterprise-shell .sf-cash-action {
+          min-height:38px;
+          padding:0 12px;
+          border-radius:6px;
+          box-shadow:none;
+          font-size:12px;
+          font-weight:600;
+          letter-spacing:0;
+          text-transform:none;
+        }
+        .sf-enterprise-shell .sf-cash-action.sf-cash-action-secondary {
+          background:#fff;
+          color:#334155;
+          border:1px solid var(--sf-border-strong);
+        }
+        .sf-enterprise-shell .sf-cash-action.sf-cash-action-danger { background:#dc2626; }
+        .sf-enterprise-shell .sf-cash-action.sf-cash-action-warning { background:#c2410c; }
+        .sf-enterprise-shell .sf-cash-panel {
+          border-radius:8px;
+          border-color:var(--sf-border-subtle);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-cash-list-header {
+          padding:14px 16px;
+          background:#fff;
+          border-bottom-color:var(--sf-border-subtle);
+        }
+        .sf-enterprise-shell .sf-cash-list-header h3 {
+          font-size:14px;
+          font-weight:700;
+          letter-spacing:0;
+          text-transform:none;
+        }
+        .sf-enterprise-shell .sf-cash-list-header input { min-height:32px; }
+        .sf-enterprise-shell .sf-cash-row {
+          padding:12px 16px;
+          gap:12px;
+        }
+        .sf-enterprise-shell .sf-cash-row:hover { background:#f8fcfc; }
+        .sf-enterprise-shell .sf-cash-row .sf-cash-amount { font-size:16px; font-weight:700; }
+        /* Ventas · panel comercial */
+        .sf-enterprise-shell .sf-sales-header {
+          background:transparent;
+          border:0;
+          border-radius:0;
+          box-shadow:none;
+          padding:0 0 4px;
+        }
+        .sf-enterprise-shell .sf-sales-header .sf-sales-kicker {
+          color:#0f766e;
+          font-size:12px;
+          font-weight:700;
+          letter-spacing:.06em;
+          text-transform:uppercase;
+        }
+        .sf-enterprise-shell .sf-sales-header h1 { margin-top:2px; font-size:20px; }
+        .sf-enterprise-shell .sf-sales-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
+        .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions { display:flex; gap:8px; flex-wrap:wrap; }
+        .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions button {
+          min-height:38px;
+          border-radius:6px;
+          padding:0 12px;
+          font-size:12px;
+          font-weight:600;
+          letter-spacing:0;
+          text-transform:none;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sales-kpis { gap:12px; }
+        .sf-enterprise-shell .sf-sales-kpis .sf-stat-card {
+          min-height:94px;
+          border-radius:8px;
+          padding:16px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sales-filter,
+        .sf-enterprise-shell .sf-sales-table,
+        .sf-enterprise-shell .sf-sales-side > div {
+          border-color:var(--sf-border-subtle);
+          border-radius:8px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sales-filter { padding:14px 16px; }
+        .sf-enterprise-shell .sf-sales-filter h3 {
+          font-size:14px;
+          font-weight:700;
+          text-transform:none;
+          letter-spacing:0;
+        }
+        .sf-enterprise-shell .sf-sales-table > div:first-child {
+          padding:14px 16px;
+          background:#fff;
+          border-bottom-color:var(--sf-border-subtle);
+        }
+        .sf-enterprise-shell .sf-sales-table > div:first-child h3 { font-weight:700; }
+        .sf-enterprise-shell .sf-sales-side > div { padding:16px; }
+        .sf-enterprise-shell .sf-sales-side strong { font-weight:700; }
+
+        /* Rediseño integral · módulos restantes */
+        .sf-enterprise-shell .sf-sidebar {
+          background:linear-gradient(180deg,#071d41 0%,#061633 100%);
+          color:#dbe7f7;
+          border-right:1px solid rgba(148,163,184,.18);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-sidebar > div:first-child { border-bottom:1px solid rgba(226,232,240,.14); }
+        .sf-enterprise-shell .sf-sidebar .sf-brand-mark { background:transparent; border-radius:0; box-shadow:none; }
+        .sf-enterprise-shell .sf-sidebar button { color:#cbd8eb; border-color:transparent; border-radius:6px; }
+        .sf-enterprise-shell .sf-sidebar button:hover { background:rgba(255,255,255,.08); color:#fff; }
+        .sf-enterprise-shell .sf-sidebar button.sf-nav-active {
+          background:linear-gradient(90deg,rgba(35,105,190,.72),rgba(35,105,190,.34));
+          color:#fff;
+          box-shadow:inset 3px 0 #43c6a0;
+        }
+        .sf-enterprise-shell .sf-sidebar .text-slate-800 { color:#f8fafc; }
+        .sf-enterprise-shell .sf-sidebar .text-slate-400 { color:#9fb2cf; }
+        .sf-enterprise-shell .sf-sidebar .border-slate-800,
+        .sf-enterprise-shell .sf-sidebar .border-slate-700 { border-color:rgba(226,232,240,.14); }
+        .sf-enterprise-shell .sf-sidebar .bg-slate-800,
+        .sf-enterprise-shell .sf-sidebar .bg-slate-900 { background:rgba(255,255,255,.07); }
+        .sf-enterprise-shell .sf-topbar { background:rgba(255,255,255,.98); box-shadow:none; }
+        .sf-enterprise-shell .sf-main { background:#f7f9fc; }
+        .sf-enterprise-shell .sf-module-page > div:first-child:not(.sf-cash-header):not(.sf-sales-header),
+        .sf-enterprise-shell .sf-module-budgets > div:first-child,
+        .sf-enterprise-shell .sf-module-tracking > div:first-child,
+        .sf-enterprise-shell .sf-reports-page > div:first-child {
+          border-radius:8px;
+          border-color:var(--sf-border-subtle);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-module-page > div:first-child h2,
+        .sf-enterprise-shell .sf-module-budgets > div:first-child h2,
+        .sf-enterprise-shell .sf-module-tracking > div:first-child h2,
+        .sf-enterprise-shell .sf-reports-page > div:first-child h2 { font-weight:700; }
+        .sf-enterprise-shell .sf-module-providers > div,
+        .sf-enterprise-shell .sf-module-clients > div,
+        .sf-enterprise-shell .sf-module-budgets > div,
+        .sf-enterprise-shell .sf-module-tracking > div,
+        .sf-enterprise-shell .sf-reports-page > div {
+          border-radius:8px;
+          border-color:var(--sf-border-subtle);
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-module-providers table thead,
+        .sf-enterprise-shell .sf-module-clients table thead,
+        .sf-enterprise-shell .sf-module-budgets table thead,
+        .sf-enterprise-shell .sf-module-tracking table thead,
+        .sf-enterprise-shell .sf-reports-page table thead,
+        .sf-enterprise-shell .sf-module-inventory table thead {
+          background:#edf8f7 !important;
+        }
+        .sf-enterprise-shell .sf-module-providers table thead th,
+        .sf-enterprise-shell .sf-module-clients table thead th,
+        .sf-enterprise-shell .sf-module-budgets table thead th,
+        .sf-enterprise-shell .sf-module-tracking table thead th,
+        .sf-enterprise-shell .sf-reports-page table thead th,
+        .sf-enterprise-shell .sf-module-inventory table thead th {
+          color:#356461 !important;
+          border-color:#d7ece9 !important;
+          font-size:12px;
+        }
+        .sf-enterprise-shell .sf-module-inventory table thead button { color:#356461; }
+        .sf-enterprise-shell .sf-module-inventory table thead button:hover { color:#0f766e; }
+        .sf-enterprise-shell .sf-module-providers table tbody tr:hover,
+        .sf-enterprise-shell .sf-module-clients table tbody tr:hover,
+        .sf-enterprise-shell .sf-module-budgets table tbody tr:hover,
+        .sf-enterprise-shell .sf-module-tracking table tbody tr:hover,
+        .sf-enterprise-shell .sf-module-inventory table tbody tr:hover { background:#f7fbfb; }
+        .sf-enterprise-shell .sf-module-providers .overflow-auto,
+        .sf-enterprise-shell .sf-module-clients .overflow-auto,
+        .sf-enterprise-shell .sf-module-budgets .sf-budget-list,
+        .sf-enterprise-shell .sf-module-tracking .sf-tracking-list,
+        .sf-enterprise-shell .sf-reports-page .sf-report-list,
+        .sf-enterprise-shell .sf-module-inventory .sf-inventory-table {
+          scrollbar-width:thin;
+          scrollbar-color:#b9d6d2 transparent;
+        }
+        .sf-enterprise-shell .sf-modal-panel { max-height:min(calc(88*var(--sf-1vh,1vh)),860px); }
+        .sf-enterprise-shell .sf-modal-panel .sf-modal-body { scrollbar-width:thin; scrollbar-color:#bfd2d9 transparent; }
+        .sf-enterprise-shell .sf-modal-panel .sf-modal-body > .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top:.85rem; }
+        .sf-enterprise-shell .sf-module-stock-low .sf-stat-card,
+        .sf-enterprise-shell .sf-module-price-variation .sf-stat-card { min-height:88px; }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 {
+          background:#fff;
+          border:1px solid var(--sf-border-subtle);
+          border-radius:8px;
+          box-shadow:none;
+          padding:10px;
+        }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 > p { color:#64748b; }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 .bg-slate-800 { background:#f7f9fc; color:#52627a; }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 .bg-slate-700 { background:#eef7f6; color:#0f766e; }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 button { border-radius:6px; min-height:52px; }
+        .sf-enterprise-shell .sf-screen-header.bg-slate-900 button:hover { box-shadow:none; }
+        .sf-enterprise-shell .sf-modal-panel > div:first-child { padding:14px 18px; }
+        .sf-enterprise-shell .sf-modal-panel .sf-modal-body { padding:16px 18px; }
+        .sf-enterprise-shell .sf-modal-panel button[type="submit"] { min-height:38px; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-modal-panel form > .grid > label > span:first-child,
+        .sf-enterprise-shell .sf-modal-panel form > label > span:first-child {
+          color:#52627a;
+          font-size:12px;
+          font-weight:700;
+          letter-spacing:.055em;
+          text-transform:uppercase;
+        }
+        .sf-enterprise-shell .sf-modal-panel input,
+        .sf-enterprise-shell .sf-modal-panel select,
+        .sf-enterprise-shell .sf-modal-panel textarea { border-radius:6px; }
+        .sf-enterprise-shell .recibo-a4-sheet { border-color:#d9e6e5; border-radius:8px; box-shadow:none; }
+        .sf-enterprise-shell .recibo-a4-sheet .bg-slate-900 { background:#124b48; }
+        .sf-enterprise-shell .recibo-a4-sheet .border-slate-200 { border-color:#d9e6e5; }
+        /* Nueva venta / remito · workspace de operación */
+        .sf-enterprise-shell .sf-modal-panel:has(.sf-pv-workspace) { max-width:min(1420px,calc(calc(100*var(--sf-1vw,1vw)) - 1rem)); }
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-pv-workspace) {
+          display:flex;
+          overflow:hidden;
+          padding:0;
+          background:#f7f9fc;
+        }
+        .sf-enterprise-shell .sf-pv-workspace {
+          padding:16px;
+          gap:12px;
+          max-width:1420px;
+        }
+        .sf-enterprise-shell .sf-pv-display-toolbar {
+          min-height:52px;
+          width:fit-content;
+          border-radius:8px;
+          background:#12355d;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-pv-display-toolbar button {
+          min-height:32px;
+          border-radius:6px;
+          box-shadow:none;
+          font-size:12px;
+          letter-spacing:.025em;
+        }
+        .sf-enterprise-shell .sf-pv-context,
+        .sf-enterprise-shell .sf-pv-document { gap:10px; }
+        .sf-enterprise-shell .sf-pv-context .card,
+        .sf-enterprise-shell .sf-pv-document > div,
+        .sf-enterprise-shell .sf-pv-items,
+        .sf-enterprise-shell .sf-pv-summary > div {
+          border-color:#dbe7e6;
+          border-radius:8px;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-pv-context .card { padding:14px; }
+        .sf-enterprise-shell .sf-pv-context input,
+        .sf-enterprise-shell .sf-pv-context select,
+        .sf-enterprise-shell .sf-pv-document input,
+        .sf-enterprise-shell .sf-pv-document select {
+          min-height:34px;
+          border-radius:6px;
+          border-color:#cfdfdd;
+          box-shadow:none;
+        }
+        .sf-enterprise-shell .sf-pv-document {
+          padding:12px 14px;
+          background:#fff;
+          border:1px solid #dbe7e6;
+          border-radius:8px;
+        }
+        .sf-enterprise-shell .sf-pv-document label { color:#52627a; font-size:12px; letter-spacing:.055em; }
+        .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items {
+          height:auto;
+          min-height:180px;
+          padding:12px;
+          border-radius:8px;
+        }
+        .sf-enterprise-shell .sf-pv-items h3 { font-size:16px; font-weight:700; }
+        .sf-enterprise-shell .sf-pv-items-scroll { border-color:#dfe8e7; border-radius:6px; scrollbar-width:thin; scrollbar-color:#aaccc8 transparent; }
+        .sf-enterprise-shell .sf-pv-items-scroll table thead { background:#edf8f7; }
+        .sf-enterprise-shell .sf-pv-items-scroll table thead th { color:#48716e; border-color:#d7ece9; }
+        .sf-enterprise-shell .sf-pv-items-scroll table tbody tr:hover { background:#f8fcfc; }
+        .sf-enterprise-shell .sf-pv-items-scroll input,
+        .sf-enterprise-shell .sf-pv-items-scroll select { border-radius:4px; }
+        .sf-enterprise-shell .sf-pv-summary { gap:12px; }
+        .sf-enterprise-shell .sf-pv-summary > div { padding:12px; }
+        .sf-enterprise-shell .sf-pv-summary textarea { min-height:50px; max-height:60px; border-radius:6px; }
+        .sf-enterprise-shell .sf-pv-summary > div:last-child {
+          border-left:3px solid #0f8d87;
+          background:#f4fbfa;
+        }
+        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { color:#087c76; font-size:28px !important; font-weight:800; }
+        .sf-enterprise-shell .sf-pv-actions {
+          margin-top:0;
+          padding:12px 0 0;
+          border-color:#dbe7e6;
+        }
+        .sf-enterprise-shell .sf-pv-actions .btn { min-height:38px; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-pv-actions .btn-primary { min-width:190px; }
+        @media (max-width:767px) {
+          .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-pv-workspace) { overflow:auto; }
+          .sf-enterprise-shell .sf-pv-workspace { height:auto; min-height:100%; padding:10px; }
+          .sf-enterprise-shell .sf-pv-display-toolbar { width:100%; }
+          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:300px; flex:none; }
+          .sf-enterprise-shell .sf-pv-actions .btn-primary { min-width:0; }
+        }
+        /* Ajustes · centro de configuración unificado */
+        .sf-enterprise-shell .sf-settings-page { width:100%; max-width:1400px; margin:0 auto; }
+        .sf-enterprise-shell .sf-settings-page-header { padding:2px 0 4px; }
+        .sf-enterprise-shell .sf-settings-breadcrumb { color:#72829a; font-size:12px; font-weight:600; }
+        .sf-enterprise-shell .sf-settings-breadcrumb span { color:#a1afc1; padding:0 .42rem; }
+        .sf-enterprise-shell .sf-settings-page-header h1 { margin-top:6px; font-size:28px; font-weight:700; color:#17233c; }
+        .sf-enterprise-shell .sf-settings-page-header > p:last-child { color:#66778e; font-size:14px; margin-top:2px; }
+        .sf-enterprise-shell .sf-settings-nav {
+          position:relative;
+          top:auto;
+          z-index:auto;
+          background:#fff;
+          border-color:var(--sf-border-subtle);
+          border-radius:8px;
+          box-shadow:none;
+          padding:14px 16px;
+        }
+        .sf-enterprise-shell .sf-settings-nav > p { color:#52627a; padding:0 0 10px; font-size:12px; letter-spacing:.06em; }
+        .sf-enterprise-shell .sf-settings-nav > div { gap:8px; }
+        .sf-enterprise-shell .sf-settings-nav button {
+          min-height:72px;
+          background:#fff !important;
+          color:#506078 !important;
+          border:1px solid #e0e8ee !important;
+          border-radius:6px !important;
+          box-shadow:none !important;
+          font-size:12px;
+          letter-spacing:.025em;
+        }
+        .sf-enterprise-shell .sf-settings-nav button:hover { background:#f5faf9 !important; color:#0f766e !important; border-color:#b9dcd8 !important; }
+        .sf-enterprise-shell .sf-settings-nav button.bg-white,
+        .sf-enterprise-shell .sf-settings-nav button.bg-emerald-500,
+        .sf-enterprise-shell .sf-settings-nav button.bg-amber-500,
+        .sf-enterprise-shell .sf-settings-nav button.bg-violet-500,
+        .sf-enterprise-shell .sf-settings-nav button.bg-blue-500,
+        .sf-enterprise-shell .sf-settings-nav button.bg-slate-600,
+        .sf-enterprise-shell .sf-settings-nav button.bg-orange-500 {
+          background:#edf9f7 !important;
+          color:#087c76 !important;
+          border-color:#70c5bc !important;
+          box-shadow:inset 0 0 0 1px rgba(15,141,135,.05) !important;
+        }
+        .sf-enterprise-shell .sf-settings-content { max-width:none; margin:0; }
+        .sf-enterprise-shell .sf-settings-section {
+          border-color:var(--sf-border-subtle) !important;
+          border-radius:8px !important;
+          box-shadow:none !important;
+          background:#fff;
+        }
+        .sf-enterprise-shell .sf-settings-section-header {
+          background:#fff;
+          border-color:#e2eaef;
+          border-radius:6px;
+          padding:14px 16px;
+        }
+        .sf-enterprise-shell .sf-settings-section-header > div:first-child > p:first-child { color:#0f8d87; }
+        .sf-enterprise-shell .sf-settings-section-header button { min-height:34px; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-settings-content form > div.space-y-4 > div[class*="border"] {
+          border-color:#dce8e7 !important;
+          border-radius:8px !important;
+          background:#fff !important;
+        }
+        .sf-enterprise-shell .sf-settings-content form > div.space-y-4 > div[class*="border"] > div {
+          background:#fff !important;
+          border-color:#dce8e7 !important;
+        }
+        .sf-enterprise-shell .sf-settings-content input,
+        .sf-enterprise-shell .sf-settings-content select,
+        .sf-enterprise-shell .sf-settings-content textarea { border-radius:6px !important; border-color:#cfdfdd !important; }
+        .sf-enterprise-shell .sf-settings-content input:focus,
+        .sf-enterprise-shell .sf-settings-content select:focus,
+        .sf-enterprise-shell .sf-settings-content textarea:focus { border-color:#0f8d87 !important; box-shadow:0 0 0 3px rgba(15,141,135,.12) !important; }
+        .sf-enterprise-shell .sf-settings-access > button { padding:18px 20px; border-bottom:1px solid #e3eceb; }
+        .sf-enterprise-shell .sf-settings-access > button > div > div:first-child { background:#edf9f7; color:#087c76; box-shadow:none; }
+        .sf-enterprise-shell .sf-settings-access > button > div > div:first-child svg { color:#087c76; }
+        .sf-enterprise-shell .sf-settings-access > div { padding:18px 20px 20px; }
+        .sf-enterprise-shell .sf-settings-primary-action { background:#0f8d87 !important; min-height:36px; border-radius:6px !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-settings-primary-action:hover { background:#08766f !important; }
+        .sf-enterprise-shell .sf-settings-access table thead { background:#f6faf9; }
+        .sf-enterprise-shell .sf-settings-access table thead th { color:#5a7080; border-color:#dfe9e8; }
+        .sf-enterprise-shell .sf-settings-access table tbody tr:hover { background:#f8fcfc; }
+        .sf-enterprise-shell .sf-settings-access code { background:#edf9f7 !important; color:#087c76 !important; }
+        /* Nuevo producto · workspace de inventario */
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-product-workspace) {
+          padding:0;
+          background:#f7f9fc;
+        }
+        .sf-enterprise-shell .sf-product-workspace {
+          max-width:1480px;
+          padding:16px;
+          padding-bottom:86px;
+          margin:0 auto;
+          color:#24364e;
+        }
+        .sf-enterprise-shell .sf-product-workspace > div { margin-top:14px; }
+        .sf-enterprise-shell .sf-product-workspace h3 { color:#253952; font-size:12px; font-weight:700; letter-spacing:.06em; margin-bottom:9px; }
+        .sf-enterprise-shell .sf-product-workspace label { color:#5d6e84; font-size:12px; letter-spacing:.045em; }
+        .sf-enterprise-shell .sf-product-workspace input,
+        .sf-enterprise-shell .sf-product-workspace select,
+        .sf-enterprise-shell .sf-product-workspace textarea { border-color:#d5e1e0; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-product-workspace input:focus,
+        .sf-enterprise-shell .sf-product-workspace select:focus,
+        .sf-enterprise-shell .sf-product-workspace textarea:focus { border-color:#0f8d87; box-shadow:0 0 0 3px rgba(15,141,135,.11); }
+        .sf-enterprise-shell .sf-product-images > .grid { gap:12px; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] {
+          min-height:98px;
+          padding:10px;
+          border-width:1px;
+          border-color:#cbdedc;
+          border-radius:8px;
+          background:#fff;
+        }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .min-h-\[126px\] { min-height:76px; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .h-24 { height:62px; }
+        .sf-enterprise-shell .sf-product-images button,
+        .sf-enterprise-shell .sf-product-images label.btn { min-height:30px; border-radius:5px; box-shadow:none; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:8px; display:flex; justify-content:flex-start; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 button { min-height:30px; padding:.35rem .7rem; border-radius:5px; }
+        .sf-enterprise-shell .sf-product-stock,
+        .sf-enterprise-shell .sf-product-general,
+        .sf-enterprise-shell .sf-product-pricing {
+          background:#fff;
+          border:1px solid #dce8e7;
+          border-radius:8px;
+          padding:12px 14px;
+        }
+        .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+        .sf-enterprise-shell .sf-product-stock .sm\:col-span-2 { grid-column:span 1 / span 1; }
+        .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:span 4 / span 4; }
+        .sf-enterprise-shell .sf-product-stock .space-y-2 { display:contents; }
+        .sf-enterprise-shell .sf-product-stock .grid.grid-cols-1.sm\:grid-cols-2 { display:contents; }
+        .sf-enterprise-shell .sf-product-stock input,
+        .sf-enterprise-shell .sf-product-stock select,
+        .sf-enterprise-shell .sf-product-general input,
+        .sf-enterprise-shell .sf-product-general textarea,
+        .sf-enterprise-shell .sf-product-pricing input,
+        .sf-enterprise-shell .sf-product-pricing select { min-height:34px; padding-top:.4rem; padding-bottom:.4rem; }
+        .sf-enterprise-shell .sf-product-stock label.inline-flex { padding:8px 10px; border-radius:6px; background:#f1f8f7; border-color:#cce7e3; color:#236b66; }
+        .sf-enterprise-shell .sf-product-general { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .sf-enterprise-shell .sf-product-general > h3,
+        .sf-enterprise-shell .sf-product-general > div:first-of-type,
+        .sf-enterprise-shell .sf-product-general > label { grid-column:1 / -1; }
+        .sf-enterprise-shell .sf-product-general textarea { min-height:46px; }
+        .sf-enterprise-shell .sf-product-pricing .grid { gap:10px; }
+        .sf-enterprise-shell .sf-product-providers { border-color:#cfe4e1; border-radius:8px; background:#fff; }
+        .sf-enterprise-shell .sf-product-providers > div:first-child { padding:10px 14px; border-bottom-color:#dcebe9; background:#f1faf8; }
+        .sf-enterprise-shell .sf-product-providers table thead { background:#f5faf9; }
+        .sf-enterprise-shell .sf-product-providers table thead th { color:#58716f; border-color:#dbeae8; font-size:12px; }
+        .sf-enterprise-shell .sf-product-providers table td { padding-top:.35rem; padding-bottom:.35rem; }
+        .sf-enterprise-shell .sf-product-providers table input,
+        .sf-enterprise-shell .sf-product-providers table select { min-height:30px; }
+        .sf-enterprise-shell .sf-product-final-price { background:#fff; border:1px solid #cfe4e1; border-radius:8px; padding:10px 14px; }
+        .sf-enterprise-shell .sf-product-final-price input { min-height:42px; border-color:#b9ded9; background:#f4fbfa; color:#087c76; font-size:20px; border-radius:6px; }
+        .sf-enterprise-shell .sf-product-actions {
+          position:sticky;
+          bottom:-1px;
+          z-index:10;
+          margin-top:14px !important;
+          padding:12px 0 0;
+          background:linear-gradient(180deg,rgba(247,249,252,0),#f7f9fc 24%,#f7f9fc);
+          border-color:#dce8e7;
+        }
+        .sf-enterprise-shell .sf-product-actions .btn { min-height:38px; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-product-actions .btn-primary { min-width:188px; }
+        /* Regla global: cabecera y acciones pueden permanecer fuera del área variable. */
+        .sf-enterprise-shell .sf-modal-footer { z-index:5; box-shadow:0 -5px 16px rgba(15,35,55,.05); }
+        /* Punto de venta: los ítems son el área prioritaria del workspace. */
+        .sf-enterprise-shell .sf-pv-workspace { gap:8px; padding:10px 14px; }
+        .sf-enterprise-shell .sf-pv-context { gap:10px !important; }
+        .sf-enterprise-shell .sf-pv-context .card { padding:10px !important; border-color:#e5e7eb !important; background:#fff !important; }
+        .sf-enterprise-shell .sf-pv-payment-methods { display:flex; flex-wrap:wrap; gap:6px; }
+        .sf-enterprise-shell .sf-pv-payment-methods button { min-height:30px; padding:0 10px; border:1px solid #d1d5db; border-radius:6px; background:#f8fafc; color:#334155; font-size:12px; font-weight:700; }
+        .sf-enterprise-shell .sf-pv-payment-methods button.is-active { background:var(--sfw-accent); border-color:var(--sfw-accent); color:#fff; }
+        .sf-enterprise-shell .sf-pv-document { gap:8px !important; }
+        .sf-enterprise-shell .sf-punto-venta-items { border-color:#e5e7eb !important; background:#fff !important; }
+        .sf-enterprise-shell .sf-pv-display-toolbar { min-height:42px; padding:5px 8px; }
+        .sf-enterprise-shell .sf-pv-display-toolbar button { min-height:28px; padding:.28rem .55rem; font-size:12px; }
+        .sf-enterprise-shell .sf-pv-context { gap:8px; }
+        .sf-enterprise-shell .sf-pv-context .card { padding:9px 12px; }
+        .sf-enterprise-shell .sf-pv-context .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:.45rem; }
+        .sf-enterprise-shell .sf-pv-context input,
+        .sf-enterprise-shell .sf-pv-context select { min-height:31px; padding-top:.3rem; padding-bottom:.3rem; }
+        .sf-enterprise-shell .sf-pv-context .min-h-\[24px\] { min-height:0; display:none; }
+        .sf-enterprise-shell .sf-pv-document { padding:8px 12px; gap:8px; }
+        .sf-enterprise-shell .sf-pv-document input,
+        .sf-enterprise-shell .sf-pv-document select { min-height:31px; padding-top:.3rem; padding-bottom:.3rem; }
+        .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items {
+          min-height:260px;
+          flex:1 1 260px;
+          padding:9px 12px;
+        }
+        .sf-enterprise-shell .sf-pv-items h3 { margin:0; font-size:14px; }
+        .sf-enterprise-shell .sf-pv-items-scroll table thead th { padding-top:.42rem; padding-bottom:.42rem; }
+        .sf-enterprise-shell .sf-pv-items-scroll table tbody tr { height:36px; }
+        .sf-enterprise-shell .sf-pv-items-scroll table td { padding-top:2px; padding-bottom:2px; }
+        .sf-enterprise-shell .sf-pv-items-scroll input,
+        .sf-enterprise-shell .sf-pv-items-scroll select { background:transparent; border-color:transparent; }
+        .sf-enterprise-shell .sf-pv-items-scroll input:hover,
+        .sf-enterprise-shell .sf-pv-items-scroll input:focus,
+        .sf-enterprise-shell .sf-pv-items-scroll select:hover,
+        .sf-enterprise-shell .sf-pv-items-scroll select:focus { background:#fff; border-color:#b9dcd8; box-shadow:none; }
+        .sf-pv-item-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; gap:8px; white-space:nowrap; }
+        .sf-modal-panel .sf-pv-item-actions button { display:inline-flex !important; flex:0 0 auto; min-height:34px !important; height:34px !important; padding:0 14px !important; border-radius:6px !important; font-size:14px !important; font-weight:600 !important; letter-spacing:0; text-transform:none; white-space:nowrap; color:#fff !important; box-shadow:0 2px 5px rgba(15,23,42,.14); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
+        .sf-modal-panel .sf-pv-item-actions button:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 5px 12px rgba(15,23,42,.16) !important; }
+        .sf-modal-panel .sf-pv-item-actions button:active:not(:disabled) { transform:translateY(0); }
+        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-product { width:104px !important; min-width:104px !important; border:1px solid #16a34a !important; background:#16a34a !important; }
+        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-product:hover { background:#15803d !important; }
+        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-service { width:120px !important; min-width:120px !important; border:1px solid #2563eb !important; background:#2563eb !important; }
+        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-service:hover { background:#1d4ed8 !important; }
+        .sf-purchase-item-header { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:space-between !important; gap:8px 12px !important; width:100%; min-width:0; min-height:48px !important; height:auto !important; padding:8px 14px !important; box-sizing:border-box !important; overflow:visible !important; }
+        .sf-purchase-item-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .sf-purchase-actions-grid { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:flex-end !important; gap:6px !important; width:auto !important; min-width:0 !important; max-width:100% !important; overflow:visible !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action { appearance:none !important; display:inline-flex !important; position:static !important; inset:auto !important; transform:none !important; margin:0 !important; box-sizing:border-box !important; width:auto !important; min-width:78px !important; flex:0 0 auto !important; height:34px !important; min-height:34px !important; padding:0 12px !important; align-items:center !important; justify-content:center !important; gap:6px !important; border-radius:7px !important; font-size:12px !important; line-height:1 !important; font-weight:800 !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap !important; overflow:hidden !important; }
+        .sf-enterprise-shell .sf-purchase-actions-grid > .sf-purchase-action-add { width:auto !important; min-width:78px !important; height:34px !important; min-height:34px !important; padding:0 12px !important; border:1px solid #16a34a !important; background:#16a34a !important; color:#fff !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action-manual { border:1px solid #2563eb !important; background:#2563eb !important; color:#fff !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action-clear { border:1px solid #dbe3ee !important; background:#fff !important; color:#475569 !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action-excel { border:1px solid #86efac !important; background:#f0fdf4 !important; color:#166534 !important; }
+        .sf-purchase-actions-grid > .sf-purchase-action:disabled { cursor:not-allowed !important; opacity:.45 !important; }
+        @media (max-width:680px) {
+          .sf-purchase-item-header { align-items:flex-start !important; min-height:0 !important; }
+          .sf-purchase-actions-grid { width:100% !important; justify-content:flex-start !important; }
+        }
+        .sf-enterprise-shell .sf-pv-item-header { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; width:100%; margin-bottom:8px; flex:0 0 auto; }
+        .sf-enterprise-shell .sf-pv-item-header h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        @media (max-width:680px) {
+          .sf-enterprise-shell .sf-pv-items > div:first-child { align-items:flex-start; flex-wrap:wrap; }
+          .sf-enterprise-shell .sf-pv-item-actions { width:100%; justify-content:flex-start; }
+          .sf-enterprise-shell .sf-pv-item-header { grid-template-columns:1fr; align-items:flex-start; }
+        }
+        .sf-enterprise-shell .sf-pv-summary { grid-template-columns:minmax(0,1fr)_170px; gap:8px; }
+        .sf-enterprise-shell .sf-pv-summary > div { padding:8px 10px; }
+        .sf-enterprise-shell .sf-pv-summary textarea { min-height:32px; max-height:42px; margin-top:4px; }
+        .sf-enterprise-shell .sf-pv-summary > div > p:last-child { margin-top:0; }
+        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { font-size:20px !important; }
+        .sf-enterprise-shell .sf-pv-actions { padding-top:8px; gap:8px; }
+        .sf-enterprise-shell .sf-pv-actions .btn { min-height:34px; }
+        /* Selector de inventario: sólo se desplaza la lista; búsqueda y acciones quedan visibles. */
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-inventory-selector) { display:flex; overflow:hidden; padding:12px; background:#f7f9fc; }
+        .sf-enterprise-shell .sf-inventory-selector { width:min(1320px,100%); margin:0 auto; }
+        .sf-enterprise-shell .sf-inventory-selector > .relative { flex:0 0 auto; }
+        .sf-enterprise-shell .sf-inventory-selector > .relative input { min-height:36px; border-color:#cfe0de; border-radius:6px; box-shadow:none; }
+        .sf-enterprise-shell .sf-inventory-selector-list { border-color:#dce8e7; border-radius:8px; scrollbar-width:thin; scrollbar-color:#aaccc8 transparent; }
+        .sf-enterprise-shell .sf-inventory-selector-row { min-height:52px; padding:7px 12px; }
+        .sf-enterprise-shell .sf-inventory-selector-row:hover { background:#f5fbfa !important; }
+        .sf-enterprise-shell .sf-inventory-selector-row.bg-indigo-50 { background:#eef9f7 !important; box-shadow:inset 3px 0 #0f8d87; }
+        .sf-enterprise-shell .sf-inventory-selector-row input[type="checkbox"] { accent-color:#0f8d87; }
+        .sf-enterprise-shell .sf-inventory-selector-row .h-10,
+        .sf-enterprise-shell .sf-inventory-selector-row .w-10 { height:36px; width:36px; }
+        .sf-enterprise-shell .sf-inventory-selector-row .text-base { font-size:14px; }
+        .sf-enterprise-shell .sf-inventory-selector-row > span:last-child { color:#087c76; font-size:14px; }
+        .sf-enterprise-shell .sf-inventory-selector-actions { flex:0 0 auto; min-height:48px; padding:8px 0 0; border-top:1px solid #dce8e7; }
+        .sf-enterprise-shell .sf-inventory-selector-actions button { min-height:34px; border-radius:6px; box-shadow:none; padding:.45rem .8rem; }
+        .sf-enterprise-shell .sf-inventory-selector-actions button.bg-indigo-600 { background:#0f8d87; }
+        .sf-enterprise-shell .sf-inventory-selector-actions button.bg-indigo-600:hover { background:#08766f; }
+        /* Cuentas corrientes: grilla financiera compacta, sin acciones ni datos repetidos. */
+        .sf-enterprise-shell .sf-clients-hero { background:linear-gradient(135deg,#fff 0%,#f4fbfa 100%); border-color:#d5ebe7; border-left:4px solid #0f8d87; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card { min-height:70px; padding:.65rem .85rem; border-radius:8px; box-shadow:none; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card h3 { font-size:20px; line-height:1.1; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card p:first-child { font-size:12px; }
+        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card svg { width:20px; height:20px; }
+        .sf-enterprise-shell .sf-clients-table-panel { border-color:#dfe8ee; }
+        .sf-enterprise-shell .sf-clients-toolbar { background:#fbfcfd; }
+        .sf-enterprise-shell .sf-clients-list { scrollbar-width:thin; scrollbar-color:#b9d6d2 transparent; overflow-x:auto; overflow-y:auto; }
+        .sf-enterprise-shell .sf-clients-export-button { display:inline-flex !important; align-items:center; justify-content:center; flex:0 0 38px; width:38px !important; min-width:38px !important; height:38px !important; padding:0 !important; border:1px solid #0f8d87 !important; border-radius:6px !important; background:#0f8d87 !important; color:#fff !important; box-shadow:0 2px 5px rgba(15,141,135,.18); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
+        .sf-enterprise-shell .sf-clients-export-button:hover:not(:disabled) { background:#08766f !important; transform:translateY(-1px); box-shadow:0 5px 12px rgba(15,141,135,.22) !important; }
+        .sf-enterprise-shell .sf-clients-export-button:active:not(:disabled) { transform:translateY(0); }
+        .sf-enterprise-shell .sf-clients-export-button svg { width:18px !important; height:18px !important; stroke-width:2 !important; }
+        .sf-enterprise-shell .sf-clients-table thead { background:#edf8f7 !important; }
+        .sf-enterprise-shell .sf-clients-table th { height:34px; padding:0 .8rem; border-bottom:1px solid #d7ece9; color:#356461; font-size:12px; font-weight:900; letter-spacing:.055em; text-transform:uppercase; white-space:nowrap; }
+        .sf-enterprise-shell .sf-clients-table td { height:52px; padding:.35rem .8rem; border-bottom:1px solid #edf1f4; vertical-align:middle; }
+        .sf-enterprise-shell .sf-clients-table tbody tr:hover { background:#f6fbfa; }
+        .sf-enterprise-shell .sf-client-avatar { display:grid; place-items:center; flex:0 0 auto; width:29px; height:29px; border-radius:50%; background:#e4f4f2; color:#087c76; font-size:12px; font-weight:900; }
+        .sf-enterprise-shell .sf-client-status { display:inline-flex; align-items:center; min-height:21px; padding:0 .46rem; border-radius:999px; font-size:12px; font-weight:900; letter-spacing:.035em; text-transform:uppercase; white-space:nowrap; }
+        .sf-enterprise-shell .sf-client-status-ok { color:#13805c; background:#e9f8ef; }
+        .sf-enterprise-shell .sf-client-recargo { display:inline-flex; align-items:center; min-height:20px; padding:0 .4rem; border-radius:999px; color:#a85a10; background:#fff4df; font-size:12px; font-weight:900; }
+        .sf-enterprise-shell .sf-client-icon-action { display:grid; place-items:center; width:31px; height:31px; border:1px solid #dce7ec; border-radius:6px; background:#fff; color:#49617a; font-weight:900; line-height:1; }
+        .sf-enterprise-shell .sf-client-icon-action:hover { color:#087c76; border-color:#a8d7d0; background:#f1fbfa; box-shadow:none; }
+        /* Sistema global de acciones: lineal, semántico y sin cajas permanentes. */
+        .sf-enterprise-shell .sf-icon-action,
+        .sf-enterprise-shell .sf-client-icon-action,
+        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child) {
+          display:inline-flex !important;
+          width:32px !important;
+          min-width:32px !important;
+          height:32px !important;
+          min-height:32px !important;
+          align-items:center !important;
+          justify-content:center !important;
+          padding:0 !important;
+          border:0 !important;
+          border-color:transparent !important;
+          border-radius:6px !important;
+          background:transparent !important;
+          box-shadow:none !important;
+          color:#1f2a44 !important;
+          line-height:1 !important;
+          transition:background-color .15s ease,color .15s ease,opacity .15s ease !important;
+        }
+        .sf-enterprise-shell .sf-icon-action svg,
+        .sf-enterprise-shell .sf-client-icon-action svg,
+        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child) svg { width:18px !important; height:18px !important; stroke-width:1.75 !important; }
+        .sf-enterprise-shell .sf-icon-action:hover:not(:disabled),
+        .sf-enterprise-shell .sf-client-icon-action:hover:not(:disabled),
+        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):hover:not(:disabled) {
+          background:#f1f5f9 !important;
+          box-shadow:none !important;
+        }
+        .sf-enterprise-shell .sf-icon-action:focus-visible,
+        .sf-enterprise-shell .sf-client-icon-action:focus-visible,
+        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):focus-visible {
+          outline:2px solid rgba(15,141,135,.42) !important;
+          outline-offset:1px;
+        }
+        .sf-enterprise-shell .sf-icon-action:disabled,
+        .sf-enterprise-shell .sf-client-icon-action:disabled,
+        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):disabled { color:#94a3b8 !important; opacity:1 !important; cursor:not-allowed !important; }
+        .sf-enterprise-shell .sf-icon-action-edit,
+        .sf-enterprise-shell button[title^="Editar"]:has(> svg:only-child) { color:#2563eb !important; }
+        .sf-enterprise-shell .sf-icon-action-edit:hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Editar"]:has(> svg:only-child):hover:not(:disabled) { background:#eff6ff !important; }
+        .sf-enterprise-shell .sf-icon-action-delete,
+        .sf-enterprise-shell button[title^="Eliminar"]:has(> svg:only-child),
+        .sf-enterprise-shell button[title^="Quitar"]:has(> svg:only-child) { color:#dc2626 !important; }
+        .sf-enterprise-shell .sf-icon-action-delete:hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Eliminar"]:has(> svg:only-child):hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Quitar"]:has(> svg:only-child):hover:not(:disabled) { background:#fef2f2 !important; }
+        .sf-enterprise-shell .sf-icon-action-copy,
+        .sf-enterprise-shell button[title^="Duplicar"]:has(> svg:only-child),
+        .sf-enterprise-shell button[title^="Copiar"]:has(> svg:only-child) { color:#7c3aed !important; }
+        .sf-enterprise-shell .sf-icon-action-copy:hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Duplicar"]:has(> svg:only-child):hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Copiar"]:has(> svg:only-child):hover:not(:disabled) { background:#f5f3ff !important; }
+        .sf-enterprise-shell .sf-icon-action-view,
+        .sf-enterprise-shell button[title^="Ver"]:has(> svg:only-child),
+        .sf-enterprise-shell button[title^="Buscar"]:has(> svg:only-child),
+        .sf-enterprise-shell button[title^="Filtrar"]:has(> svg:only-child) { color:#334155 !important; }
+        .sf-enterprise-shell .sf-icon-action-confirm,
+        .sf-enterprise-shell button[title^="Confirmar"]:has(> svg:only-child),
+        .sf-enterprise-shell button[title^="Enviar"]:has(> svg:only-child) { color:#16a34a !important; }
+        .sf-enterprise-shell .sf-icon-action-confirm:hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Confirmar"]:has(> svg:only-child):hover:not(:disabled),
+        .sf-enterprise-shell button[title^="Enviar"]:has(> svg:only-child):hover:not(:disabled) { background:#f0fdf4 !important; }
+        .sf-enterprise-shell .sf-icon-action-warning,
+        .sf-enterprise-shell button[title^="Advertir"]:has(> svg:only-child) { color:#d97706 !important; }
+        .sf-enterprise-shell .sf-icon-action-secondary { color:#7c3aed !important; }
+        .sf-enterprise-shell table td:has(button[title]:not(.sf-has-text):has(> svg:only-child)) > div.flex { gap:3px !important; }
+        .sf-enterprise-shell .sf-client-more { position:relative; }
+        .sf-enterprise-shell .sf-client-more > summary { list-style:none; cursor:pointer; font-size:20px; }
+        .sf-enterprise-shell .sf-client-more > summary::-webkit-details-marker { display:none; }
+        .sf-enterprise-shell .sf-client-more-menu { position:absolute; z-index:25; right:0; top:36px; display:none; width:190px; padding:5px; border:1px solid #dce7ec; border-radius:8px; background:#fff; box-shadow:0 12px 24px rgba(15,34,67,.14); }
+        .sf-enterprise-shell .sf-client-more[open] .sf-client-more-menu { display:block; }
+        .sf-enterprise-shell .sf-client-more-menu button { display:flex; align-items:center; width:100%; gap:.5rem; padding:.48rem .55rem; border-radius:5px; color:#40516b; font-size:12px; font-weight:800; text-align:left; }
+        .sf-enterprise-shell .sf-client-more-menu button:hover { background:#f1f7f7; box-shadow:none; }
+        .sf-enterprise-shell .sf-client-more-menu button:disabled { opacity:.45; cursor:not-allowed; }
+        .sf-enterprise-shell .sf-client-more-menu .sf-client-more-danger { color:#c53535; }
+        /* Paginación administrativa unificada: las listas grandes no usan scroll infinito. */
+        .sf-enterprise-shell .sf-pagination { background:#fff; }
+        .sf-enterprise-shell .sf-pagination button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 .45rem; border:1px solid #e1e8ee; border-radius:5px; background:#fff; color:#52647b; font-size:12px; font-weight:800; line-height:1; box-shadow:none; }
+        .sf-enterprise-shell .sf-pagination button:hover:not(:disabled) { border-color:#99d1c9; background:#f1fbfa; color:#087c76; }
+        .sf-enterprise-shell .sf-pagination button:disabled { opacity:.4; cursor:not-allowed; }
+        .sf-enterprise-shell .sf-pagination .sf-pagination-active { border-color:#0f8d87; background:#0f8d87; color:#fff; }
+        .sf-enterprise-shell .sf-pagination .sf-pagination-active:hover { background:#08766f; color:#fff; }
+        /* Sidebar único: jerarquía compacta, grupos expandibles y ruta activa visible. */
+        .sf-enterprise-shell .sf-sidebar-nav { scrollbar-width:thin; scrollbar-color:rgba(203,216,235,.45) transparent; }
+        .sf-enterprise-shell .sf-sidebar-group { margin-bottom:3px; }
+        .sf-enterprise-shell .sf-sidebar-group-trigger,
+        .sf-enterprise-shell .sf-sidebar-entry { display:flex; align-items:center; width:100%; min-height:40px; gap:.7rem; padding:0 .7rem; border-radius:6px; color:#cbd8eb; font-size:12px; font-weight:800; text-align:left; }
+        .sf-enterprise-shell .sf-sidebar-group-trigger:hover,
+        .sf-enterprise-shell .sf-sidebar-entry:hover { background:rgba(255,255,255,.08); color:#fff; box-shadow:none; }
+        .sf-enterprise-shell .sf-sidebar-group-active { color:#fff; background:rgba(35,105,190,.34); }
+        .sf-enterprise-shell .sf-sidebar-children { display:grid; gap:1px; margin:.15rem 0 .35rem 1.05rem; padding-left:.7rem; border-left:1px solid rgba(203,216,235,.22); }
+        .sf-enterprise-shell .sf-sidebar-child { position:relative; display:flex; align-items:center; min-height:33px; padding:0 .65rem; border-radius:5px; color:#aebed6; font-size:12px; font-weight:700; text-align:left; }
+        .sf-enterprise-shell .sf-sidebar-child:hover { color:#fff; background:rgba(255,255,255,.07); box-shadow:none; }
+        .sf-enterprise-shell .sf-sidebar-child-active { color:#fff; background:rgba(67,198,160,.13); font-weight:900; }
+        .sf-enterprise-shell .sf-sidebar-child-active::before { position:absolute; left:-.76rem; width:2px; height:18px; border-radius:2px; background:#43c6a0; content:''; }
+        .sf-enterprise-shell .sf-sidebar-section { margin-top:.7rem; padding-top:.65rem; border-top:1px solid rgba(226,232,240,.14); }
+        .sf-enterprise-shell .sf-sidebar-section > p { margin:0 0 .22rem; padding:0 .7rem; color:#8095b5; font-size:12px; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
+        .sf-enterprise-shell .sf-sidebar-count { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; border-radius:999px; background:#e84b4b; padding:0 .3rem; color:#fff; font-size:12px; font-weight:900; }
+        /* Arquitectura global de ventanas: los workspaces ocupan la altura útil y sólo su body puede desplazarse. */
+        .sf-enterprise-shell .sf-modal-overlay { isolation:isolate; }
+        .sf-enterprise-shell .sf-modal-panel { max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 2rem); min-height:0; }
+        /* Avisos y confirmaciones: un único patrón para todo SeniorFlow. */
+        .sf-enterprise-shell .sf-modal-panel.sf-system-dialog { width:min(480px,calc(calc(100*var(--sf-1vw,1vw)) - 2rem)); border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.08); }
+        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header { min-height:108px; padding:20px 18px 20px 34px; border-bottom:1px solid #e5e7eb; }
+        .sf-enterprise-shell .sf-system-dialog .sf-modal-header h2 { color:#182642; font-size:16px; font-weight:800; }
+        .sf-enterprise-shell .sf-system-dialog .sf-modal-header-icon { background:#eef5ff; color:#2563eb; }
+        .sf-enterprise-shell .sf-system-dialog-warning .sf-modal-header-icon { background:#fff6df; color:#c96a00; }
+        .sf-enterprise-shell .sf-system-dialog-error .sf-modal-header-icon { background:#fff0f0; color:#dc2626; }
+        .sf-enterprise-shell .sf-system-dialog-success .sf-modal-header-icon { background:#e8f8f2; color:#07856e; }
+        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header > button { width:34px; height:34px; padding:0; border-radius:6px; color:#94a3b8; }
+        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header > button:hover { background:#f1f5f9; color:#475569; }
+        .sf-enterprise-shell .sf-system-dialog > .sf-modal-body { padding:26px 34px 0; overflow:visible; }
+        .sf-enterprise-shell .sf-system-dialog-content { min-height:92px; }
+        .sf-enterprise-shell .sf-system-dialog-actions { margin:24px -34px 0; padding:20px 34px 26px; border-top:1px solid #e5e7eb; }
+        .sf-enterprise-shell .sf-system-dialog-accept { min-width:104px; border:1px solid #087b73; background:#0b827a; box-shadow:0 4px 10px rgba(11,130,122,.16); }
+        .sf-enterprise-shell .sf-system-dialog-accept:hover { background:#076e68; }
+        .sf-enterprise-shell .sf-system-dialog-cancel { min-width:94px; }
+        @media (max-width:520px) {
+          .sf-enterprise-shell .sf-system-dialog > .sf-modal-header { min-height:auto; padding:16px 16px; }
+          .sf-enterprise-shell .sf-system-dialog > .sf-modal-body { padding:20px 20px 0; }
+          .sf-enterprise-shell .sf-system-dialog-actions { margin:20px -20px 0; padding:16px 20px 20px; }
+        }
+        .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen { width:calc(calc(100*var(--sf-1vw,1vw)) - 1rem); height:calc(calc(100*var(--sf-1vh,1dvh)) - 1rem); max-width:none; max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 1rem); min-height:0; }
+        .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen > .sf-modal-body { display:flex; flex:1 1 auto; min-width:0; min-height:0; overflow:auto; }
+        .sf-enterprise-shell .sf-modal-panel > .sf-modal-body { min-width:0; min-height:0; }
+        .sf-enterprise-shell .sf-modal-panel > .sf-modal-footer { flex:0 0 auto; }
+        .sf-enterprise-shell .sf-modal-header h2 { min-width:0; line-height:1.2; overflow-wrap:anywhere; }
+        .sf-enterprise-shell .sf-modal-body button:not([aria-label]),
+        .sf-enterprise-shell .sf-modal-footer button:not([aria-label]) { min-width:0; max-width:100%; height:auto; min-height:2rem; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
+        .sf-enterprise-shell .sf-modal-body button:not([aria-label]) > span,
+        .sf-enterprise-shell .sf-modal-footer button:not([aria-label]) > span { min-width:0; overflow-wrap:anywhere; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { border:3px solid #f59e0b; box-shadow:0 24px 70px rgba(146,64,14,.34); }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { background:#fef3c7 !important; border-bottom-color:#f59e0b !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header h2 { color:#92400e !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-header { background:#eff6ff !important; border-bottom-color:#bfdbfe !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-header { background:#ecfdf5 !important; border-bottom-color:#a7f3d0 !important; }
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace { width:100%; max-width:none; min-height:100%; margin:0; padding:14px clamp(14px,calc(2*var(--sf-1vw,1vw)),34px) 76px; }
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace > div { max-width:none; }
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-client-account-layout,
+        .sf-enterprise-shell .sf-modal-fullscreen .sf-pv-workspace { width:100%; max-width:none; }
+        /* Extracto de cuenta: una fila compacta por movimiento y detalle sólo al expandir. */
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout { gap:10px; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child { border:1px solid #dce8e7; border-radius:8px; background:#fff; padding:12px 14px; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid { display:flex; gap:0; margin-top:10px; border-top:1px solid #e5eeed; border-bottom:1px solid #e5eeed; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid > div { flex:1; border:0; border-radius:0; background:transparent; padding:7px 12px; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid > div + div { border-left:1px solid #e5eeed; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex { margin-top:10px; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions { display:flex !important; flex-wrap:wrap !important; align-items:center !important; column-gap:8px !important; row-gap:8px !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > button { flex:0 0 auto !important; min-width:max-content !important; width:max-content !important; display:inline-flex !important; margin:0 !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-update-price-action { margin-left:12px !important; position:relative !important; z-index:1 !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex > button { min-height:31px; padding:.38rem .6rem; border-radius:5px; border-color:#d8e4e6; background:#fff; color:#52647b; box-shadow:none; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex > button:nth-child(5) { border-color:#0f8d87; background:#0f8d87; color:#fff; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action { min-width:max-content !important; width:max-content !important; min-height:31px !important; padding:.38rem .75rem !important; border:1px solid #dc2626 !important; border-radius:5px !important; background:#dc2626 !important; color:#fff !important; opacity:1 !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action:hover:not(:disabled) { background:#b91c1c !important; border-color:#b91c1c !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action:disabled { background:#fecaca !important; border-color:#fca5a5 !important; color:#991b1b !important; opacity:1 !important; cursor:not-allowed !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-follow-up-action { border-color:#4338ca !important; background:#4f46e5 !important; color:#fff !important; box-shadow:0 1px 2px rgba(49,46,129,.24) !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-follow-up-action:hover { border-color:#3730a3 !important; background:#3730a3 !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action { border-color:#075985 !important; background:#0369a1 !important; color:#fff !important; box-shadow:0 1px 2px rgba(7,89,133,.24) !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action:hover:not(:disabled) { border-color:#0c4a6e !important; background:#075985 !important; }
+        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action:disabled { border-color:#cbd5e1 !important; background:#e2e8f0 !important; color:#64748b !important; opacity:1 !important; cursor:not-allowed !important; }
+        .sf-enterprise-shell .sf-client-receipt-open-button { display:inline-flex !important; flex:0 0 auto !important; align-items:center !important; justify-content:center !important; min-width:76px !important; width:auto !important; height:30px !important; padding:0 9px !important; white-space:nowrap !important; line-height:1 !important; }
+        .sf-enterprise-shell .sf-receipt-preview-actions { flex:0 0 auto; min-width:max-content; }
+        .sf-enterprise-shell .sf-receipt-preview-pdf-button { display:inline-flex !important; flex:0 0 auto !important; align-items:center !important; justify-content:center !important; min-width:118px !important; width:auto !important; height:40px !important; padding:0 12px !important; white-space:nowrap !important; line-height:1 !important; }
+        .sf-enterprise-shell .sf-client-account-history-card { border-radius:8px; border-color:#dfe8ee; }
+        .sf-enterprise-shell .sf-client-account-history { overflow-x:hidden !important; overflow-y:auto !important; }
+        @media (min-width:1024px) {
+          .sf-enterprise-shell .sf-clients-toolbar { display:grid !important; grid-template-columns:minmax(320px,1fr) max-content; align-items:center; }
+          .sf-enterprise-shell .sf-clients-toolbar > .w-full { width:100% !important; max-width:none !important; }
+          .sf-enterprise-shell .sf-clients-toolbar-actions { margin-left:0 !important; flex-wrap:nowrap !important; justify-content:flex-end; }
+          .sf-enterprise-shell .sf-clients-toolbar-actions button { white-space:nowrap; }
+        }
+        .sf-enterprise-shell .sf-client-account-row { min-height:52px; padding:7px 12px; border-bottom:1px solid #edf1f4; gap:8px; }
+        .sf-enterprise-shell .sf-client-account-row:hover { background:#f7fbfb; }
+        .sf-enterprise-shell .sf-account-expand { display:inline-grid; width:24px; height:24px; place-items:center; border:1px solid #dce7ec; border-radius:5px; background:#fff; color:#547088; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > :nth-child(n+3),
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > :nth-child(n+3) { display:none; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > p { margin-top:0; font-size:12px; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:first-child { display:none; }
+        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:nth-child(2) { font-variant-numeric:tabular-nums; font-size:14px; }
+        .sf-enterprise-shell .sf-client-account-row.is-expanded { background:#fbfdfd; padding-top:12px; padding-bottom:12px; }
+        /* Lenguaje visual Windows 11: una jerarquía tranquila, superficies neutras y un solo acento. */
+        .sf-enterprise-shell { --sf-win-accent:var(--sfw-accent); --sf-win-accent-hover:var(--sfw-accent-hover); --sf-win-surface:#ffffff; --sf-win-canvas:#f5f6f8; --sf-win-border:#d1d5db; font-family:Manrope,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-weight:500; }
+        .sf-enterprise-shell .font-black { font-weight:600 !important; }
+        .sf-enterprise-shell .font-bold { font-weight:500 !important; }
+        .sf-enterprise-shell h1, .sf-enterprise-shell h2, .sf-enterprise-shell h3, .sf-enterprise-shell .sf-modal-header h2 { font-weight:600 !important; }
+        .sf-enterprise-shell button, .sf-enterprise-shell .btn { font-weight:600; }
+        .sf-enterprise-shell .sf-modal-overlay { background:rgba(29,35,46,.42) !important; backdrop-filter:blur(10px) saturate(1.04); }
+        .sf-enterprise-shell .sf-modal-panel { border:1px solid rgba(255,255,255,.72); border-radius:10px; box-shadow:0 24px 64px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.12); }
+        .sf-enterprise-shell .sf-modal-panel > .sf-modal-header { min-height:56px; padding:0 14px 0 18px; border-bottom:1px solid #e5e7eb; background:rgba(255,255,255,.96) !important; }
+        .sf-enterprise-shell .sf-modal-header h2 { font-size:14px; font-weight:600; letter-spacing:0; }
+        .sf-enterprise-shell .sf-modal-header > button { display:grid; width:32px; height:32px; place-items:center; padding:0; border-radius:5px; color:#526070; }
+        .sf-enterprise-shell .sf-modal-header > button:hover { background:#c42b1c; color:#fff; }
+        .sf-enterprise-shell .sf-modal-body { background:var(--sf-win-canvas); }
+        .sf-enterprise-shell .sf-modal-panel input:not([type="checkbox"]):not([type="radio"]),
+        .sf-enterprise-shell .sf-modal-panel select,
+        .sf-enterprise-shell .sf-modal-panel textarea { border-color:#cfd4dc !important; border-radius:5px !important; background:#fff; box-shadow:inset 0 0 0 1px rgba(15,23,42,.015); }
+        .sf-enterprise-shell .sf-modal-panel input:not([type="checkbox"]):not([type="radio"]):focus,
+        .sf-enterprise-shell .sf-modal-panel select:focus,
+        .sf-enterprise-shell .sf-modal-panel textarea:focus { border-color:var(--sf-win-accent) !important; box-shadow:0 0 0 2px rgba(var(--sfw-accent-rgb), .18) !important; }
+        .sf-enterprise-shell .sf-modal-panel button.bg-blue-600,
+        .sf-enterprise-shell .sf-modal-panel button.bg-indigo-600 { background:var(--sf-win-accent) !important; border-radius:5px !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-modal-panel button.bg-blue-600:hover,
+        .sf-enterprise-shell .sf-modal-panel button.bg-indigo-600:hover { background:var(--sf-win-accent-hover) !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { border:1px solid #d1d5db; border-left:4px solid #d97706; box-shadow:0 24px 64px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.12); }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { background:#fff !important; border-bottom-color:#e5e7eb !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header h2 { color:#1f2937 !important; }
+        .sf-enterprise-shell .sf-product-workspace { gap:0; padding-top:12px; background:#f5f6f8; }
+        .sf-enterprise-shell .sf-product-workspace > div { margin-top:10px; }
+        .sf-enterprise-shell .sf-product-workspace > div:first-child { border-color:#f3c77d !important; background:#fff8e8 !important; border-radius:7px; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:78px; border-color:#d6dbe2; border-radius:7px; background:#fff; }
+        .sf-enterprise-shell .sf-product-stock,
+        .sf-enterprise-shell .sf-product-general,
+        .sf-enterprise-shell .sf-product-pricing,
+        .sf-enterprise-shell .sf-product-providers,
+        .sf-enterprise-shell .sf-product-final-price { border-color:#d8dde5; border-radius:7px; box-shadow:none; }
+        .sf-enterprise-shell .sf-product-providers > div:first-child { background:#f8fafc; border-bottom-color:#d8dde5; }
+        /* Producto: modal compacto. Conserva todos los controles, pero les da una jerarquía de trabajo clara. */
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { width:min(1240px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:1240px !important; max-height:calc(92*var(--sf-1vh,1dvh)) !important; border:1px solid #e5e7eb !important; border-radius:12px !important; background:#fff !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-header,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-header,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { min-height:58px !important; padding:0 20px !important; background:#fff !important; border-bottom-color:#e5e7eb !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal .sf-modal-header h2,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal .sf-modal-header h2,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal .sf-modal-header h2 { color:#1f2937 !important; font-size:20px !important; font-weight:700 !important; }
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-body,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-body,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-body { padding:0 !important; background:#f3f3f3 !important; overflow-y:auto !important; }
+        .sf-enterprise-shell .sf-product-workspace { display:flex !important; flex-direction:column; max-width:none !important; margin:0 !important; padding:14px 16px 12px !important; background:#f3f3f3 !important; }
+        .sf-enterprise-shell .sf-product-workspace > div { margin-top:10px !important; }
+        .sf-enterprise-shell .sf-product-notice { order:0; min-height:38px; padding:8px 11px !important; background:#fff8e8 !important; border-color:#f1c97d !important; }
+        .sf-enterprise-shell .sf-product-notice svg { width:17px; height:17px; }
+        .sf-enterprise-shell .sf-product-notice p:first-child { font-size:12px !important; }
+        .sf-enterprise-shell .sf-product-notice p:last-child { font-size:12px !important; }
+        .sf-enterprise-shell .sf-product-general { order:1; grid-template-columns:minmax(0,1.45fr) minmax(220px,.65fr) minmax(220px,.65fr) !important; gap:9px !important; padding:12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
+        .sf-enterprise-shell .sf-product-general > h3 { color:#334155 !important; font-size:12px !important; margin-bottom:0 !important; }
+        .sf-enterprise-shell .sf-product-general textarea { min-height:40px !important; }
+        .sf-enterprise-shell .sf-product-stock { order:2; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
+        .sf-enterprise-shell .sf-product-stock h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1.15fr 1.35fr .7fr .7fr !important; gap:9px !important; }
+        .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:1 / -1 !important; }
+        .sf-enterprise-shell .sf-product-stock label.inline-flex { padding:6px 8px !important; background:#f8fafc !important; border-color:#dbe3ec !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-images { order:3; padding:10px 12px 11px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
+        .sf-enterprise-shell .sf-product-images h3 { margin-bottom:7px !important; font-size:12px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-images > .grid { grid-template-columns:1.45fr .9fr !important; gap:10px !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:82px !important; padding:8px !important; background:#fafafa !important; border-color:#d8dee6 !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .min-h-\[126px\] { min-height:62px !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:6px !important; }
+        .sf-enterprise-shell .sf-product-pricing { order:4; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
+        .sf-enterprise-shell .sf-product-pricing h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
+        .sf-enterprise-shell .sf-product-cost-hint { order:5; min-height:0 !important; padding:0 4px; }
+        .sf-enterprise-shell .sf-product-providers { order:6; background:#fff !important; border-color:#dce3ea !important; }
+        .sf-enterprise-shell .sf-product-providers > div:first-child { min-height:48px; padding:8px 11px !important; background:#f8fafc !important; }
+        .sf-enterprise-shell .sf-product-average-cost { order:7; padding:8px 11px !important; background:#f8fafc !important; border-color:#dbe3ec !important; }
+        .sf-enterprise-shell .sf-product-final-price { order:8; padding:10px 12px !important; background:#fff !important; border-color:#b9d7ee !important; }
+        .sf-enterprise-shell .sf-product-final-price input { min-height:38px !important; font-size:20px !important; background:#f5f9ff !important; border-color:#9fc8ef !important; color:#075aa5 !important; }
+        .sf-enterprise-shell .sf-product-final-price > .mt-2 { margin-top:7px !important; padding:6px 8px !important; }
+        .sf-enterprise-shell .sf-product-actions { order:9; position:sticky; bottom:-12px; z-index:12; margin:10px -16px -12px !important; padding:10px 16px !important; background:rgba(255,255,255,.97) !important; border-top:1px solid #dbe3ec !important; box-shadow:0 -7px 16px rgba(15,23,42,.08); }
+        .sf-enterprise-shell .sf-product-actions .btn { min-height:38px !important; border-radius:6px !important; }
+        /* Ajuste final de densidad y contraste del formulario de producto. */
+        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-body,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-body,
+        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-body,
+        .sf-enterprise-shell .sf-product-workspace { background:#e9edf1 !important; }
+        .sf-enterprise-shell .sf-product-general,
+        .sf-enterprise-shell .sf-product-stock,
+        .sf-enterprise-shell .sf-product-images,
+        .sf-enterprise-shell .sf-product-pricing,
+        .sf-enterprise-shell .sf-product-providers,
+        .sf-enterprise-shell .sf-product-final-price { background:#f8fafc !important; border-color:#bec8d3 !important; }
+        .sf-enterprise-shell .sf-product-general { grid-template-columns:repeat(3,minmax(0,1fr)) !important; align-items:end; }
+        .sf-enterprise-shell .sf-product-general > h3,
+        .sf-enterprise-shell .sf-product-general > div:first-of-type { grid-column:1 / -1 !important; }
+        .sf-enterprise-shell .sf-product-general .sf-product-details-field { grid-column:1 / 2; min-width:0; }
+        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy { display:contents !important; }
+        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div { min-width:0; }
+        .sf-enterprise-shell .sf-product-general .sf-product-details-field,
+        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div { display:flex !important; flex-direction:column !important; align-self:stretch !important; min-width:0; }
+        .sf-enterprise-shell .sf-product-general .sf-product-details-field textarea,
+        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy input { height:36px !important; min-height:36px !important; }
+        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div > .flex { flex:1 1 auto; align-items:stretch; }
+        .sf-enterprise-shell .sf-product-general .sf-product-details-field textarea { min-height:36px !important; height:36px !important; padding-top:.45rem !important; padding-bottom:.45rem !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:68px !important; height:68px; }
+        .sf-enterprise-shell .sf-product-images > .grid > div:nth-child(2) > div:first-child label > span.block { display:none !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { border-color:#bfcad5 !important; background:#f4f6f8 !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:5px !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 button,
+        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 label { min-height:28px !important; }
+        .sf-enterprise-shell .sf-product-upload-plus { width:36px !important; height:36px !important; min-height:36px !important; margin:5px auto 0 !important; display:inline-flex !important; align-items:center; justify-content:center; border:1px solid #aebbc8; border-radius:7px; background:#fff; color:#52677d; cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
+        .sf-enterprise-shell .sf-product-upload-plus:hover { background:#eaf3fb; border-color:#6e9dcc; color:#075aa5; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:112px !important; height:auto !important; overflow:visible !important; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center { width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center > div:first-child,
+        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center > p { display:none !important; }
+        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] { min-height:58px !important; height:58px !important; }
+        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] .h-24 { height:36px !important; }
+        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] > span { margin-top:2px !important; }
+        .sf-enterprise-shell .sf-product-general input,
+        .sf-enterprise-shell .sf-product-general textarea,
+        .sf-enterprise-shell .sf-product-stock input,
+        .sf-enterprise-shell .sf-product-stock select { border-color:#b9c4cf !important; }
+        @media (max-width:900px) { .sf-enterprise-shell .sf-product-general .sf-product-details-field, .sf-enterprise-shell .sf-product-general .sf-product-taxonomy { grid-column:1 / -1; display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
+        @media (max-width:900px) {
+          .sf-enterprise-shell .sf-product-general { grid-template-columns:1fr 1fr !important; }
+          .sf-enterprise-shell .sf-product-images > .grid { grid-template-columns:1fr !important; }
+          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr 1fr !important; }
+        }
+        @media (max-width:640px) {
+          .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal,
+          .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal,
+          .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { width:calc(100*var(--sf-1vw,1vw)) !important; max-height:calc(100*var(--sf-1vh,1dvh)) !important; border-radius:0 !important; }
+          .sf-enterprise-shell .sf-product-workspace { padding:10px !important; }
+          .sf-enterprise-shell .sf-product-general,
+          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr !important; }
+          .sf-enterprise-shell .sf-product-actions { margin-right:-10px !important; margin-left:-10px !important; padding-right:10px !important; padding-left:10px !important; }
+        }
+        .sf-enterprise-shell .sf-purchase-modal .sf-modal-body { padding:12px; background:#f5f6f8; }
+        .sf-enterprise-shell .sf-purchase-workspace { height:min(calc(82*var(--sf-1vh,1dvh)),820px); }
+        .sf-enterprise-shell .sf-purchase-workspace:has(.sf-purchase-empty) { height:auto; min-height:0; }
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50,
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50\/70,
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/60 { background:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal [class*="border-emerald"] { border-color:#d8dde5 !important; }
+        .sf-enterprise-shell .sf-purchase-modal [class*="text-emerald-8"] { color:#334155 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-header { min-height:46px !important; background:#f8fafc; border-bottom-color:#d8dde5; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { padding:38px 16px; color:#64748b; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:var(--sf-win-accent) !important; border-color:var(--sf-win-accent) !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-manual { background:#fff !important; border-color:#9abfe8 !important; color:#075aa5 !important; }
+        /* Compra directa: variante Fluent Windows 11. Sólo presentación; no modifica flujos ni cálculos. */
+        .sf-enterprise-shell .sf-modal-panel.sf-purchase-modal { width:min(880px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:880px !important; border:1px solid #e6e6e6 !important; border-radius:12px !important; box-shadow:0 8px 32px rgba(0,0,0,.12) !important; font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif !important; }
+        .sf-enterprise-shell .sf-purchase-modal > .sf-modal-header { min-height:72px !important; padding:0 22px 0 24px !important; background:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { color:#1f1f1f !important; font-size:28px !important; font-weight:700 !important; }
+        .sf-enterprise-shell .sf-purchase-modal > .sf-modal-body { padding:20px 24px 18px !important; background:#f3f3f3 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace { gap:16px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 { padding:16px !important; border:1px solid #e6e6e6 !important; border-radius:8px !important; background:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal label { color:#605e5c !important; font-size:12px !important; font-weight:600 !important; letter-spacing:.5px !important; }
+        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]), .sf-enterprise-shell .sf-purchase-modal select { min-height:36px !important; height:36px !important; border-color:#d1d1d1 !important; border-radius:6px !important; color:#1f1f1f !important; font-size:14px !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):hover, .sf-enterprise-shell .sf-purchase-modal select:hover { border-color:#8a8886 !important; }
+        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):focus, .sf-enterprise-shell .sf-purchase-modal select:focus { border-color:var(--sfw-accent) !important; box-shadow:0 0 0 1px var(--sfw-accent) !important; }
+        .sf-enterprise-shell .sf-purchase-modal input[type="checkbox"] { width:18px !important; height:18px !important; accent-color:var(--sfw-accent); }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-header { min-height:48px !important; padding:10px 16px !important; background:#fff !important; border-bottom:1px solid #edebe9 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-title { color:#1f1f1f !important; font-size:14px !important; font-weight:700 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action { height:32px !important; min-height:32px !important; border:1px solid #d1d1d1 !important; border-radius:6px !important; background:#f3f3f3 !important; color:#1f1f1f !important; font-size:14px !important; font-weight:600 !important; box-shadow:none !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:var(--sfw-accent) !important; border-color:var(--sfw-accent) !important; color:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add:hover { background:var(--sfw-accent-hover) !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { display:grid !important; min-height:220px !important; place-items:center !important; border:1.5px dashed #c8c6c4 !important; border-radius:8px !important; background:#fafafa !important; color:#605e5c !important; font-size:14px !important; font-weight:500 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid { border:0 !important; border-top:1px solid #edebe9 !important; border-radius:0 !important; background:#fff !important; padding:16px 0 0 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button { min-height:36px !important; border-radius:6px !important; background:var(--sfw-accent) !important; box-shadow:none !important; font-size:14px !important; font-weight:600 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button:hover:not(:disabled) { background:var(--sfw-accent-hover) !important; }
+        /* Ajuste de densidad: la tabla es el área central del modal, nunca una franja comprimida. */
+        .sf-enterprise-shell .sf-modal-panel.sf-purchase-modal { width:min(1160px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:1160px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { font-size:28px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace,
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace:has(.sf-purchase-empty) { height:auto !important; min-height:0 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-panel { flex:0 0 auto !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll { height:min(360px,calc(36*var(--sf-1vh,1dvh))) !important; max-height:min(360px,calc(36*var(--sf-1vh,1dvh))) !important; min-height:0 !important; flex:0 0 auto !important; overflow-y:auto !important; scrollbar-gutter:stable; overscroll-behavior:contain; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll::-webkit-scrollbar { width:12px; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll::-webkit-scrollbar-thumb { background:#94a3b8; border:2px solid #e5e7eb; border-radius:8px; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2,
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/60,
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/70,
+        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50 { background:#f9fafb !important; border-color:#e5e7eb !important; }
+        .sf-enterprise-shell .sf-purchase-modal .flex-1.min-h-0.overflow-y-auto { min-height:280px !important; overflow-x:auto !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { min-height:0 !important; height:min(390px,calc(40*var(--sf-1vh,1dvh))) !important; margin:0 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .hidden.lg\\:grid,
+        .sf-enterprise-shell .sf-purchase-modal .divide-y > div > .grid { grid-template-columns:var(--sf-pu-cols, 64px minmax(170px,1.4fr) 92px 58px 54px 100px 58px 70px 140px 32px) !important; min-width:868px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .hidden.lg\\:grid { background:#f3f4f6 !important; color:#374151 !important; font-size:12px !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid { background:#fff !important; }
+        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid > div:first-child { min-width:310px; }
+        /* Compra directa: opciones compactas, sin tarjetas menta ni secciones duplicadas. */
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 > .bg-emerald-50 { background:#f9fafb !important; border-color:#e5e7eb !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:9px 2px 2px; border-top:1px solid #e5e7eb; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options > label { display:inline-flex; align-items:center; gap:7px; color:#374151 !important; font-size:12px !important; font-weight:600 !important; letter-spacing:0 !important; white-space:nowrap; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options input[type="checkbox"] { width:16px !important; height:16px !important; margin:0 !important; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode { display:grid !important; grid-template-columns:auto minmax(180px,1fr); align-items:center; min-width:320px; margin-left:auto; white-space:normal; }
+        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode span { color:#605e5c; }
+        @media (max-width:900px) { .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode { width:100%; margin-left:0; } }
+        @media (max-width:767px) {
+          .sf-enterprise-shell .sf-modal-overlay { padding:0; }
+          .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen { width:calc(100*var(--sf-1vw,1vw)); height:calc(100*var(--sf-1vh,1dvh)); max-height:calc(100*var(--sf-1vh,1dvh)); border-radius:0; }
+          .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace { padding:10px 10px 74px; }
+        }
+        @media (max-width:767px) {
+          .sf-enterprise-shell .sf-module-clients { overflow:auto; }
+          .sf-enterprise-shell .sf-clients-list { overflow-x:auto; }
+          .sf-enterprise-shell .sf-clients-kpis .sf-stat-card { min-height:66px; }
+        }
+        @media (max-height:800px) and (min-width:768px) {
+          .sf-enterprise-shell .sf-pv-workspace { padding-top:7px; padding-bottom:7px; gap:6px; }
+          .sf-enterprise-shell .sf-pv-context .card { padding:7px 10px; }
+          .sf-enterprise-shell .sf-pv-context .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:.3rem; }
+          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:220px; }
+          .sf-enterprise-shell .sf-pv-summary > div { padding:6px 9px; }
+        }
+        @media (max-width:900px) {
+          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:1 / -1; }
+          .sf-enterprise-shell .sf-product-general { grid-template-columns:1fr; }
+        }
+        @media (max-width:640px) {
+          .sf-enterprise-shell .sf-product-workspace { padding:10px; padding-bottom:76px; }
+          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr; }
+          .sf-enterprise-shell .sf-product-stock .sm\:col-span-2,
+          .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:auto; }
+          .sf-enterprise-shell .sf-product-actions .btn-primary { min-width:0; }
+          .sf-enterprise-shell .sf-pv-summary { grid-template-columns:1fr; }
+          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:300px; }
+          .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-inventory-selector) { overflow:auto; padding:8px; }
+          .sf-enterprise-shell .sf-inventory-selector { min-height:520px; }
+        }
+        @media (max-width:1023px) {
+          .sf-enterprise-shell .sf-cash-actions { grid-template-columns:repeat(3,minmax(0,1fr)); }
+        }
+        @media (max-width:767px) {
+          .sf-enterprise-shell .sf-cash-actions { display:none; }
+        }
+        @media (max-width:767px) {
+          .sf-enterprise-shell .sf-sidebar { display:none; }
+          .sf-enterprise-shell .sf-mobile-nav { display:flex; }
+          .sf-enterprise-shell .sf-main { margin-left:0; max-height:none; overflow:visible; padding-bottom:5rem; }
+        }
+        @media (min-width:768px) {
+          .sf-enterprise-shell { height:calc(100*var(--sf-1vh,1vh)); min-height:calc(100*var(--sf-1vh,1vh)); overflow:hidden; padding-bottom:0 !important; }
+          .sf-enterprise-shell .sf-topbar { height:70px; min-height:70px; }
+          .sf-enterprise-shell .sf-main { margin-left:var(--sf-menu-ancho,248px); width:calc(100% - var(--sf-menu-ancho,248px)); height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); min-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); max-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); box-sizing:border-box; }
+          .sf-enterprise-shell .sf-topbar { margin-left:var(--sf-menu-ancho,248px); }
+          .sf-enterprise-shell .sf-mobile-nav { display:none; }
+        }
+        @media (min-width:768px) and (max-height:820px) {
+          .sf-enterprise-shell { height:calc(100*var(--sf-1vh,1dvh)); min-height:calc(100*var(--sf-1vh,1dvh)); }
+          .sf-enterprise-shell .sf-sidebar > div:first-child { height:58px !important; }
+          .sf-enterprise-shell .sf-topbar { height:58px !important; min-height:58px !important; }
+          .sf-enterprise-shell .sf-topbar > div:first-child { min-height:58px !important; padding-top:0 !important; padding-bottom:0 !important; }
+          .sf-enterprise-shell .sf-main { height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; min-height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; padding-top:12px !important; padding-bottom:12px !important; }
+          .sf-enterprise-shell .sf-main > .space-y-5,
+          .sf-enterprise-shell .sf-main > .space-y-6 { gap:.75rem !important; }
+          .sf-enterprise-shell .sf-screen-header { padding-top:.75rem !important; padding-bottom:.75rem !important; }
+        }
+`;
+const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo, proveedores, puede, acciones, dialogo, onResolverDialogo, sinInternet, eventoInstalar }) => {
+  useTecladoMovil();
   const [pila, setPila] = useState([{ p: 'inicio' }]);
   const [visor, setVisor] = useState(null);
   const [trabajando, setTrabajando] = useState('');
@@ -7272,6 +9754,16 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
   const [clienteNuevo, setClienteNuevo] = useState(null);
   const [pruebaArca, setPruebaArca] = useState(null);
   const [itemPresupuesto, setItemPresupuesto] = useState(null);
+  const [textoLista, setTextoLista] = useState('');
+  const [itemCompra, setItemCompra] = useState(null);
+  const [masCompra, setMasCompra] = useState(false);
+  const [periodoVentas, setPeriodoVentas] = useState('hoy');
+  const [metodoVentas, setMetodoVentas] = useState('');
+  const [textoProveedores, setTextoProveedores] = useState('');
+  const [filtroProveedores, setFiltroProveedores] = useState('');
+  const [menu, setMenu] = useState(null);
+  const menuRef = useRef(null);
+  menuRef.current = menu;
   const pantalla = pila[pila.length - 1];
   const cuerpo = useRef(null);
   const itemsVenta = (venta.form.items || []).filter((item) => textoSeguroTrim(item.descripcion, ''));
@@ -7303,11 +9795,48 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     guardarLocal(CLAVE_PRESUPUESTO_MOVIL, itemsPresupuesto.length ? JSON.stringify({ usuario: datos.usuario, hora: Date.now(), form: { ...presupuesto.form, items: itemsPresupuesto.map((item) => ({ ...item, imagen: '', logoMarca: '' })) } }) : null);
   }, [presupuesto.form]);
 
+  // La compra queda guardada en el teléfono mientras se arma. Fuera de sus
+  // pantallas se suspende: los cálculos automáticos solo corren con ella a la vista.
+  const { compra, pago } = proveedores;
+  const enCompra = ['compra', 'compraDatos'].includes(pantalla.p) || (['agregar', 'escanear'].includes(pantalla.p) && pantalla.para === 'compra');
+  useEffect(() => { if (!enCompra && compra.abierta && !trabajando) acciones.compraSuspender(); }, [enCompra, compra.abierta]);
+  useEffect(() => {
+    if (!compra.abierta) return;
+    guardarLocal(CLAVE_COMPRA_MOVIL, compra.items.length ? JSON.stringify({ usuario: datos.usuario, hora: Date.now(), compra: compra.borrador }) : null);
+  }, [compra.abierta, compra.huella]);
+  const empezarCompra = async (nombre = '') => {
+    if (!compra.items.length) {
+      let guardada = null;
+      try { guardada = JSON.parse(leerLocal(CLAVE_COMPRA_MOVIL) || 'null'); } catch { /* borrador ilegible */ }
+      if (guardada?.usuario === datos.usuario && Date.now() - guardada.hora < 48 * 3600000 && guardada.compra?.items?.length) {
+        const seguir = await acciones.confirmar(`Hay una compra sin terminar${guardada.compra.proveedor ? ` de ${guardada.compra.proveedor}` : ''}, con ${guardada.compra.items.length} ${guardada.compra.items.length === 1 ? 'producto' : 'productos'}.`, { titulo: '¿Seguir con esa compra?', textoAceptar: 'Seguir' });
+        if (seguir) { acciones.compraIniciar('', guardada.compra); ir('compra'); return; }
+      }
+      guardarLocal(CLAVE_COMPRA_MOVIL, null);
+      acciones.compraIniciar(nombre);
+    } else if (nombre && compra.proveedor && nombre !== compra.proveedor && !(await acciones.confirmar(`Hay una compra sin terminar de ${compra.proveedor}.`, { titulo: '¿Seguir con esa compra?', textoAceptar: 'Seguir' }))) acciones.compraIniciar(nombre);
+    else acciones.compraRetomar();
+    ir('compra');
+  };
+  const registrarCompra = async (opciones = {}) => {
+    if (trabajando) return;
+    setTrabajando('Registrando la compra…');
+    try {
+      if (!(await haySenal(sinInternet))) { acciones.notificar('Sin señal no se puede registrar. La compra queda armada para cuando vuelva.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
+      const hecha = await (opciones.ganancias ? acciones.compraGanancias() : acciones.compraGuardar(opciones));
+      if (hecha?.id) { guardarLocal(CLAVE_COMPRA_MOVIL, null); acciones.compraLimpiar(); reemplazar('listo', { titulo: 'Compra registrada', total: hecha.total, cliente: hecha.proveedor, nombre: `Compra PC-${hecha.numero}`, compraId: hecha.id }); }
+    } catch (error) {
+      console.error('No se pudo registrar la compra', error);
+      acciones.notificar('La compra no terminó de registrarse. Antes de repetirla fijate en la cuenta del proveedor si ya figura.', { tipo: 'error', titulo: 'Revisá la compra' });
+    } finally { setTrabajando(''); }
+  };
+
   // El botón «atrás» del celular vuelve una pantalla en vez de cerrar la app.
   const nivel = useRef(0);
   useEffect(() => {
     window.history.replaceState({ sfm: 0 }, '');
     const alVolver = (e) => {
+      if (menuRef.current) { setMenu(null); window.history.pushState({ sfm: nivel.current }, ''); return; }
       const destino = Math.max(0, Number(e.state?.sfm) || 0);
       nivel.current = destino;
       setPila((prev) => (prev.length > destino + 1 ? prev.slice(0, destino + 1) : prev));
@@ -7360,6 +9889,61 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
   const filtrar = (lista, texto) => { const tokens = tokenizarBusquedaCompuesta(texto); return tokens.length ? lista.filter((x) => coincidePreparado(x.busqueda, tokens)) : lista; };
   const presupuestos = useMemo(() => (puede.presupuestos ? datos.presupuestos : []).map((p) => ({ p, busqueda: prepararCamposBusqueda([p.clienteNombre, p.numero, p.notas]) })).sort((a, b) => new Date(b.p.fecha || 0) - new Date(a.p.fecha || 0)), [datos.presupuestos, puede.presupuestos]);
 
+  // ---- Mantener apretado: opciones y eliminar, con las mismas funciones de la computadora.
+  const eliminando = useRef(false);
+  const eliminar = async (hacer) => {
+    if (eliminando.current) return;
+    eliminando.current = true;
+    try {
+      if (!(await haySenal(sinInternet))) { acciones.notificar('Para hacer este cambio hace falta internet.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
+      await hacer();
+    } catch (error) {
+      console.error('No se pudo eliminar', error);
+      acciones.notificar('El cambio no terminó de guardarse. Fijate cómo quedó antes de repetirlo.', { tipo: 'error', titulo: 'Revisalo' });
+    } finally { eliminando.current = false; }
+  };
+  const opcionEliminar = (texto, hacer) => puede.admin && { texto, peligro: true, icono: <Trash2 size={20} />, hacer: () => eliminar(hacer) };
+  // Sin nada para ofrecer no se abre un menú vacío.
+  const alMantener = (armar) => { const m = armar(); return m.opciones.some(Boolean) || m.nota ? () => setMenu(m) : null; };
+  const menuMovimiento = (m, { titulo, detalle = '', ver = null, cliente = null, aumento = 0 }) => {
+    const motivo = puede.admin ? acciones.motivoNoEliminar(m) : '';
+    const que = m.tipo === 'cobro' ? 'cobro' : m.tipo === 'actualizacion_precio_cc' ? '' : esRecargoMoraMovimiento(m) ? 'recargo' : m.tipo === 'saldo_inicial_cc' ? 'carga histórica' : m.tipo === 'venta' ? (String(m?.detallesPago?.tipoComprobante || '').startsWith('remito') ? 'remito' : 'venta') : esMovimientoPagoProveedor(m) ? 'pago' : 'movimiento';
+    return {
+      titulo, detalle, nota: motivo,
+      opciones: [
+        ver && { texto: m.tipo === 'cobro' ? 'Ver recibo' : 'Ver comprobante', icono: <Eye size={20} />, hacer: ver },
+        puede.admin && aumento > 0.009 && cliente && { texto: `Actualizar precios (+ ${formatearDinero(aumento)})`, icono: <RefreshCw size={20} />, hacer: () => eliminar(() => acciones.preciosActualizar(m.id, cliente)) },
+        !motivo && opcionEliminar(que ? `Eliminar ${que}` : 'Deshacer el ajuste de precio', () => acciones.eliminarMovimiento(m, cliente))
+      ]
+    };
+  };
+  const editarPresupuesto = async (p) => {
+    const actual = datos.presupuestos.find((x) => x.id === p.id) || p;
+    const enCurso = presupuesto.form;
+    if (itemsPresupuesto.length && enCurso.id !== actual.id && !(await acciones.confirmar(enCurso.id ? 'Los cambios sin guardar del otro presupuesto se pierden.' : 'Hay un presupuesto nuevo sin guardar. Si seguís, se borra.', { titulo: '¿Editar este presupuesto?', textoAceptar: 'Editar' }))) return;
+    if (!itemsPresupuesto.length || enCurso.id !== actual.id) acciones.presupuestoEditar(actual);
+    if (pantalla.p === 'visor') reemplazar('presupuestoNuevo'); else ir('presupuestoNuevo');
+  };
+  // Calcularlo recorre todo el inventario: se rehace solo si cambió algo.
+  const aumentosRef = useRef({});
+  const aumentosDe = (c, estado) => {
+    const g = aumentosRef.current;
+    if (g.c !== c || g.p !== datos.productos || g.m !== datos.movimientos) {
+      let lista = [];
+      try { lista = acciones.preciosNuevos(c, estado); } catch (error) { console.error('No se pudieron calcular los precios nuevos', error); }
+      aumentosRef.current = { c, p: datos.productos, m: datos.movimientos, lista: lista.map((x) => ({ ...x, monto: x.items.reduce((acc, i) => acc + Number(i.diferencia || 0), 0) })) };
+    }
+    return aumentosRef.current.lista;
+  };
+
+  const cambiarOpciones = async (cambios) => {
+    if (trabajando) return;
+    const opciones = { ...(visor.opciones || {}), ...cambios };
+    setTrabajando('Armando el PDF…');
+    try { const doc = await acciones.documento('presupuesto', visor.dato, opciones); setVisor((prev) => prev && ({ ...prev, ...doc, opciones })); }
+    catch (error) { console.error('No se pudo rehacer el PDF', error); acciones.notificar('No se pudo armar el PDF con esa opción. Revisá la señal e intentá de nuevo.', { tipo: 'error', titulo: 'PDF no disponible' }); }
+    finally { setTrabajando(''); }
+  };
   const abrirDocumento = async (tipo, dato, titulo) => {
     if (trabajando) return;
     setTrabajando('Preparando el PDF…');
@@ -7398,8 +9982,8 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       volver();
       return;
     }
-    if (['venta', 'presupuesto'].includes(pantalla.para)) {
-      if (encontrado) (pantalla.para === 'venta' ? acciones.ventaAgregar : acciones.presupuestoAgregar)(encontrado);
+    if (['venta', 'presupuesto', 'compra'].includes(pantalla.para)) {
+      if (encontrado) ({ venta: acciones.ventaAgregar, presupuesto: acciones.presupuestoAgregar, compra: acciones.compraAgregar })[pantalla.para](encontrado);
       else acciones.notificar(`El código ${codigo} no está cargado en ningún producto.`, { tipo: 'warning', titulo: 'No lo encontramos' });
       volver();
       return;
@@ -7417,13 +10001,25 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     window.addEventListener('appinstalled', marcarInstalada);
     return () => window.removeEventListener('appinstalled', marcarInstalada);
   }, []);
+  // Descarta la copia guardada en el teléfono y vuelve a entrar con la última versión.
+  const actualizarApp = async () => {
+    if (!(await haySenal(true))) { acciones.notificar('Hace falta señal para buscar la última versión.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
+    setTrabajando('Buscando la última versión…');
+    try {
+      await Promise.allSettled(((await navigator.serviceWorker?.getRegistrations?.()) || []).map((x) => x.unregister()));
+      if ('caches' in window) await Promise.allSettled((await window.caches.keys()).map((x) => window.caches.delete(x)));
+    } catch { /* se vuelve a entrar igual */ }
+    const url = new URL(window.location.href);
+    url.searchParams.set('actualizacion', String(Date.now()));
+    window.location.replace(url.toString());
+  };
   const instalar = async () => {
     if (eventoInstalar) { eventoInstalar.prompt(); if ((await eventoInstalar.userChoice)?.outcome === 'accepted') marcarInstalada(); return; }
     acciones.notificar(esAppleMovil() ? 'En Safari tocá el botón Compartir y elegí «Agregar a inicio».' : 'Abrí el menú del navegador (los tres puntitos) y elegí «Instalar app» o «Agregar a pantalla principal».', { tipo: 'info', titulo: 'Tenerla como una app' });
   };
 
   const cab = (titulo, derecha = null) => (
-    <header className="sf-m-cab">{pila.length > 1 && !['productos', 'clientes', 'vender', 'mas'].includes(pantalla.p) && <button type="button" className="sf-m-icono" aria-label="Volver" onClick={volver}><ChevronRight size={26} className="sf-m-gira" /></button>}<h1>{titulo}</h1>{derecha}</header>
+    <header className="sf-m-cab">{pila.length > 1 && !['productos', 'clientes', 'ventas', 'mas'].includes(pantalla.p) && <button type="button" className="sf-m-icono" aria-label="Volver" onClick={volver}><ChevronRight size={26} className="sf-m-gira" /></button>}<h1>{titulo}</h1>{derecha}</header>
   );
   const chips = (opciones, valor, cambiar) => <div className="sf-m-chips">{opciones.map(([clave, texto]) => <button key={clave} type="button" aria-pressed={valor === clave} onClick={() => cambiar(clave)}>{texto}</button>)}</div>;
   const datosPares = (pares) => <dl className="sf-m-tarjeta sf-m-pares">{pares.filter(Boolean).map(([k, v, fuerte]) => <div key={k} className={fuerte ? 'is-total' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
@@ -7455,6 +10051,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
   const terminarEleccion = (elegido) => {
     if (pantalla.para === 'presupuesto') { acciones.presupuestoCliente(elegido); setClienteNuevo(null); volver(); return; }
     acciones.ventaCliente(elegido);
+    if (elegido?.cliente) acciones.ventaClienteFiscal(elegido.cliente);
     if (pantalla.medio) acciones.ventaCambiar({ metodoPago: pantalla.medio, tarjetaPlanId: '', tarjetaManual: '', cheque: null });
     else if (!elegido && venta.form.metodoPago === 'cuenta_corriente') acciones.ventaCambiar({ metodoPago: 'efectivo' });
     setClienteNuevo(null);
@@ -7474,16 +10071,17 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       if (hecha?.id) { acciones.ventaVaciar(); reemplazar('listo', { ...resumen, movimiento: hecha.movimiento }); }
     } finally { setTrabajando(''); }
   };
-  const avisoCaja = () => (
-    <div className="sf-m-aviso-caja"><b>La caja está cerrada</b><p>Para vender primero hay que abrirla.</p>{puede.caja ? <button type="button" className="sf-m-btn" onClick={() => { acciones.cajaPreparar(); ir('abrirCaja'); }}>Abrir caja</button> : <p>Pedile a quien la maneja que la abra.</p>}</div>
+  const avisoCaja = (motivo = 'Para vender primero hay que abrirla.') => (
+    <div className="sf-m-aviso-caja"><b>La caja está cerrada</b><p>{motivo}</p>{puede.caja ? <button type="button" className="sf-m-btn" onClick={() => { acciones.cajaPreparar(); ir('abrirCaja'); }}>Abrir caja</button> : <p>Pedile a quien la maneja que la abra.</p>}</div>
   );
 
   const pantallas = {
     // Los productos se suman sin salir: se puede buscar y tocar varios seguidos.
     agregar: () => {
       const alPresupuesto = pantalla.para === 'presupuesto';
-      const puestos = alPresupuesto ? itemsPresupuesto : itemsVenta;
-      const total = alPresupuesto ? presupuesto.resumen.total : venta.total;
+      const aCompra = pantalla.para === 'compra';
+      const puestos = aCompra ? compra.items : alPresupuesto ? itemsPresupuesto : itemsVenta;
+      const total = aCompra ? compra.total : alPresupuesto ? presupuesto.resumen.total : venta.total;
       const tokens = tokenizarBusquedaCompuesta(textoVenta);
       const encontrados = (tokens.length ? productosIndice.filter(({ busqueda }) => coincidePreparado(busqueda, tokens)) : productosIndice).map(({ p }) => p);
       return (
@@ -7493,10 +10091,45 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             <div className="sf-m-buscar-fijo"><BuscadorMovil valor={textoVenta} onCambio={setTextoVenta} texto="Buscar por nombre, código o marca" /></div>
             <ListaMovil key={textoVenta} items={encontrados} vacio="No hay productos que coincidan.">{(p) => {
               const puesto = puestos.find((item) => item.productoId === p.id);
-              return <FilaMovil key={p.id} foto={puesto ? <span className="sf-m-foto is-puesto" aria-label="Ya agregado">{formatearCantidad(parseNumeroBasico(puesto.cantidad))}</span> : <FotoMovil producto={p} />} titulo={p.descripcion} detalle={[p.codigo, p.marca].filter(Boolean).join(' · ')} importe={formatearDinero(acciones.precio(p))} nota={obtenerStockActualProducto(p) <= 0 ? 'Sin stock' : `Quedan ${formatearCantidad(obtenerStockActualProducto(p))}`} tono={nivelStock(p)} onClick={() => (alPresupuesto ? acciones.presupuestoAgregar : acciones.ventaAgregar)(p)} />;
+              const fila = <FilaMovil key={p.id} foto={<FotoMovil producto={p} />} titulo={p.descripcion} detalle={[p.codigo, p.marca].filter(Boolean).join(' · ')} importe={aCompra ? '' : formatearDinero(acciones.precio(p))} nota={obtenerStockActualProducto(p) <= 0 ? 'Sin stock' : `Quedan ${formatearCantidad(obtenerStockActualProducto(p))}`} tono={nivelStock(p)} onClick={() => (aCompra ? acciones.compraAgregar : alPresupuesto ? acciones.presupuestoAgregar : acciones.ventaAgregar)(p)} />;
+              if (!puesto) return fila;
+              return (
+                <div key={p.id} className="sf-m-elegido">
+                  {fila}
+                  <div><CantidadMovil cantidad={parseNumeroBasico(puesto.cantidad) || 0} onCambio={(n) => (aCompra ? acciones.compraItem(puesto.id, { cantidad: String(n) }) : alPresupuesto ? acciones.presupuestoCambiar({ items: presupuesto.form.items.map((item) => (item.id === puesto.id ? { ...item, cantidad: n } : item)) }) : acciones.ventaItem(puesto.id, { cantidad: n }))} onQuitar={() => (aCompra ? acciones.compraQuitar(puesto.id) : alPresupuesto ? acciones.presupuestoCambiar({ items: presupuesto.form.items.filter((item) => item.id !== puesto.id) }) : acciones.ventaQuitar(puesto.id))} /><b>{formatearDinero(aCompra ? compra.importes[puesto.id] || 0 : subtotalItemVenta(puesto))}</b></div>
+                </div>
+              );
             }}</ListaMovil>
           </div>
           <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" onClick={volver}><span>{puestos.length ? `Listo · ${puestos.length} ${puestos.length === 1 ? 'producto' : 'productos'}` : 'Volver'}</span>{puestos.length > 0 && <span>{formatearDinero(total)}</span>}</button></div>
+        </>
+      );
+    },
+    ventas: () => {
+      const hoy = obtenerFechaInputLocal();
+      const desde = periodoVentas === 'hoy' ? hoy : periodoVentas === 'semana' ? sumarDiasFechaInputLocal(hoy, -6) : periodoVentas === 'mes' ? `${hoy.slice(0, 7)}-01` : '';
+      const lista = datos.ventas.filter((m) => !desde || (m.fecha && obtenerFechaInputLocal(new Date(m.fecha)) >= desde && obtenerFechaInputLocal(new Date(m.fecha)) <= hoy));
+      const esRemitoR = (m) => m?.detallesPago?.origen === 'remito_r' || m?.detallesPago?.tipoComprobante === 'remito_r';
+      const esCredito = (m) => m?.detallesPago?.tipoComprobante === 'nota_credito';
+      const metodos = desglosarVentasPorMetodo(lista);
+      const total = metodos.reduce((acc, x) => acc + x.total, 0);
+      const aCuenta = metodos.find((x) => x.clave === 'cuenta_corriente')?.total || 0;
+      const elegido = metodos.find((x) => x.clave === metodoVentas) || null;
+      const visibles = elegido ? lista.filter((m) => m?.detallesPago?.origen !== 'remito_r' && claveMetodoVentaResumen(m.metodoPago) === elegido.clave) : lista;
+      const seguir = itemsVenta.length > 0 && !esNota;
+      return (
+        <>
+          {cab('Ventas')}
+          <div className="sf-m-cont">
+            {chips([['hoy', 'Hoy'], ['semana', '7 días'], ['mes', 'Este mes'], ['todo', 'Todo']], periodoVentas, setPeriodoVentas)}
+            {lista.length > 0 && <>
+              <div className="sf-m-saldo"><span>Total vendido</span><MontoMovil>{formatearDinero(total)}</MontoMovil>{Math.abs(aCuenta) > 0.009 && <small className="is-gris">Cobrado {formatearDinero(total - aCuenta)}</small>}</div>
+              {metodos.length > 0 && <section><h2>Por forma de pago</h2><div className="sf-m-tarjeta">{metodos.map((x) => <button key={x.clave} type="button" className="sf-m-fila sf-m-metodo" aria-pressed={elegido?.clave === x.clave} onClick={() => setMetodoVentas(elegido?.clave === x.clave ? '' : x.clave)}><span className="sf-m-fila-txt"><span>{x.etiqueta}</span><small>{x.cantidad} {x.cantidad === 1 ? 'comprobante' : 'comprobantes'}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(x.total)}</b></span></button>)}</div></section>}
+              <div className="sf-m-cabezal"><h2>{elegido ? elegido.etiqueta : 'Comprobantes'}</h2>{elegido && <button type="button" className="sf-m-texto" onClick={() => setMetodoVentas('')}>Ver todos</button>}</div>
+            </>}
+            <ListaMovil key={`${periodoVentas}-${elegido?.clave || ''}`} items={visibles} vacio={periodoVentas === 'hoy' ? 'Todavía no hay ventas hoy.' : 'No hay ventas en este período.'}>{(m) => <FilaMovil key={m.id} titulo={textoSeguroTrim(m?.detallesPago?.cliente, 'Consumidor final')} detalle={`${etiquetaVenta(m)} · ${periodoVentas === 'hoy' ? '' : `${formatearFecha(m.fecha)}, `}${new Date(m.fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}`} importe={esRemitoR(m) ? '' : `${esCredito(m) ? '− ' : ''}${formatearDinero(Math.abs(Number(m.monto || 0)))}`} nota={esRemitoR(m) ? 'Remito R' : obtenerEtiquetaMetodoPago(m.metodoPago).replace(/^cuenta corriente$/i, 'Cta. cte.')} tono={esCredito(m) ? 'mal' : ''} onClick={() => abrirDocumento('venta', m, etiquetaVenta(m))} alMantener={alMantener(() => menuMovimiento(m, { titulo: etiquetaVenta(m), detalle: `${textoSeguroTrim(m?.detallesPago?.cliente, 'Consumidor final')} · ${formatearDinero(Math.abs(Number(m.monto || 0)))}`, ver: () => abrirDocumento('venta', m, etiquetaVenta(m)) }))} />}</ListaMovil>
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className={`sf-m-btn ${seguir ? 'is-total' : ''}`} onClick={() => ir('vender')}>{seguir ? <><span>Seguir la venta</span><span>{formatearDinero(venta.contado)}</span></> : <><Plus size={22} /> Nueva venta</>}</button></div>
         </>
       );
     },
@@ -7504,7 +10137,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       const editado = itemsVenta.find((item) => item.id === itemEditado);
       return (
         <>
-          {cab('Vender', itemsVenta.length > 0 && <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('Se borran los productos cargados.', { titulo: '¿Vaciar la venta?', textoAceptar: 'Vaciar' })) acciones.ventaVaciar(); }}>Vaciar</button>)}
+          {cab('Nueva venta', itemsVenta.length > 0 && <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('Se borran los productos cargados.', { titulo: '¿Vaciar la venta?', textoAceptar: 'Vaciar' })) acciones.ventaVaciar(); }}>Vaciar</button>)}
           <div className="sf-m-cont">
             {!datos.caja.abierta ? avisoCaja() : (
               <>
@@ -7517,10 +10150,10 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
                         const falta = producto && !producto.esProductoCompuesto && cantidad > obtenerStockActualProducto(producto);
                         const descuento = parseNumeroBasico(item.descuento) || 0;
                         return (
-                          <div key={item.id} className="sf-m-item">
+                          <ItemMovil key={item.id} alMantener={() => setMenu({ titulo: item.descripcion, opciones: [{ texto: 'Cambiar cantidad o precio', icono: <Pencil size={20} />, hacer: () => setItemEditado(item.id) }, { texto: 'Quitar', peligro: true, icono: <Trash2 size={20} />, hacer: () => acciones.ventaQuitar(item.id) }] })}>
                             <button type="button" onClick={() => setItemEditado(item.id)}><span>{item.descripcion}</span><small>{formatearDinero(parseNumeroBasico(item.precio))} c/u{descuento > 0 ? ` − ${formatearPorcentaje(descuento)}%` : ''}</small>{falta && <small className="is-aviso">En stock hay {formatearCantidad(Math.max(0, obtenerStockActualProducto(producto)))}</small>}</button>
-                            <div><span className="sf-m-paso"><button type="button" aria-label={cantidad > 1 ? 'Quitar uno' : 'Quitar de la venta'} onClick={() => (cantidad > 1 ? acciones.ventaItem(item.id, { cantidad: Number((cantidad - 1).toFixed(3)) }) : acciones.ventaQuitar(item.id))}>{cantidad > 1 ? <Minus size={20} /> : <Trash2 size={19} />}</button><button type="button" aria-label="Cambiar cantidad" onClick={() => setItemEditado(item.id)}>{formatearCantidad(cantidad)}</button><button type="button" aria-label="Agregar uno" onClick={() => acciones.ventaItem(item.id, { cantidad: Number((cantidad + 1).toFixed(3)) })}><Plus size={20} /></button></span><b>{formatearDinero(subtotalItemVenta(item))}</b></div>
-                          </div>
+                            <div><CantidadMovil cantidad={cantidad} onCambio={(n) => acciones.ventaItem(item.id, { cantidad: n })} onQuitar={() => acciones.ventaQuitar(item.id)} onEditar={() => setItemEditado(item.id)} /><b>{formatearDinero(subtotalItemVenta(item))}</b></div>
+                          </ItemMovil>
                         );
                       })}</div>
                     )}
@@ -7533,17 +10166,39 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     },
     elegirCliente: () => {
       const lista = filtrar(clientesVista.slice().sort((a, b) => String(a.c.nombre || '').localeCompare(String(b.c.nombre || ''), 'es', { sensitivity: 'base' })), textoClientes).filter(({ c }) => !esNombreConsumidorFinal(c.nombre));
-      if (clienteNuevo) return (
-        <>
-          {cab('Cliente nuevo')}
-          <form className="sf-m-cont" onSubmit={(e) => { e.preventDefault(); if (clienteNuevo.nombre.trim()) terminarEleccion({ nuevo: true, nombre: clienteNuevo.nombre.trim(), whatsapp: clienteNuevo.whatsapp.trim() }); }}>
-            <label className="sf-m-campo-txt">Nombre<input type="text" autoFocus autoComplete="off" value={clienteNuevo.nombre} onChange={(e) => setClienteNuevo({ ...clienteNuevo, nombre: e.target.value })} /></label>
-            <label className="sf-m-campo-txt">WhatsApp (opcional)<input type="tel" autoComplete="off" value={clienteNuevo.whatsapp} onChange={(e) => setClienteNuevo({ ...clienteNuevo, whatsapp: e.target.value })} /></label>
-            <button type="submit" className="sf-m-btn" disabled={!clienteNuevo.nombre.trim()}>Usar este cliente</button>
-            <p className="sf-m-pie">Queda guardado en Clientes al {pantalla.para === 'presupuesto' ? 'guardar el presupuesto' : 'confirmar la venta'}.</p>
-          </form>
-        </>
-      );
+      if (clienteNuevo) {
+        const persona = clienteNuevo.persona;
+        const usar = async (e) => {
+          e.preventDefault();
+          const nombre = clienteNuevo.nombre.trim(); const whatsapp = clienteNuevo.whatsapp.trim();
+          if (!nombre || trabajando) return;
+          if (!persona) { terminarEleccion({ nuevo: true, nombre, whatsapp }); return; }
+          setTrabajando('Guardando el cliente…');
+          try { terminarEleccion({ cliente: await acciones.fiscalGuardar({ ...persona, nombre, whatsapp }, '') }); }
+          catch (fallo) { setClienteNuevo((prev) => ({ ...prev, error: fallo?.message || 'No se pudo guardar el cliente.' })); }
+          finally { setTrabajando(''); }
+        };
+        const traer = (x) => {
+          const cuit = String(x.cuit || '').replace(/\D/g, '');
+          const cargado = datos.clientes.find((c) => cuit && String(c.documento || '').replace(/\D/g, '') === cuit);
+          if (cargado) { terminarEleccion({ cliente: cargado }); return; }
+          setClienteNuevo((prev) => ({ ...prev, persona: x, nombre: textoSeguroTrim(x.nombre, prev?.nombre || '') }));
+        };
+        return (
+          <>
+            {cab('Cliente nuevo')}
+            <form className="sf-m-cont" onSubmit={usar}>
+              {arca.activa && !arcaLejos && !persona && <BuscadorArcaMovil consultar={acciones.padron} inicial={clienteNuevo.numero || ''} onPersona={traer} />}
+              {persona && <div className="sf-m-tarjeta"><div className="sf-m-fila"><span className="sf-m-fila-txt"><span>CUIT {persona.cuit}</span><small>{[ETIQUETAS_CONDICION_FISCAL[persona.condicionFiscal] || 'Consumidor Final', persona.domicilio?.direccion, persona.domicilio?.localidad].filter(Boolean).join(' · ')}</small></span><button type="button" className="sf-m-texto" onClick={() => setClienteNuevo({ ...clienteNuevo, persona: null, nombre: '', numero: '' })}>Quitar</button></div></div>}
+              <label className="sf-m-campo-txt">Nombre<input type="text" autoComplete="off" value={clienteNuevo.nombre} onChange={(e) => setClienteNuevo({ ...clienteNuevo, nombre: e.target.value })} /></label>
+              <label className="sf-m-campo-txt">WhatsApp (opcional)<input type="tel" autoComplete="off" value={clienteNuevo.whatsapp} onChange={(e) => setClienteNuevo({ ...clienteNuevo, whatsapp: e.target.value })} /></label>
+              {clienteNuevo.error && <p className="sf-m-nota">{clienteNuevo.error}</p>}
+              <button type="submit" className="sf-m-btn" disabled={!clienteNuevo.nombre.trim()}>{persona ? 'Crear cliente' : 'Usar este cliente'}</button>
+              {!persona && <p className="sf-m-pie">Queda guardado en Clientes al {pantalla.para === 'presupuesto' ? 'guardar el presupuesto' : 'confirmar la venta'}.</p>}
+            </form>
+          </>
+        );
+      }
       return (
         <>
           {cab('Elegir cliente')}
@@ -7552,7 +10207,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             <BuscadorMovil valor={textoClientes} onCambio={setTextoClientes} texto="Buscar cliente" />
             <div className="sf-m-tarjeta">
               {!pantalla.medio && pantalla.para !== 'presupuesto' && <FilaMovil titulo="Consumidor final" onClick={() => terminarEleccion(null)} />}
-              <FilaMovil titulo="Cliente nuevo" detalle={textoClientes ? `Cargar «${textoClientes}»` : ''} onClick={() => setClienteNuevo({ nombre: textoClientes, whatsapp: '' })} />
+              <FilaMovil titulo="Cliente nuevo" detalle={textoClientes ? `Cargar «${textoClientes}»` : ''} onClick={() => { const esNumero = /^[\d\s.-]{7,}$/.test(textoClientes.trim()); setClienteNuevo({ nombre: esNumero ? '' : textoClientes, numero: esNumero ? textoClientes.trim() : '', whatsapp: '' }); }} />
             </div>
             <ListaMovil key={textoClientes} items={lista} vacio="No hay clientes que coincidan.">{({ c, debe, vencida }) => <FilaMovil key={c.id} titulo={c.nombre} detalle={debe > 0.009 ? `Debe ${formatearDinero(debe)}` : ''} nota={vencida ? 'Vencida' : ''} tono="mal" quieta onClick={() => { setTextoClientes(''); terminarEleccion({ id: c.id }); }} />}</ListaMovil>
           </div>
@@ -7572,7 +10227,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         <>
           {cab('Cobrar')}
           <div className="sf-m-cont">
-            <div className="sf-m-saldo"><span>Total</span><b>{formatearDinero(venta.total)}</b><small className="is-gris">{nombreClienteVenta} · {itemsVenta.length} {itemsVenta.length === 1 ? 'producto' : 'productos'}</small></div>
+            <div className="sf-m-saldo"><span>Total</span><MontoMovil>{formatearDinero(venta.total)}</MontoMovil><small className="is-gris">{nombreClienteVenta} · {itemsVenta.length} {itemsVenta.length === 1 ? 'producto' : 'productos'}</small></div>
             <div className="sf-m-medios">{MEDIOS_MOVIL.map(([clave, texto]) => <button key={clave} type="button" aria-pressed={medio === clave} onClick={() => elegirMedio(clave)}>{texto}</button>)}</div>
             {medio === 'efectivo' && <>
               <label className="sf-m-campo-txt">Paga con<NumeroMovil className="is-grande" placeholder={formatearDinero(venta.total)} valor={venta.recibido} onCambio={acciones.ventaRecibido} /></label>
@@ -7602,7 +10257,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         <span><Check size={38} strokeWidth={2.4} /></span>
         <div><h1>{pantalla.titulo || 'Venta registrada'}</h1><p>{[formatearDinero(pantalla.total), MEDIOS_MOVIL.find(([k]) => k === pantalla.medio)?.[1], pantalla.movimiento?.detallesPago?.arca?.cae && `CAE ${pantalla.movimiento.detallesPago.arca.cae}`].filter(Boolean).join(' · ')}</p></div>
         {pantalla.vuelto > 0.009 && <p className="sf-m-vuelto">Vuelto<b>{formatearDinero(pantalla.vuelto)}</b></p>}
-        <div className="sf-m-tarjeta"><FilaMovil titulo={pantalla.nombre || etiquetaVenta(pantalla.movimiento)} detalle={pantalla.cliente} importe={formatearDinero(pantalla.total)} nota="Ver y enviar" tono="link" onClick={() => (pantalla.presupuesto ? abrirDocumento('presupuesto', pantalla.presupuesto, pantalla.nombre) : abrirDocumento('venta', pantalla.movimiento, etiquetaVenta(pantalla.movimiento)))} /></div>
+        <div className="sf-m-tarjeta"><FilaMovil titulo={pantalla.nombre || etiquetaVenta(pantalla.movimiento)} detalle={pantalla.cliente} importe={formatearDinero(pantalla.total)} nota={pantalla.compraId ? 'Ver detalle' : 'Ver y enviar'} tono="link" onClick={() => (pantalla.compraId ? ir('compraVer', { id: pantalla.compraId }) : pantalla.pago ? abrirDocumento('pagoProveedor', pantalla.pago, pantalla.nombre) : pantalla.presupuesto ? abrirDocumento('presupuesto', pantalla.presupuesto, pantalla.nombre) : abrirDocumento('venta', pantalla.movimiento, etiquetaVenta(pantalla.movimiento)))} /></div>
         <button type="button" className="sf-m-btn" onClick={() => (pantalla.atras ? window.history.go(-pantalla.atras) : pantalla.titulo ? volver() : volverAVender())}>{pantalla.titulo ? 'Listo' : 'Nueva venta'}</button>
         <button type="button" className="sf-m-texto" onClick={() => ir('inicio')}>Ir al inicio</button>
       </div>
@@ -7634,8 +10289,9 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             <div className="sf-m-seg is-clara" style={{ gridTemplateColumns: `repeat(${opcionesFactura.length}, 1fr)` }}>{opcionesFactura.map((clave) => <button key={clave} type="button" aria-pressed={tipo === clave} onClick={() => acciones.facturarCambiar({ tipoComprobante: clave })}>{NOMBRE_FACTURA[clave]}</button>)}</div>
             {!arcaLejos && <DatosFiscalesMovil cliente={c} nombre={c.nombre} tipo={tipo} condicion={condicion} conArca={arca.activa} consultar={acciones.padron} onCondicion={async (valor) => { await acciones.clienteCondicion(c, valor); acciones.facturarCambiar({ tipoComprobante: arca.monotributo ? 'factura_c' : condicionRecibeFacturaA(valor) ? 'factura_a' : 'factura_b' }); }} onPersona={async (persona) => { const nuevo = await acciones.fiscalGuardar(persona, c.id); acciones.facturarCambiar({ tipoComprobante: arca.monotributo ? 'factura_c' : condicionRecibeFacturaA(claveCondicionFiscalCliente(nuevo)) ? 'factura_a' : 'factura_b' }); }} />}
             <section><h2>Remitos sin facturar</h2>
-              {!facturacion.remitos.length ? <p className="sf-m-vacio">No quedan remitos por facturar.</p> : <div className="sf-m-tarjeta">{facturacion.remitos.map((x) => <label key={x.id} className="sf-m-fila"><input type="checkbox" checked={x.elegido} onChange={() => acciones.facturarAlternar(x.id)} /><span className="sf-m-fila-txt"><span>{x.nombre}</span><small>{formatearFecha(x.fecha)}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(x.monto)}</b></span></label>)}{facturacion.recargos > 0.009 && <label className="sf-m-fila"><input type="checkbox" checked={Boolean(facturacion.form.conceptos?.recargos)} onChange={(e) => acciones.facturarCambiar({ conceptos: { ...facturacion.form.conceptos, recargos: e.target.checked } })} /><span className="sf-m-fila-txt"><span>Recargos por mora</span></span><span className="sf-m-fila-num"><b>{formatearDinero(facturacion.recargos)}</b></span></label>}</div>}
+              {!facturacion.remitos.length && !(facturacion.recargos > 0.009) ? <p className="sf-m-pie">{facturacion.hechos.length ? 'Todos los remitos impagos ya están facturados.' : 'No quedan remitos por facturar.'}</p> : <div className="sf-m-tarjeta">{facturacion.remitos.map((x) => <label key={x.id} className="sf-m-fila"><input type="checkbox" checked={x.elegido} onChange={() => acciones.facturarAlternar(x.id)} /><span className="sf-m-fila-txt"><span>{x.nombre}</span><small>{formatearFecha(x.fecha)}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(x.monto)}</b></span></label>)}{facturacion.recargos > 0.009 && <label className="sf-m-fila"><input type="checkbox" checked={Boolean(facturacion.form.conceptos?.recargos)} onChange={(e) => acciones.facturarCambiar({ conceptos: { ...facturacion.form.conceptos, recargos: e.target.checked } })} /><span className="sf-m-fila-txt"><span>Recargos por mora</span></span><span className="sf-m-fila-num"><b>{formatearDinero(facturacion.recargos)}</b></span></label>}</div>}
             </section>
+            {facturacion.hechos.length > 0 && <section><h2>Ya facturados</h2><div className="sf-m-tarjeta is-hecha">{facturacion.hechos.map((x) => <FilaMovil key={x.id} titulo={x.nombre} detalle={`${formatearFecha(x.fecha)} · ${x.factura}`} importe={formatearDinero(x.monto)} />)}</div><p className="sf-m-pie">Se vuelven a habilitar solo si anulás su factura con una nota de crédito.</p></section>}
             {elegidos.length > 1 && <div className="sf-m-seg is-clara"><button type="button" aria-pressed={!porRemito} onClick={() => acciones.facturarCambiar({ modoFactura: 'unica' })}>Una sola</button><button type="button" aria-pressed={porRemito} onClick={() => acciones.facturarCambiar({ modoFactura: 'por_remito' })}>Una por remito</button></div>}
             <p className="sf-m-pie">Facturar no suma deuda ni descuenta stock: la cuenta queda igual.</p>
           </div>
@@ -7684,7 +10340,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         <>
           {cab(debito ? 'Nota de débito' : 'Nota de crédito')}
           <div className="sf-m-cont">
-            <div className="sf-m-saldo"><span>Total</span><b>{formatearDinero(venta.total)}</b><small className="is-gris">Sobre {etiquetaVenta(pantalla.mov || acciones.movimiento(pantalla.id))}</small></div>
+            <div className="sf-m-saldo"><span>Total</span><MontoMovil>{formatearDinero(venta.total)}</MontoMovil><small className="is-gris">Sobre {etiquetaVenta(pantalla.mov || acciones.movimiento(pantalla.id))}</small></div>
             {debito ? <>
               <label className="sf-m-campo-txt">Concepto<input type="text" value={item.descripcion || ''} onChange={(e) => acciones.ventaItem(item.id, { descripcion: e.target.value })} /></label>
               <label className="sf-m-campo-txt">Importe, con IVA<input type="text" inputMode="decimal" className="is-grande" defaultValue="" onChange={(e) => { const n = numeroEscrito(e.target.value); acciones.ventaItem(item.id, { precio: n, cantidad: 1 }); acciones.ventaRecibido(String(n)); }} /></label>
@@ -7733,7 +10389,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     ),
     inicio: () => {
       const accesos = [
-        puede.vender && ['Vender', ShoppingCart, () => ir('vender')],
+        puede.vender && ['Nueva venta', ShoppingCart, () => ir('vender')],
         puede.productos && ['Ver precio', ScanBarcode, () => ir('escanear')],
         puede.clientes && ['Clientes', Users, () => { setFiltroClientes('deuda'); ir('clientes'); }],
         puede.presupuestos && ['Presupuestos', FileText, () => ir('presupuestos')],
@@ -7751,7 +10407,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         <>
           <header className="sf-m-portada">
             <div><span><h1>Hola, {String(datos.usuario).split(' ')[0]}</h1><small>{datos.empresa}</small></span>{puede.avisos && <button type="button" aria-label={`Avisos: ${datos.avisos.length}`} onClick={() => ir('avisos')}><Bell size={22} />{urgentes > 0 && <i />}</button>}</div>
-            {puede.caja && <button type="button" className="sf-m-portada-caja" onClick={() => ir('caja')}><span><small>{puede.resumenes ? 'Vendido en este turno' : 'Efectivo en caja'}</small><b>{datos.caja.abierta ? formatearDinero(puede.resumenes ? datos.caja.ventas : datos.caja.efectivo) : '—'}</b></span><em className={datos.caja.abierta ? 'is-abierta' : ''}>{datos.caja.abierta ? 'Caja abierta' : 'Caja cerrada'}</em></button>}
+            {puede.caja && <button type="button" className="sf-m-portada-caja" onClick={() => ir('caja')}><span><small>{puede.resumenes ? 'Vendido en este turno' : 'Efectivo en caja'}</small><em className={datos.caja.abierta ? 'is-abierta' : ''}>{datos.caja.abierta ? 'Caja abierta' : 'Caja cerrada'}</em></span><MontoMovil maximo={36}>{datos.caja.abierta ? formatearDinero(puede.resumenes ? datos.caja.ventas : datos.caja.efectivo) : '—'}</MontoMovil></button>}
           </header>
           <div className="sf-m-cont">
             <div className="sf-m-accesos">{accesos.map(([texto, Icono, accion], i) => <button key={texto} type="button" className={i === 0 ? 'is-principal' : ''} onClick={accion}><Icono size={26} strokeWidth={1.8} />{texto}</button>)}</div>
@@ -7763,55 +10419,119 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     },
     productos: () => (
       <>
-        {cab('Productos', puede.crearProductos && <button type="button" className="sf-m-texto" onClick={() => { acciones.productoIniciar(); ir('productoNuevo'); }}>Nuevo</button>)}
+        {cab('Productos', puede.crearProductos && <button type="button" className="sf-m-texto" onClick={() => { acciones.productoIniciar(); ir('productoNuevo'); }}><Plus size={20} />Nuevo</button>)}
         <div className="sf-m-cont">
           <BuscadorMovil valor={textoProductos} onCambio={setTextoProductos} texto="Buscar producto o código" onEscanear={() => ir('escanear')} />
           {pantalla.noEsta && textoProductos === pantalla.noEsta && <p className="sf-m-nota">El código {pantalla.noEsta} no está cargado en ningún producto.</p>}
           {pantalla.noEsta && textoProductos === pantalla.noEsta && puede.crearProductos && <button type="button" className="sf-m-btn" onClick={() => { acciones.productoIniciar({ codigoBarras: String(pantalla.noEsta) }); ir('productoNuevo'); }}><Plus size={20} /> Crear producto con este código</button>}
           {puede.stockBajo && chips([['todos', 'Todos'], ['bajos', `Stock bajo ${bajos.length}`]], filtroProductos, setFiltroProductos)}
-          <ListaMovil key={`${filtroProductos}-${textoProductos}`} items={productosVista} vacio="No hay productos que coincidan.">{(p) => <FilaMovil key={p.id} foto={<FotoMovil producto={p} />} titulo={p.descripcion} detalle={[p.codigo, p.marca].filter(Boolean).join(' · ')} importe={formatearDinero(acciones.precio(p))} nota={obtenerStockActualProducto(p) <= 0 ? 'Sin stock' : `Quedan ${formatearCantidad(obtenerStockActualProducto(p))}`} tono={nivelStock(p)} onClick={() => ir('producto', { id: p.id })} />}</ListaMovil>
+          <ListaMovil key={`${filtroProductos}-${textoProductos}`} items={productosVista} vacio="No hay productos que coincidan.">{(p) => <FilaMovil key={p.id} foto={<FotoMovil producto={p} />} titulo={p.descripcion} detalle={[p.codigo, p.marca].filter(Boolean).join(' · ')} importe={formatearDinero(acciones.precio(p))} nota={obtenerStockActualProducto(p) <= 0 ? 'Sin stock' : `Quedan ${formatearCantidad(obtenerStockActualProducto(p))}`} tono={nivelStock(p)} onClick={() => ir('producto', { id: p.id })} alMantener={alMantener(() => ({ titulo: p.descripcion, detalle: [p.codigo, formatearDinero(acciones.precio(p))].filter(Boolean).join(' · '), nota: puede.crearProductos && p.esProductoCompuesto ? 'Los productos compuestos se editan desde la computadora.' : '', opciones: [puede.crearProductos && !p.esProductoCompuesto && { texto: 'Editar', icono: <Pencil size={20} />, hacer: () => { acciones.productoEditar(p); ir('productoNuevo'); } }, puede.crearProductos && !p.esProductoCompuesto && { texto: 'Clonar', icono: <Copy size={20} />, hacer: () => { acciones.productoClonar(p); ir('productoNuevo'); } }, puede.crearProductos && opcionEliminar('Eliminar producto', () => acciones.eliminarProducto(p.id))] }))} />}</ListaMovil>
         </div>
       </>
     ),
+    elegirDato: () => {
+      const esMarca = pantalla.campo === 'marca';
+      const nombre = esMarca ? 'marca' : 'categoría';
+      const actual = textoSeguroTrim(productoNuevo.form[pantalla.campo], '');
+      const texto = textoLista.trim();
+      const todas = esMarca ? productoNuevo.marcas : productoNuevo.categorias;
+      const lista = texto ? todas.filter((x) => coincideBusquedaCompuesta([x], texto)) : todas;
+      const elegir = (valor) => { acciones.productoCambiar({ [pantalla.campo]: valor }); setTextoLista(''); volver(); };
+      const existe = todas.some((x) => normalizarTextoBusqueda(x) === normalizarTextoBusqueda(texto));
+      return (
+        <>
+          {cab(esMarca ? 'Elegir marca' : 'Elegir categoría', actual && <button type="button" className="sf-m-texto" onClick={() => elegir('')}>Quitar</button>)}
+          <div className="sf-m-cont">
+            <div className="sf-m-buscar-fijo"><BuscadorMovil valor={textoLista} onCambio={setTextoLista} texto={`Buscar o escribir una ${nombre} nueva`} /></div>
+            {texto && !existe && <button type="button" className="sf-m-btn is-suave" onClick={() => elegir(texto)}><Plus size={20} /> Agregar «{texto}»</button>}
+            {(lista.length > 0 || !texto) && <ListaMovil key={texto} items={lista} vacio={`Todavía no hay ${esMarca ? 'marcas' : 'categorías'}. Escribí una arriba.`}>{(x) => <button key={x} type="button" className="sf-m-fila" aria-pressed={x === actual} onClick={() => elegir(x)}><span className="sf-m-fila-txt"><span>{x}</span></span>{x === actual && <Check size={20} className="sf-m-tildada" />}</button>}</ListaMovil>}
+          </div>
+        </>
+      );
+    },
+    // La misma ficha de proveedor de la computadora: comparte el estado, el cálculo y el guardado.
+    productoProveedor: () => {
+      const e = productoNuevo.edicion;
+      if (!e) return <>{cab('Proveedor')}<p className="sf-m-vacio">Volvé al producto y tocá el proveedor.</p></>;
+      const ed = e.form;
+      const cambiar = acciones.proveedorCambiar;
+      const quitar = async () => { if (await acciones.confirmar(`Se saca a ${ed.proveedor} de este producto.`, { titulo: '¿Quitar el proveedor?', textoAceptar: 'Quitar' })) { acciones.proveedorQuitar(ed.index); volver(); } };
+      return (
+        <>
+          {cab(ed.index < 0 ? 'Agregar proveedor' : 'Editar proveedor', ed.index >= 0 && <button type="button" className="sf-m-texto" onClick={quitar}>Quitar</button>)}
+          <div className="sf-m-cont">
+            <label className="sf-m-campo-txt">Proveedor<select value={ed.proveedor || ''} onChange={(x) => acciones.proveedorElegir(x.target.value)}><option value="">Elegir</option>{productoNuevo.proveedores.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+            <label className="sf-m-campo-txt">Código del proveedor (opcional)<input type="text" autoComplete="off" value={ed.codigoProveedor || ''} onChange={(x) => cambiar({ codigoProveedor: x.target.value })} /></label>
+            <div className="sf-m-dos">
+              <label className="sf-m-campo-txt">Condición<select value={e.condicion} onChange={(x) => acciones.proveedorCondicion(x.target.value)}>{e.condiciones.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+              <label className="sf-m-campo-txt">Moneda<select value={e.moneda} onChange={(x) => acciones.proveedorMoneda(x.target.value)}><option value="ARS">Pesos</option><option value="USD_BNA">Dólar oficial</option><option value="USD_BLUE">Dólar blue</option></select></label>
+            </div>
+            <div className="sf-m-dos">
+              <label className="sf-m-campo-txt">Lo comprás por<select value={e.otraUnidad ? '__otra' : e.unidadCompra} onChange={(x) => acciones.proveedorUnidad(x.target.value)}><option value="">{e.unidadVenta.charAt(0).toUpperCase() + e.unidadVenta.slice(1)}</option>{UNIDADES_COMPRA_PRODUCTO.map((x) => <option key={x} value={x}>{x}</option>)}<option value="__otra">Otra</option></select></label>
+              <label className="sf-m-campo-txt">Trae ({e.unidadPlural})<NumeroMovil placeholder={e.unidadCompra ? 'Ej: 100' : '—'} disabled={!e.unidadCompra && !e.otraUnidad} valor={e.unidadesPorCompra} onCambio={(v) => cambiar({ unidadesPorCompra: v })} /></label>
+            </div>
+            {e.otraUnidad && <label className="sf-m-campo-txt">Nombre de la unidad<input type="text" autoComplete="off" value={e.unidadCompra} onChange={(x) => cambiar({ unidadCompra: x.target.value })} /></label>}
+            <label className="sf-m-campo-txt">Precio de lista{e.factor > 1 ? ` por ${e.nombreCompra}` : ''}, sin descuentos<NumeroMovil className="is-grande" placeholder="0,00" valor={parseNumeroBasico(ed.lista) > 0 ? ed.lista : ''} onCambio={(v) => cambiar({ lista: v })} /></label>
+            {e.quedoPorUnidad && <div className="sf-m-nota">{formatearDinero(parseNumeroBasico(ed.lista))} era el precio por {e.unidadVenta}. <button type="button" className="sf-m-texto" onClick={() => cambiar({ lista: String(Number((parseNumeroBasico(ed.lista) * e.factor).toFixed(2))) })}>Poner {formatearDinero(parseNumeroBasico(ed.lista) * e.factor)}</button></div>}
+            {!ed.esCompra && <label className="sf-m-campo-txt">Esa lista<select value={ed.listaConIva ? (ed.ivaLista || '21') : ''} onChange={(x) => cambiar(x.target.value ? { listaConIva: true, ivaLista: x.target.value } : { listaConIva: false })}><option value="">No tiene IVA</option><option value="21">Tiene IVA 21% incluido</option><option value="10.5">Tiene IVA 10,5% incluido</option></select></label>}
+            <section><h2>Descuentos en cascada %</h2><div className="sf-m-cinco">{[0, 1, 2, 3, 4].map((k) => <NumeroMovil key={k} aria-label={`Descuento ${k + 1}`} placeholder="0" valor={e.descuentos[k] ?? ''} onCambio={(v) => cambiar({ overrideDesc: true, descuentos: [0, 1, 2, 3, 4].map((x) => (x === k ? v : (e.descuentos[x] ?? ''))) })} />)}</div>{ed.overrideDesc && <button type="button" className="sf-m-texto" onClick={() => cambiar({ overrideDesc: false, descuentos: e.descuentosCondicion })}>Usar los de la condición</button>}</section>
+            <label className="sf-m-campo-txt">Gastos o flete %<NumeroMovil placeholder="0" valor={e.gastos ?? ''} onCambio={(v) => cambiar({ overrideGastos: true, gastos: v })} /></label>
+            {ed.overrideGastos && <button type="button" className="sf-m-texto is-solo" onClick={() => cambiar({ overrideGastos: false, gastos: e.gastosCondicion })}>Usar el de la condición</button>}
+            {datosPares([[`Costo neto sin IVA${e.factor > 1 ? ` por ${e.unidadVenta}` : ''}${e.esDolar ? ' (dólares)' : ''}`, formatearDinero(e.neto), true], e.factor > 1 && [`Neto por ${e.nombreCompra}`, formatearDinero(e.neto * e.factor)], e.esDolar && [e.cotizacion > 0 ? `En pesos (dólar a ${formatearDinero(e.cotizacion)})` : 'En pesos', e.cotizacion > 0 ? formatearDinero(e.neto * e.cotizacion) : 'Buscando cotización…']])}
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" disabled={!ed.proveedor || (e.esDolar && !(e.cotizacion > 0))} onClick={() => { if (acciones.proveedorGuardar()) volver(); }}>Guardar proveedor</button></div>
+        </>
+      );
+    },
     productoNuevo: () => {
       const f = productoNuevo.form;
+      // Con costo de proveedor el precio sale de ahí: se cambia tocando el proveedor.
+      const proveedoresPuestos = (f.proveedoresCostos || []).map((c, index) => ({ c, index })).filter(({ c }) => textoSeguroTrim(c.proveedor, ''));
+      const costoFijo = (f.monedaCosto && f.monedaCosto !== 'ARS') || (f.proveedoresCostos || []).some((c) => textoSeguroTrim(c.proveedor, '') && (parseNumeroBasico(c.costo) || 0) > 0);
       const cambiar = acciones.productoCambiar;
+      const editando = Boolean(productoNuevo.editando);
       const guardar = async () => {
         if (trabajando) return;
         setTrabajando('Guardando el producto…');
         try {
           if (!(await haySenal(sinInternet))) { acciones.notificar('Sin señal no se puede guardar. Los datos quedan cargados: probá cuando vuelva.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
           const id = await acciones.productoGuardar();
-          if (id) { setTextoProductos(''); reemplazar('producto', { id }); }
+          if (id && editando && pila[pila.length - 2]?.p === 'producto') volver();
+          else if (id) { if (!editando) setTextoProductos(''); reemplazar('producto', { id }); }
         } finally { setTrabajando(''); }
       };
       return (
         <>
-          {cab('Producto nuevo')}
+          {cab(editando ? 'Editar producto' : productoNuevo.clonado ? 'Clonar producto' : 'Producto nuevo')}
           <div className="sf-m-cont">
+            {productoNuevo.clonado && <p className="sf-m-pie">Se copió todo menos los códigos y el stock. Cambiá la descripción y lo que haga falta.</p>}
             <label className="sf-m-subir">{f.imagen ? <img src={f.imagen} alt="Foto del producto" /> : <Camera size={26} />}<span>{f.imagen ? 'Cambiar la foto' : 'Agregar foto'}</span><input type="file" accept="image/*" onChange={(e) => { acciones.productoFoto(e); e.target.value = ''; }} /></label>
             <label className="sf-m-campo-txt">Descripción<input type="text" autoComplete="off" value={f.descripcion} onChange={(e) => cambiar({ descripcion: e.target.value })} /></label>
+            {editando && <label className="sf-m-campo-txt">Código interno<input type="text" autoComplete="off" autoCapitalize="none" value={f.codigoInterno || ''} onChange={(e) => cambiar({ codigoInterno: e.target.value })} /></label>}
             <div className="sf-m-campo-txt"><label htmlFor="sf-m-barras">Código de barras (opcional)</label><div className="sf-m-cuit"><input id="sf-m-barras" type="text" inputMode="numeric" autoComplete="off" value={f.codigoBarras} onChange={(e) => cambiar({ codigoBarras: e.target.value })} /><button type="button" className="sf-m-lente" aria-label="Escanear código" onClick={() => ir('escanear', { para: 'productoNuevo' })}><ScanBarcode size={24} /></button></div></div>
+            <section><h2>Proveedor</h2><div className="sf-m-tarjeta">
+              {proveedoresPuestos.map(({ c, index }) => <FilaMovil key={c.id || index} titulo={c.proveedor} detalle={[c.costoConfirmadoCompra && !c.costoEsLista ? 'Compra confirmada' : c.condicionCompra, c.codigoProveedor && `Cód. ${c.codigoProveedor}`, productoNuevo.vigente === c.id && proveedoresPuestos.length > 1 && 'Define el precio'].filter(Boolean).join(' · ')} importe={productoNuevo.netos[index] > 0 ? formatearDinero(productoNuevo.netos[index]) : 'Sin costo'} nota="Editar" tono="link" onClick={() => { acciones.proveedorEditar(index); ir('productoProveedor'); }} />)}
+              <FilaMovil titulo={proveedoresPuestos.length ? 'Agregar otro proveedor' : 'Agregar proveedor'} detalle={proveedoresPuestos.length ? '' : 'Con su lista, descuentos y moneda'} onClick={() => { acciones.proveedorEditar(-1); ir('productoProveedor'); }} />
+            </div></section>
             <div className="sf-m-dos">
-              <label className="sf-m-campo-txt">Costo sin IVA<NumeroMovil placeholder="Opcional" valor={f.costo} onCambio={(v) => cambiar({ costo: v, costoOriginal: v }, 'costo')} /></label>
+              <label className="sf-m-campo-txt">{f.monedaCosto && f.monedaCosto !== 'ARS' ? 'Costo en dólares' : 'Costo sin IVA'}<NumeroMovil placeholder="Opcional" disabled={Boolean(costoFijo)} valor={f.costo} onCambio={(v) => cambiar({ costo: v, costoOriginal: v }, 'costo')} /></label>
               <label className="sf-m-campo-txt">Ganancia %<NumeroMovil placeholder="0" valor={f.ganancia} onCambio={(v) => cambiar({ ganancia: v }, 'ganancia')} /></label>
             </div>
             <div className="sf-m-dos">
-              <label className="sf-m-campo-txt">IVA<select value={f.iva} onChange={(e) => cambiar({ iva: e.target.value }, 'costo')}><option value="21">21%</option><option value="10.5">10,5%</option><option value="sin_iva">Sin IVA</option></select></label>
-              <label className="sf-m-campo-txt">Se vende por<select value={f.unidad} onChange={(e) => cambiar({ unidad: e.target.value })}><option value="unid">Unidad</option><option value="mts">Metro</option><option value="lts">Litro</option><option value="kg">Kilo</option><option value="cm">Centímetro</option></select></label>
+              <label className="sf-m-campo-txt">IVA<select value={f.iva} onChange={(e) => cambiar({ iva: e.target.value }, 'costo')}><option value="21">21%</option><option value="10.5">10,5%</option><option value="exento">Exento</option><option value="sin_iva">Sin IVA</option></select></label>
+              <label className="sf-m-campo-txt">Se vende por<select value={f.unidad} onChange={(e) => cambiar({ unidad: e.target.value })}><option value="unid">Unidad</option><option value="mts">Metro</option><option value="lts">Litro</option><option value="kg">Kilo</option><option value="cm">Centímetro</option>{f.unidad && !['unid', 'mts', 'lts', 'kg', 'cm'].includes(f.unidad) && <option value={f.unidad}>{f.unidad}</option>}</select></label>
             </div>
             <label className="sf-m-campo-txt">Precio de venta<NumeroMovil className="is-grande" placeholder="$ 0,00" valor={f.precio} onCambio={(v) => cambiar({ precio: v }, 'precio')} /></label>
             <div className="sf-m-dos">
               <label className="sf-m-campo-txt">Stock<NumeroMovil placeholder="0" valor={f.cantidad} onCambio={(v) => cambiar({ cantidad: v })} /></label>
               <label className="sf-m-campo-txt">Avisar cuando queden<NumeroMovil placeholder="No avisar" valor={f.stockMinimo} onCambio={(v) => cambiar({ stockMinimo: v })} /></label>
             </div>
-            <label className="sf-m-campo-txt">Marca (opcional)<input type="text" autoComplete="off" list="sf-m-marcas" value={f.marca} onChange={(e) => cambiar({ marca: e.target.value })} /></label>
-            <label className="sf-m-campo-txt">Categoría (opcional)<input type="text" autoComplete="off" list="sf-m-categorias" value={f.categoria} onChange={(e) => cambiar({ categoria: e.target.value })} /></label>
-            <datalist id="sf-m-marcas">{productoNuevo.marcas.map((x) => <option key={x} value={x} />)}</datalist>
-            <datalist id="sf-m-categorias">{productoNuevo.categorias.map((x) => <option key={x} value={x} />)}</datalist>
-            <p className="sf-m-pie">El código interno se asigna solo. El proveedor y los costos en dólares se cargan desde la versión completa.</p>
+            <div className="sf-m-tarjeta">
+              {[['marca', 'Marca'], ['categoria', 'Categoría']].map(([campo, texto]) => <button key={campo} type="button" className="sf-m-fila" onClick={() => { setTextoLista(''); ir('elegirDato', { campo }); }}><span className="sf-m-fila-txt"><span>{texto}</span></span><span className={`sf-m-elegida ${f[campo] ? '' : 'is-vacia'}`}>{f[campo] || 'Elegir'}</span><ChevronRight size={20} className="sf-m-flecha" /></button>)}
+            </div>
+            {!editando && <p className="sf-m-pie">El código interno se asigna solo.</p>}
           </div>
-          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" disabled={!textoSeguroTrim(f.descripcion, '') || !((parseNumeroBasico(f.precio) || 0) > 0)} onClick={guardar}>Guardar producto</button></div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" disabled={!textoSeguroTrim(f.descripcion, '') || !((parseNumeroBasico(f.precio) || 0) > 0)} onClick={guardar}>{editando ? 'Guardar cambios' : 'Guardar producto'}</button></div>
         </>
       );
     },
@@ -7820,10 +10540,11 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       if (!p) return <>{cab('Producto')}<div className="sf-m-cont"><p className="sf-m-vacio">Este producto ya no existe.</p></div></>;
       const minimo = obtenerStockMinimoProducto(p);
       const ganancia = textoSeguroTrim(p.ganancia, '');
+      const clonable = puede.crearProductos && !p.esProductoCompuesto;
       const costo = puede.costos ? acciones.costo(p) : 0;
       return (
         <>
-          {cab('Producto', <button type="button" className="sf-m-lente" aria-label="Escanear otro" onClick={() => ir('escanear')}><ScanBarcode size={24} /></button>)}
+          {cab('Producto', <>{clonable && <button type="button" className="sf-m-texto" onClick={() => { acciones.productoEditar(p); ir('productoNuevo'); }}><Pencil size={18} /> Editar</button>}<button type="button" className="sf-m-lente" aria-label="Escanear otro" onClick={() => ir('escanear')}><ScanBarcode size={24} /></button></>)}
           <div className="sf-m-cont">
             {p.imagen && <FotoMovil producto={p} grande />}
             <div className="sf-m-titulo"><h2>{p.descripcion}</h2><small>{[p.codigo && `Código ${p.codigo}`, p.marca, p.categoria].filter(Boolean).join(' · ')}</small></div>
@@ -7835,7 +10556,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             </div>
             {puede.costos && costo > 0 && datosPares([['Costo sin IVA', formatearDinero(costo)], p.proveedor && ['Proveedor', p.proveedor]])}
           </div>
-          {puede.vender && <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" onClick={() => { acciones.ventaAgregar(p); ir('vender'); }}><Plus size={20} /> Agregar a la venta</button></div>}
+          {(puede.vender || clonable) && <div className="sf-m-pie-fijo sf-m-pie-par">{clonable && <button type="button" className="sf-m-btn is-suave" onClick={() => { acciones.productoClonar(p); ir('productoNuevo'); }}><Copy size={18} /> Clonar</button>}{puede.vender && <button type="button" className="sf-m-btn" onClick={() => { acciones.ventaAgregar(p); ir('vender'); }}><Plus size={20} /> Agregar a la venta</button>}</div>}
         </>
       );
     },
@@ -7850,7 +10571,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             <BuscadorMovil valor={textoClientes} onCambio={setTextoClientes} texto="Buscar cliente" />
             {!textoClientes && chips([['vencidas', `Vencidas ${vencidas.length}`], ['deuda', `Con deuda ${conDeuda.length}`], ['todos', 'Todos']], filtro, setFiltroClientes)}
             {!textoClientes && filtro !== 'todos' && lista.length > 0 && <p className="sf-m-suma"><span>{filtro === 'vencidas' ? 'Vencido en total' : 'Te deben en total'}</span><b>{formatearDinero(filtro === 'vencidas' ? totalVencido : conDeuda.reduce((acc, x) => acc + x.debe, 0))}</b></p>}
-            <ListaMovil key={`${filtro}-${textoClientes}`} items={lista} vacio={filtro === 'vencidas' && !textoClientes ? 'No hay cuentas vencidas.' : 'No hay clientes que coincidan.'}>{({ c, debe, vencida, vencido, dias }) => <FilaMovil key={c.id} titulo={c.nombre || 'Sin nombre'} detalle={vencida ? `Atrasada ${formatearTextoDias(dias || 0)}` : debe > 0.009 ? 'Al día' : 'No debe'} importe={debe > 0.009 ? formatearDinero(filtro === 'vencidas' && !textoClientes ? vencido : debe) : ''} onClick={() => ir('cuenta', { id: c.id })} />}</ListaMovil>
+            <ListaMovil key={`${filtro}-${textoClientes}`} items={lista} vacio={filtro === 'vencidas' && !textoClientes ? 'No hay cuentas vencidas.' : 'No hay clientes que coincidan.'}>{({ c, debe, vencida, vencido, dias }) => <FilaMovil key={c.id} titulo={c.nombre || 'Sin nombre'} detalle={vencida ? `Atrasada ${formatearTextoDias(dias || 0)}` : debe > 0.009 ? 'Al día' : 'No debe'} importe={debe > 0.009 ? formatearDinero(filtro === 'vencidas' && !textoClientes ? vencido : debe) : ''} onClick={() => ir('cuenta', { id: c.id })} alMantener={alMantener(() => ({ titulo: c.nombre || 'Sin nombre', detalle: debe > 0.009 ? `Debe ${formatearDinero(debe)}` : 'No debe', opciones: [opcionEliminar('Eliminar cliente', () => acciones.eliminarCliente(c))] }))} />}</ListaMovil>
           </div>
         </>
       );
@@ -7863,9 +10584,13 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       const favor = Number(estado.saldoFavor || 0);
       const wa = acciones.whatsapp(c.whatsapp || c.telefono || '');
       const pendientes = estado.ticketsPendientes || [];
+      const aumentos = pendientes.length ? aumentosDe(c, estado) : [];
+      const aumentoDe = (id) => aumentos.find((a) => a.cargoOrigenId === id)?.monto || 0;
       const movimientos = (estado.movimientosDesc || []).slice(0, 60);
       const nombreMov = (m) => (m.tipo === 'cobro' ? 'Pago' : esRecargoMoraMovimiento(m) ? 'Recargo por mora' : m?.detallesPago?.tipoComprobante ? etiquetaVenta(m) : textoSeguroTrim(m.descripcion, 'Movimiento'));
       const hoy = obtenerFechaInputLocal();
+      const facturaDe = (id) => datos.facturas.find((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(id));
+      const conFactura = (m) => { const f = facturaDe(m.id); return `${formatearFecha(m.fecha)}${f ? ` · Facturado N° ${f.numeroFactura || '-'}` : ''}`; };
       // Igual que en la computadora: se ve todo lo que tenga comprobante, no solo lo del punto de venta.
       const documentoDe = (m) => (m.tipo === 'cobro' ? 'recibo' : m.tipo === 'venta' && (m?.detallesPago?.tipoComprobante || ['punto_venta', 'remito_r'].includes(m?.detallesPago?.origen) || (m?.detallesPago?.items || []).length) ? 'venta' : '');
       // La deuda viene recortada a lo pendiente: el comprobante se arma con el movimiento entero.
@@ -7874,16 +10599,19 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         <>
           {cab(c.nombre || 'Cliente')}
           <div className="sf-m-cont">
-            <div className="sf-m-saldo"><span>{x.debe > 0.009 ? 'Debe' : favor > 0.009 ? 'A favor' : 'Cuenta al día'}</span><b>{formatearDinero(x.debe > 0.009 ? x.debe : favor)}</b>{x.vencida && <small>{x.vencido >= x.debe - 0.009 ? 'Todo vencido' : `${formatearDinero(x.vencido)} ya vencidos`}</small>}</div>
+            <div className="sf-m-saldo"><span>{x.debe > 0.009 ? 'Debe' : favor > 0.009 ? 'A favor' : 'Cuenta al día'}</span><MontoMovil>{formatearDinero(x.debe > 0.009 ? x.debe : favor)}</MontoMovil>{x.vencida && <small>{x.vencido >= x.debe - 0.009 ? 'Todo vencido' : `${formatearDinero(x.vencido)} ya vencidos`}</small>}</div>
             <div className="sf-m-dos">
               {wa ? <a className="sf-m-btn" href={wa} target="_blank" rel="noreferrer"><MessageSquare size={20} /> WhatsApp</a> : <button type="button" className="sf-m-btn" disabled>Sin WhatsApp</button>}
               <button type="button" className="sf-m-btn is-suave" onClick={() => abrirDocumento('cuenta', c, 'Resumen de cuenta')}><FileText size={20} /> Resumen</button>
             </div>
             {puede.vender && <div className="sf-m-dos"><button type="button" className="sf-m-btn is-suave" onClick={() => { acciones.ventaCliente({ id: c.id }); ir('vender'); }}><ShoppingCart size={20} /> Venderle</button><button type="button" className="sf-m-btn is-suave" onClick={() => { acciones.clienteAbrir(c); ir('facturar', { id: c.id }); }}><Receipt size={20} /> Facturar varios</button></div>}
-            {pendientes.length > 0 && <section><h2>Sin pagar</h2><div className="sf-m-tarjeta">{pendientes.map((t) => <FilaMovil key={t.id} titulo={nombreMov(t)} detalle={formatearFecha(t.fecha)} importe={formatearDinero(t.pendiente)} nota={esFechaInputValida(t.fechaVencimiento) ? (t.fechaVencimiento < hoy ? 'Vencido' : `Vence el ${formatearFechaInputLocal(t.fechaVencimiento)}`) : ''} tono={esFechaInputValida(t.fechaVencimiento) && t.fechaVencimiento < hoy ? 'mal' : ''} conFlecha onClick={verDocumento(t)} />)}</div></section>}
+            {aumentos.length > 0 && <section><h2>Precios nuevos</h2><div className="sf-m-tarjeta">
+              {aumentos.map((a) => { const t = pendientes.find((y) => y.id === a.cargoOrigenId); return <div key={a.cargoOrigenId} className="sf-m-fila"><span className="sf-m-fila-txt"><span>{t ? nombreMov(t) : a.cargoDescripcion}</span><small>{a.items.length === 1 ? a.items[0].descripcion : `${a.items.length} productos aumentaron`}</small><small className="is-mal">+ {formatearDinero(a.monto)}</small></span>{puede.admin && <button type="button" className="sf-m-texto" onClick={() => eliminar(() => acciones.preciosActualizar(a.cargoOrigenId, c))}>Actualizar</button>}</div>; })}
+            </div>{puede.admin ? aumentos.length > 1 && <button type="button" className="sf-m-btn is-suave" onClick={() => eliminar(() => acciones.preciosActualizar('', c))}><RefreshCw size={20} /> Actualizar los {aumentos.length} (+ {formatearDinero(aumentos.reduce((acc, a) => acc + a.monto, 0))})</button> : <p className="sf-m-pie">Los puede aplicar un administrador.</p>}</section>}
+            {pendientes.length > 0 && <section><h2>Sin pagar</h2><div className="sf-m-tarjeta">{pendientes.map((t) => <FilaMovil key={t.id} titulo={nombreMov(t)} detalle={conFactura(t)} importe={formatearDinero(t.pendiente)} nota={esFechaInputValida(t.fechaVencimiento) ? (t.fechaVencimiento < hoy ? 'Vencido' : `Vence el ${formatearFechaInputLocal(t.fechaVencimiento)}`) : ''} tono={esFechaInputValida(t.fechaVencimiento) && t.fechaVencimiento < hoy ? 'mal' : ''} conFlecha onClick={verDocumento(t)} alMantener={alMantener(() => menuMovimiento(acciones.movimiento(t.id) || t, { titulo: nombreMov(t), detalle: `Resta ${formatearDinero(t.pendiente)}`, ver: verDocumento(t) || null, cliente: c, aumento: aumentoDe(t.id) }))} />)}</div></section>}
             {movimientos.length > 0 && <section><h2>Movimientos</h2><div className="sf-m-tarjeta">{movimientos.map((m) => {
               const abre = documentoDe(m);
-              return <FilaMovil key={m.id} quieta titulo={nombreMov(m)} detalle={formatearFecha(m.fecha)} importe={`${m.tipo === 'cobro' ? '− ' : ''}${formatearDinero(Number(m.monto || 0))}`} nota={abre ? (abre === 'recibo' ? 'Ver recibo' : 'Ver comprobante') : ''} tono={abre ? 'link' : ''} onClick={verDocumento(m)} />;
+              return <FilaMovil key={m.id} quieta titulo={nombreMov(m)} detalle={conFactura(m)} importe={`${m.tipo === 'cobro' ? '− ' : ''}${formatearDinero(Number(m.monto || 0))}`} nota={abre ? (abre === 'recibo' ? 'Ver recibo' : 'Ver comprobante') : ''} tono={abre ? 'link' : ''} onClick={verDocumento(m)} alMantener={alMantener(() => menuMovimiento(acciones.movimiento(m.id) || m, { titulo: nombreMov(m), detalle: `${formatearFecha(m.fecha)} · ${formatearDinero(Number(m.monto || 0))}`, ver: verDocumento(m) || null, cliente: c, aumento: aumentoDe(m.id) }))} />;
             })}</div></section>}
           </div>
         </>
@@ -7891,7 +10619,195 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
     },
     comprobantes: () => {
       const lista = filtrar(comprobantes, textoComprobantes);
-      return <>{cab('Comprobantes')}<div className="sf-m-cont"><BuscadorMovil valor={textoComprobantes} onCambio={setTextoComprobantes} texto="Buscar cliente o número" /><ListaMovil key={textoComprobantes} items={lista} vacio={textoComprobantes ? 'No hay comprobantes que coincidan.' : 'Todavía no hay comprobantes.'}>{(x) => <FilaMovil key={`${x.tipo}-${x.id}`} titulo={x.cliente} detalle={x.titulo} importe={`${x.resta ? '− ' : ''}${formatearDinero(x.monto)}`} nota={formatearFecha(x.fecha)} onClick={() => abrirDocumento(x.tipo, x.dato, x.titulo)} />}</ListaMovil></div></>;
+      return <>{cab('Comprobantes')}<div className="sf-m-cont"><BuscadorMovil valor={textoComprobantes} onCambio={setTextoComprobantes} texto="Buscar cliente o número" /><ListaMovil key={textoComprobantes} items={lista} vacio={textoComprobantes ? 'No hay comprobantes que coincidan.' : 'Todavía no hay comprobantes.'}>{(x) => <FilaMovil key={`${x.tipo}-${x.id}`} titulo={x.cliente} detalle={x.titulo} importe={`${x.resta ? '− ' : ''}${formatearDinero(x.monto)}`} nota={formatearFecha(x.fecha)} onClick={() => abrirDocumento(x.tipo, x.dato, x.titulo)} alMantener={alMantener(() => { const ver = () => abrirDocumento(x.tipo, x.dato, x.titulo); const detalle = `${x.cliente} · ${formatearDinero(x.monto)}`; return x.tipo === 'venta' ? menuMovimiento(x.dato, { titulo: x.titulo, detalle, ver }) : { titulo: x.titulo, detalle, nota: puede.admin ? 'Una factura no se elimina: se anula con una nota de crédito desde el comprobante.' : '', opciones: [{ texto: 'Ver comprobante', icono: <Eye size={20} />, hacer: ver }] }; })} />}</ListaMovil></div></>;
+    },
+    proveedores: () => {
+      const conDeuda = proveedores.filas.filter((x) => x.saldo > 0.009);
+      const vencidos = proveedores.filas.filter((x) => x.vencido > 0.009);
+      const filtro = filtroProveedores || (vencidos.length ? 'vencidos' : conDeuda.length ? 'deuda' : 'todos');
+      const tokens = tokenizarBusquedaCompuesta(textoProveedores);
+      const lista = tokens.length ? proveedores.filas.filter((x) => coincidePreparado(prepararCamposBusqueda([x.prov.nombre, x.prov.cuit, x.prov.telefono]), tokens)) : filtro === 'vencidos' ? vencidos : filtro === 'deuda' ? conDeuda : proveedores.filas;
+      return (
+        <>
+          {cab('Proveedores')}
+          <div className="sf-m-cont">
+            <BuscadorMovil valor={textoProveedores} onCambio={setTextoProveedores} texto="Buscar proveedor" />
+            {!tokens.length && chips([['vencidos', `Vencidos ${vencidos.length}`], ['deuda', `Les debés ${conDeuda.length}`], ['todos', 'Todos']], filtro, setFiltroProveedores)}
+            {!tokens.length && filtro !== 'todos' && lista.length > 0 && <p className="sf-m-suma"><span>{filtro === 'vencidos' ? 'Vencido en total' : 'Debés en total'}</span><b>{formatearDinero(lista.reduce((acc, x) => acc + (filtro === 'vencidos' ? x.vencido : x.saldo), 0))}</b></p>}
+            <ListaMovil key={`${filtro}-${textoProveedores}`} items={lista} vacio={tokens.length ? 'No hay proveedores que coincidan.' : filtro === 'todos' ? 'Todavía no hay proveedores.' : 'No le debés a nadie.'}>{(x) => <FilaMovil key={x.clave} titulo={x.prov.nombre} detalle={x.proximo ? textoVencimiento(x.proximo.vencimientoPago) : x.ultimaCompra ? `Última compra ${formatearFecha(x.ultimaCompra)}` : 'Sin compras'} importe={x.saldo > 0.009 ? formatearDinero(filtro === 'vencidos' && !tokens.length ? x.vencido : x.saldo) : ''} nota={x.saldo > 0.009 ? (x.vencido > 0.009 ? 'Vencido' : '') : x.favor + x.anticipos > 0.009 ? `A favor ${formatearDinero(x.favor + x.anticipos)}` : 'Al día'} tono={x.vencido > 0.009 ? 'mal' : ''} onClick={() => ir('proveedor', { id: x.clave })} alMantener={alMantener(() => ({ titulo: x.prov.nombre, detalle: x.saldo > 0.009 ? `Le debés ${formatearDinero(x.saldo)}` : 'Al día', opciones: [!x.sinFicha && opcionEliminar('Eliminar proveedor', () => acciones.eliminarProveedor(x.prov))] }))} />}</ListaMovil>
+          </div>
+        </>
+      );
+    },
+    proveedor: () => {
+      const x = proveedores.filas.find((y) => y.clave === pantalla.id);
+      if (!x) return <>{cab('Proveedor')}<p className="sf-m-vacio">Este proveedor ya no tiene cuenta.</p></>;
+      const estado = acciones.cuentaProveedor(x.prov.nombre);
+      const movimientos = (estado.movimientosDesc || []).slice(0, 80);
+      const wa = acciones.whatsapp(x.prov.telefono || '');
+      const aFavor = x.favor + x.anticipos;
+      const menuCompra = (c) => ({ titulo: nombreComprobanteCompra(c), detalle: `${x.prov.nombre} · ${formatearDinero(c.monto ?? c.pendiente)}`, opciones: [{ texto: 'Ver detalle', icono: <Eye size={20} />, hacer: () => ir('compraVer', { id: c.pedidoId }) }, puede.compras && opcionEliminar('Eliminar compra', () => acciones.eliminarCompra(c.pedidoId))] });
+      return (
+        <>
+          {cab(x.prov.nombre, wa && <a className="sf-m-texto" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>)}
+          <div className="sf-m-cont">
+            <div className="sf-m-saldo"><span>{x.saldo > 0.009 ? 'Le debés' : aFavor > 0.009 ? 'A tu favor' : 'Cuenta al día'}</span><MontoMovil>{formatearDinero(x.saldo > 0.009 ? x.saldo : aFavor)}</MontoMovil>{x.vencido > 0.009 && <small>{x.vencido >= x.saldo - 0.009 ? 'Todo vencido' : `${formatearDinero(x.vencido)} ya vencidos`}</small>}</div>
+            {x.anticipos > 0.009 && <p className="sf-m-pie">Anticipos sin vincular a una compra: {formatearDinero(x.anticipos)}.</p>}
+            <div className="sf-m-dos">
+              <button type="button" className="sf-m-btn" onClick={() => { acciones.pagoIniciar(x.prov); ir('pagar'); }}><Banknote size={20} /> Pagar</button>
+              {puede.compras ? <button type="button" className="sf-m-btn is-suave" onClick={() => empezarCompra(x.prov.nombre)}><ShoppingCart size={20} /> Comprarle</button> : <button type="button" className="sf-m-btn is-suave" onClick={() => abrirDocumento('cuentaProveedor', x.prov, 'Resumen de cuenta')}><FileText size={20} /> Resumen</button>}
+            </div>
+            {puede.compras && <button type="button" className="sf-m-btn is-suave" onClick={() => abrirDocumento('cuentaProveedor', x.prov, 'Resumen de cuenta')}><FileText size={20} /> Resumen de cuenta</button>}
+            {x.pendientes.length > 0 && <section><h2>Sin pagar</h2><div className="sf-m-tarjeta">{x.pendientes.map((cargo) => <FilaMovil key={cargo.pedidoId} titulo={nombreComprobanteCompra(cargo)} detalle={formatearFecha(cargo.fecha)} importe={formatearDinero(cargo.pendiente)} nota={cargo.vencimientoPago ? textoVencimiento(cargo.vencimientoPago) : ''} tono={cargo.dias !== null && cargo.dias < 0 ? 'mal' : ''} conFlecha onClick={() => ir('compraVer', { id: cargo.pedidoId })} alMantener={alMantener(() => menuCompra(cargo))} />)}</div></section>}
+            {movimientos.length > 0 && <section><h2>Movimientos</h2><div className="sf-m-tarjeta">{movimientos.map((m) => (m.tipoMovimiento === 'pago'
+              ? <FilaMovil key={`p-${m.id}`} quieta titulo={m.pagoAnticipado ? 'Anticipo' : `Pago en ${obtenerEtiquetaMetodoPago(m.metodoPago).toLowerCase()}`} detalle={formatearFecha(m.fecha)} importe={`− ${formatearDinero(m.monto)}`} nota="Ver recibo" tono="link" onClick={() => abrirDocumento('pagoProveedor', acciones.pagoOriginal(m.id) || m, 'Recibo de pago')} alMantener={alMantener(() => ({ titulo: m.pagoAnticipado ? 'Anticipo' : 'Pago a proveedor', detalle: `${x.prov.nombre} · ${formatearDinero(m.monto)}`, opciones: [{ texto: 'Ver recibo', icono: <Eye size={20} />, hacer: () => abrirDocumento('pagoProveedor', acciones.pagoOriginal(m.id) || m, 'Recibo de pago') }, acciones.pagoOriginal(m.id) && opcionEliminar('Eliminar pago', () => acciones.eliminarPago(m.id))] }))} />
+              : <FilaMovil key={m.id} quieta titulo={nombreComprobanteCompra(m)} detalle={`${formatearFecha(m.fecha)}${m.imputableSaldo ? '' : ' · Pedido sin recibir'}`} importe={formatearDinero(m.monto)} nota="Ver detalle" tono="link" onClick={() => ir('compraVer', { id: m.pedidoId })} alMantener={alMantener(() => menuCompra(m))} />))}</div></section>}
+          </div>
+        </>
+      );
+    },
+    compraVer: () => {
+      const c = acciones.compraDetalle(pantalla.id);
+      if (!c) return <>{cab('Compra')}<p className="sf-m-vacio">Buscando la compra…</p></>;
+      return (
+        <>
+          {cab('Compra')}
+          <div className="sf-m-cont">
+            <div className="sf-m-titulo"><h2>{nombreComprobanteCompra(c)}</h2><small>{[c.proveedor, formatearFecha(c.fecha), `PC-${c.numero}`].join(' · ')}</small></div>
+            <div className="sf-m-tarjeta">{c.items.map((item, i) => <FilaMovil key={item.id || i} titulo={item.descripcion || 'Producto'} detalle={`${formatearCantidad(item.cantidad)} ${item.unidad || 'unid'} · neto ${formatearDinero(item.cantidad > 0 ? item.subtotal / item.cantidad : 0)} c/u`} importe={formatearDinero(item.subtotal)} />)}</div>
+            {datosPares([c.iva21 > 0.009 && ['IVA 21%', formatearDinero(c.iva21)], c.iva105 > 0.009 && ['IVA 10,5%', formatearDinero(c.iva105)], ...IMPUESTOS_COMPRA.map(([campo, nombre]) => c[campo] > 0.009 && [nombre, formatearDinero(c[campo])]), c.flete > 0.009 && ['Flete', formatearDinero(c.flete)], Math.abs(c.ajusteMonto) > 0.009 && ['Ajuste', formatearDinero(c.ajusteMonto)], ['Total', formatearDinero(c.monto), true], c.imputableSaldo && ['Falta pagar', formatearDinero(c.pendiente)], c.vencimientoPago && ['Vence', formatearFechaInputLocal(c.vencimientoPago)]])}
+            {c.pendiente > 0.009 && puede.proveedores && <button type="button" className="sf-m-btn" onClick={() => { acciones.pagoIniciar({ nombre: c.proveedor }, { id: c.pedidoId, numero: c.numero, estado: c.estadoPedido }); ir('pagar'); }}><Banknote size={20} /> Pagar esta compra</button>}
+            <p className="sf-m-pie">Las compras se corrigen desde la versión completa.</p>
+          </div>
+        </>
+      );
+    },
+    pagar: () => {
+      const f = pago.form;
+      const cheque = ['cheque', 'echeq'].includes(f.metodoPago);
+      const porComprobante = f.tipoAplicacion === 'ticket_multi';
+      const res = pago.resumen;
+      const sobra = porComprobante && (f.pedidoCompraIds || []).length > 0 && res.restanteAplicable > 0.009;
+      const pideFavor = sobra && !pago.dejarFavor && pago.cargos.some((c) => !f.pedidoCompraIds.includes(c.pedidoId));
+      const cajaFrena = f.impactaCaja !== false && f.metodoPago === 'efectivo' && !datos.caja.abierta;
+      const importe = parseNumeroBasico(f.monto) || 0;
+      const listo = (importe > 0 || res.descuentoProveedor > 0.009) && !cajaFrena && !pideFavor && (!porComprobante || (f.pedidoCompraIds || []).length > 0);
+      const guardar = async () => {
+        if (trabajando) return;
+        if (!(await acciones.confirmar(`${f.tipoAplicacion === 'anticipo' ? 'Anticipo' : 'Pago'} de ${formatearDinero(importe)} a ${f.proveedor}${f.impactaCaja === false ? ', sin tocar la caja' : ''}.`, { titulo: '¿Registrar el pago?', textoAceptar: 'Registrar' }))) return;
+        setTrabajando('Guardando el pago…');
+        try {
+          if (!(await haySenal(sinInternet))) { acciones.notificar('Sin señal no se puede registrar el pago.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
+          const hecho = await acciones.pagoGuardar();
+          if (hecho?.id) reemplazar('listo', { titulo: hecho.pagoAnticipado ? 'Anticipo registrado' : 'Pago registrado', total: hecho.monto, cliente: hecho.proveedor, pago: hecho, nombre: 'Recibo de pago' });
+        } finally { setTrabajando(''); }
+      };
+      return (
+        <>
+          {cab(`Pagar a ${f.proveedor}`)}
+          <div className="sf-m-cont">
+            <div className="sf-m-seg is-clara" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>{[['general', 'A cuenta'], ['ticket_multi', 'Compras'], ['anticipo', 'Anticipo']].map(([clave, texto]) => <button key={clave} type="button" disabled={clave === 'ticket_multi' && !pago.cargos.length} aria-pressed={f.tipoAplicacion === clave} onClick={() => acciones.pagoCambiar({ tipoAplicacion: clave, pedidoCompraIds: clave === 'ticket_multi' ? f.pedidoCompraIds || [] : [], ...(clave === 'ticket_multi' ? {} : { descuentoProveedorPorcentaje: '' }) })}>{texto}</button>)}</div>
+            <p className="sf-m-pie">{porComprobante ? 'Elegí qué compras estás pagando. Se cubren en el orden en que las tildás.' : f.tipoAplicacion === 'anticipo' ? 'Todavía no cargaste la compra. Sale de la caja y después lo vinculás al cargarla.' : `Se descuenta de lo más viejo. Le debés ${formatearDinero(pago.cargos.reduce((acc, c) => acc + c.pendiente, 0))}.`}</p>
+            {porComprobante && <div className="sf-m-tarjeta">{pago.cargos.map((c) => { const va = res.aplicacionesPorId.get(c.pedidoId); const puesto = (f.pedidoCompraIds || []).includes(c.pedidoId); return <label key={c.pedidoId} className="sf-m-fila"><input type="checkbox" checked={puesto} onChange={() => acciones.pagoAlternar(c.pedidoId)} /><span className="sf-m-fila-txt"><span>{nombreComprobanteCompra(c)}</span><small>{puesto && va && va.aplicado > 0.009 ? `Se le aplican ${formatearDinero(va.aplicado)}` : c.vencimientoPago ? textoVencimiento(c.vencimientoPago) : formatearFecha(c.fecha)}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(c.pendiente)}</b></span></label>; })}</div>}
+            <label className="sf-m-campo-txt">Importe<NumeroMovil className="is-grande" placeholder="$ 0,00" valor={f.monto} onCambio={(v) => acciones.pagoCambiar({ monto: v })} /></label>
+            {(() => { const tope = porComprobante ? Math.max(0, res.totalPendienteSeleccionado - res.descuentoProveedor) : f.tipoAplicacion === 'general' ? pago.cargos.reduce((acc, c) => acc + c.pendiente, 0) : 0; return tope > 0.009 && Math.abs(tope - importe) > 0.009 && <button type="button" className="sf-m-texto is-solo" onClick={() => acciones.pagoCambiar({ monto: tope.toFixed(2) })}>Poner {formatearDinero(tope)}</button>; })()}
+            {porComprobante && <label className="sf-m-campo-txt">Bonificación que te hacen %<NumeroMovil placeholder="0" valor={f.descuentoProveedorPorcentaje} onCambio={(v) => acciones.pagoCambiar({ descuentoProveedorPorcentaje: v })} /></label>}
+            {sobra && <label className="sf-m-tilde is-izq"><input type="checkbox" checked={pago.dejarFavor} onChange={(e) => acciones.pagoFavor(e.target.checked)} />Dejar {formatearDinero(res.restanteAplicable)} a favor</label>}
+            {pideFavor && <p className="sf-m-nota">Sobran {formatearDinero(res.restanteAplicable)}: tildá otra compra o dejalo a favor.</p>}
+            <section><h2>Cómo pagás</h2><div className="sf-m-medios">{[['transferencia', 'Transferencia'], ['efectivo', 'Efectivo'], ['cheque', 'Cheque'], ['echeq', 'E-Cheq']].map(([clave, texto]) => <button key={clave} type="button" aria-pressed={f.metodoPago === clave} onClick={() => acciones.pagoCambiar({ metodoPago: clave, ...(['cheque', 'echeq'].includes(clave) ? {} : { chequesRecibidosIds: [] }) })}>{texto}</button>)}</div></section>
+            {cajaFrena && avisoCaja('Abrila para sacar el efectivo, o destildá «Sale de la caja».')}
+            {cheque && pago.cheques.length > 0 && <section><h2>Cheques de clientes para entregar</h2><div className="sf-m-tarjeta">{pago.cheques.map((c) => <label key={c.id} className="sf-m-fila"><input type="checkbox" checked={(f.chequesRecibidosIds || []).includes(c.id)} onChange={() => acciones.pagoCheque(c)} /><span className="sf-m-fila-txt"><span>{[c.banco, c.numeroCheque].filter(Boolean).join(' ') || 'Cheque'}</span><small>{[c.clienteNombre, c.fechaCobro && `cobro ${formatearFechaInputLocal(c.fechaCobro)}`].filter(Boolean).join(' · ')}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(c.monto)}</b></span></label>)}</div></section>}
+            <label className="sf-m-campo-txt">{cheque ? 'Número de cheque' : 'Número de comprobante (opcional)'}<input type="text" autoComplete="off" value={f.numeroComprobante || ''} onChange={(e) => acciones.pagoCambiar({ numeroComprobante: e.target.value })} /></label>
+            {cheque && <><label className="sf-m-campo-txt">Banco<input type="text" autoComplete="off" value={f.banco || ''} onChange={(e) => acciones.pagoCambiar({ banco: e.target.value })} /></label><label className="sf-m-campo-txt">Titular<input type="text" autoComplete="off" value={f.emisor || ''} onChange={(e) => acciones.pagoCambiar({ emisor: e.target.value })} /></label><div className="sf-m-dos"><label className="sf-m-campo-txt">Emitido el<input type="date" value={f.fechaEmision || ''} onChange={(e) => acciones.pagoCambiar({ fechaEmision: e.target.value })} /></label><label className="sf-m-campo-txt">Se cobra el<input type="date" value={f.fechaCobro || ''} onChange={(e) => acciones.pagoCambiar({ fechaCobro: e.target.value })} /></label></div></>}
+            <label className="sf-m-campo-txt">Fecha del pago<input type="date" value={f.fecha || ''} onChange={(e) => acciones.pagoCambiar({ fecha: e.target.value })} /></label>
+            <label className="sf-m-campo-txt">Notas (opcional)<textarea rows={2} value={f.notas || ''} onChange={(e) => acciones.pagoCambiar({ notas: e.target.value })} /></label>
+            {(f.adjuntos || []).length > 0 && <div className="sf-m-tarjeta">{f.adjuntos.map((a, i) => <div key={`${a.nombre}-${i}`} className="sf-m-fila"><span className="sf-m-fila-txt"><span>{a.nombre}</span></span><button type="button" className="sf-m-tacho" aria-label="Quitar adjunto" onClick={() => acciones.pagoQuitarAdjunto(i)}><Trash2 size={19} /></button></div>)}</div>}
+            <label className="sf-m-adjuntar"><Paperclip size={20} />Adjuntar comprobante<input type="file" accept="image/*,application/pdf" onChange={(e) => { acciones.pagoAdjuntar(Array.from(e.target.files || [])); e.target.value = ''; }} /></label>
+            <label className="sf-m-tilde is-izq"><input type="checkbox" checked={f.impactaCaja !== false} onChange={(e) => acciones.pagoCambiar({ impactaCaja: e.target.checked })} />Sale de la caja</label>
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" disabled={!listo} onClick={guardar}><span>Registrar pago</span><span>{formatearDinero(importe)}</span></button></div>
+        </>
+      );
+    },
+    compra: () => {
+      if (compra.precios) return (
+        <>
+          {cab('Precios de venta')}
+          <div className="sf-m-cont">
+            <p className="sf-m-pie">Estos productos suben de costo. Tildá a cuáles también les actualizás el precio.</p>
+            <div className="sf-m-tarjeta">{compra.precios.map((c, i) => <label key={`${c.productoId}-${i}`} className="sf-m-fila"><input type="checkbox" checked={c.seleccionado} disabled={c.sinGanancia} onChange={() => acciones.compraPrecio(i)} /><span className="sf-m-fila-txt"><span>{c.descripcion}</span><small>{c.sinGanancia ? 'Sin ganancia cargada: el precio se revisa a mano' : `Costo ${formatearDinero(c.costoAnterior)} → ${formatearDinero(c.costoNuevo)}`}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(c.seleccionado ? c.precioNuevo : c.precioAnterior)}</b>{c.seleccionado && <small>antes {formatearDinero(c.precioAnterior)}</small>}</span></label>)}</div>
+          </div>
+          <div className="sf-m-pie-fijo sf-m-pie-par"><button type="button" className="sf-m-btn is-suave" onClick={acciones.compraVolver}>Volver</button><button type="button" className="sf-m-btn" onClick={() => registrarCompra({ confirmarPrecios: true, productosSinActualizarPrecio: compra.precios.filter((c) => !c.seleccionado).map((c) => c.productoId) })}>Confirmar y registrar</button></div>
+        </>
+      );
+      if (compra.nuevos) return (
+        <>
+          {cab('Productos nuevos')}
+          <div className="sf-m-cont">
+            <p className="sf-m-pie">Se van a crear en el inventario. Poné la ganancia para calcular su precio de venta.</p>
+            <div className="sf-m-tarjeta">{compra.nuevos.map((x) => <div key={x.id} className="sf-m-fila"><span className="sf-m-fila-txt"><span>{x.descripcion}</span><small>Costo {formatearDinero(x.costoPesos)}</small></span><span className="sf-m-corto"><NumeroMovil aria-label={`Ganancia de ${x.descripcion}`} placeholder="0" valor={x.ganancia} onCambio={(v) => acciones.compraGanancia(x.id, v)} />%</span></div>)}</div>
+          </div>
+          <div className="sf-m-pie-fijo sf-m-pie-par"><button type="button" className="sf-m-btn is-suave" onClick={acciones.compraVolver}>Volver</button><button type="button" className="sf-m-btn" onClick={() => registrarCompra({ ganancias: true })}>Seguir</button></div>
+        </>
+      );
+      const editado = compra.items.find((item) => item.id === itemCompra);
+      return (
+        <>
+          {cab('Cargar compra', compra.items.length > 0 && <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('Se borra lo cargado en esta compra.', { titulo: '¿Vaciar la compra?', textoAceptar: 'Vaciar' })) { guardarLocal(CLAVE_COMPRA_MOVIL, null); acciones.compraIniciar(''); } }}>Vaciar</button>)}
+          <div className="sf-m-cont">
+            <label className="sf-m-campo-txt">Proveedor<select value={compra.proveedor} onChange={(e) => acciones.compraProveedor(e.target.value)}><option value="">Elegir</option>{productoNuevo.proveedores.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+            {compra.proveedor && <>
+              <section><h2>IVA de los costos</h2><div className="sf-m-seg is-clara"><button type="button" aria-pressed={compra.modoIva !== 'mas_iva'} onClick={() => acciones.compraModoIva('incluido')}>IVA incluido</button><button type="button" aria-pressed={compra.modoIva === 'mas_iva'} onClick={() => acciones.compraModoIva('mas_iva')}>+ IVA</button></div></section>
+              <p className="sf-m-pie">{compra.modoIva === 'mas_iva' ? 'El costo que escribís es neto: el IVA se suma al total.' : 'El costo que escribís ya trae el IVA: se le resta para el costo del producto.'}</p>
+              <div className="sf-m-agregar"><button type="button" onClick={() => { setTextoVenta(''); ir('agregar', { para: 'compra' }); }}><Plus size={22} />Agregar producto</button><button type="button" aria-label="Escanear código" onClick={() => ir('escanear', { para: 'compra' })}><ScanBarcode size={24} /></button></div>
+              <button type="button" className="sf-m-texto is-solo" onClick={() => setItemCompra('nuevo')}>Agregar un producto que no está en el inventario</button>
+            </>}
+            {compra.items.length > 0 && <div className="sf-m-tarjeta">{compra.items.map((item) => (
+              <ItemMovil key={item.id} alMantener={() => setMenu({ titulo: item.descripcion, opciones: [{ texto: 'Cambiar cantidad o costo', icono: <Pencil size={20} />, hacer: () => setItemCompra(item.id) }, { texto: 'Quitar', peligro: true, icono: <Trash2 size={20} />, hacer: () => acciones.compraQuitar(item.id) }] })}>
+                <button type="button" onClick={() => setItemCompra(item.id)}><span>{item.descripcion}</span><small className={parseNumeroBasico(item.costoFacturaBruto ?? item.costoPesos) > 0 ? '' : 'is-aviso'}>{parseNumeroBasico(item.costoFacturaBruto ?? item.costoPesos) > 0 ? `${formatearDinero(parseNumeroBasico(item.costoFacturaBruto ?? item.costoPesos))} por ${item.unidad || 'unid'}${parseNumeroBasico(item.descuento) > 0 ? ` − ${formatearPorcentaje(parseNumeroBasico(item.descuento))}%` : ''}${esIvaExento(item.iva) ? ' · exento' : item.iva ? `${compra.modoIva === 'mas_iva' ? ' + IVA ' : ' · IVA inc. '}${String(item.iva).replace('.', ',')}%` : ' · sin IVA'}` : 'Tocá para poner el costo'}</small></button>
+                <div><CantidadMovil cantidad={parseNumeroBasico(item.cantidad) || 0} onCambio={(n) => acciones.compraItem(item.id, { cantidad: String(n) })} onQuitar={() => acciones.compraQuitar(item.id)} onEditar={() => setItemCompra(item.id)} /><b>{formatearDinero(compra.importes[item.id] || 0)}</b></div>
+              </ItemMovil>
+            ))}</div>}
+            {compra.items.length > 0 && datosPares([['Neto', formatearDinero(compra.neto)], compra.iva21 > 0.009 && ['IVA 21%', formatearDinero(compra.iva21)], compra.iva105 > 0.009 && ['IVA 10,5%', formatearDinero(compra.iva105)], ...IMPUESTOS_COMPRA.map(([campo, nombre]) => parseNumeroConSigno(compra.impuestos?.[campo]) > 0.009 && [nombre, formatearDinero(parseNumeroConSigno(compra.impuestos[campo]))]), compra.flete > 0.009 && ['Flete', formatearDinero(compra.flete)], Math.abs(compra.ajuste) > 0.009 && ['Ajuste', formatearDinero(compra.ajuste)], ['Total', formatearDinero(compra.total), true]])}
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" disabled={!compra.proveedor || !(compra.total > 0.009)} onClick={() => { const sinCosto = compra.items.filter((item) => !(parseNumeroBasico(item.costoFacturaBruto ?? item.costoPesos) > 0)); if (sinCosto.length) { acciones.notificar(`Falta el costo de ${sinCosto[0].descripcion}${sinCosto.length > 1 ? ` y ${sinCosto.length - 1} más` : ''}.`, { tipo: 'warning', titulo: 'Faltan costos' }); return; } ir('compraDatos'); }}><span>Continuar</span><span>{formatearDinero(compra.total)}</span></button></div>
+          {(itemCompra === 'nuevo' || editado) && <EditorCompraMovil key={itemCompra} item={editado || null} onCerrar={() => setItemCompra(null)} onGuardar={(v) => { if (editado) acciones.compraItem(editado.id, v); else acciones.compraManual(v); setItemCompra(null); }} onQuitar={() => { if (editado) acciones.compraQuitar(editado.id); setItemCompra(null); }} />}
+        </>
+      );
+    },
+    compraDatos: () => {
+      const poner = acciones.compraDato;
+      const contado = compra.metodo !== 'cuenta_corriente';
+      const cajaFrena = compra.metodo === 'efectivo' && !datos.caja.abierta;
+      return (
+        <>
+          {cab('Datos de la compra')}
+          <div className="sf-m-cont">
+            <div className="sf-m-titulo"><h2>{compra.proveedor}</h2><small>{compra.items.length} {compra.items.length === 1 ? 'producto' : 'productos'} · {formatearDinero(compra.total)}</small></div>
+            <section><h2>Cómo la pagás</h2><div className="sf-m-medios is-tres">{[['cuenta_corriente', 'A cuenta'], ['efectivo', 'Efectivo'], ['transferencia', 'Transf.']].map(([clave, texto]) => <button key={clave} type="button" aria-pressed={compra.metodo === clave} onClick={() => poner('metodo', clave)}>{texto}</button>)}</div></section>
+            {cajaFrena && avisoCaja('Abrila para sacar el efectivo, o elegí otra forma de pago.')}
+            {!contado && <label className="sf-m-campo-txt">Vence el (opcional)<input type="date" value={compra.vencimiento} onChange={(e) => poner('vencimiento', e.target.value)} /></label>}
+            {!contado && compra.anticipos.length > 0 && <section><h2>Anticipos para descontar</h2><div className="sf-m-tarjeta">{compra.anticipos.map((a) => <label key={a.id} className="sf-m-fila"><input type="checkbox" checked={compra.anticiposPuestos.includes(a.id)} onChange={() => acciones.compraAnticipo(a.id)} /><span className="sf-m-fila-txt"><span>{obtenerEtiquetaMetodoPago(a.metodoPago)}</span><small>{formatearFecha(a.fecha)}</small></span><span className="sf-m-fila-num"><b>{formatearDinero(parseNumeroBasico(a.monto))}</b></span></label>)}</div></section>}
+            <label className="sf-m-campo-txt">Comprobante<select value={compra.tipo} onChange={(e) => poner('tipo', e.target.value)}><option value="">Sin comprobante</option><option value="Factura A">Factura A</option><option value="Factura B">Factura B</option><option value="Factura C">Factura C</option><option value="Remito X">Remito X</option></select></label>
+            {compra.tipo && <label className="sf-m-campo-txt">Número<input type="text" inputMode="text" autoComplete="off" placeholder="0001-00001234" value={compra.numero} onChange={(e) => poner('numero', e.target.value)} /></label>}
+            <div className="sf-m-dos"><label className="sf-m-campo-txt">Fecha de compra<input type="date" value={compra.fecha} onChange={(e) => poner('fecha', e.target.value)} /></label><label className="sf-m-campo-txt">Recibida el<input type="date" value={compra.recepcion} onChange={(e) => poner('recepcion', e.target.value)} /></label></div>
+            <label className="sf-m-campo-txt">Precios de venta<select value={compra.modoPrecio} onChange={(e) => poner('modoPrecio', e.target.value)}><option value="siempre">Actualizar siempre</option><option value="solo_si_mayor">Actualizar si el costo sube</option><option value="no_modificar">No tocar los precios</option></select></label>
+            <label className="sf-m-tilde is-izq"><input type="checkbox" checked={compra.stock} onChange={(e) => poner('stock', e.target.checked)} />Sumar la mercadería al stock</label>
+            {!compra.stock && <p className="sf-m-pie">El stock no cambia. Los costos se actualizan igual y la compra queda en la cuenta del proveedor.</p>}
+            {masCompra || compra.iva21Texto || compra.iva105Texto || compra.percepciones > 0 || compra.flete > 0 || compra.notas ? <>
+              <div className="sf-m-dos"><label className="sf-m-campo-txt">IVA 21% $<NumeroMovil placeholder={formatearDinero(compra.iva21).replace('$', '').trim()} valor={compra.iva21Texto} onCambio={(v) => poner('iva21Texto', v)} /></label><label className="sf-m-campo-txt">IVA 10,5% $<NumeroMovil placeholder={formatearDinero(compra.iva105).replace('$', '').trim()} valor={compra.iva105Texto} onCambio={(v) => poner('iva105Texto', v)} /></label></div>
+              <p className="sf-m-pie">El IVA se calcula solo. Escribilo solamente si la factura dice otro importe.</p>
+              <div className="sf-m-dos">{IMPUESTOS_COMPRA.map(([campo, nombre]) => <label key={campo} className="sf-m-campo-txt">{nombre} $<NumeroMovil placeholder="0" valor={compra.impuestos?.[campo] || ''} onCambio={(v) => poner(campo, v)} /></label>)}<label className="sf-m-campo-txt">Flete $<NumeroMovil placeholder="0" valor={compra.fleteTexto} onCambio={(v) => poner('flete', v)} /></label></div>
+              <label className="sf-m-campo-txt">Notas<textarea rows={2} value={compra.notas} onChange={(e) => poner('notas', e.target.value)} /></label>
+            </> : <button type="button" className="sf-m-texto is-solo" onClick={() => setMasCompra(true)}>IVA, percepciones, impuestos, flete o notas</button>}
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" disabled={cajaFrena} onClick={async () => {
+            if (!(await acciones.confirmar(`${formatearDinero(compra.total)} a ${compra.proveedor}, ${contado ? 'ya pagada' : 'a cuenta'}. ${compra.stock ? 'Suma stock' : 'No toca el stock'} y actualiza los costos.`, { titulo: '¿Registrar la compra?', textoAceptar: 'Registrar' }))) return;
+            volver();
+            registrarCompra();
+          }}><span>Registrar compra</span><span>{formatearDinero(compra.total)}</span></button></div>
+        </>
+      );
     },
     presupuestoNuevo: () => {
       const f = presupuesto.form;
@@ -7907,12 +10823,14 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         try {
           if (!(await haySenal(sinInternet))) { acciones.notificar('Sin señal no se puede guardar. El presupuesto queda armado para cuando vuelva.', { tipo: 'warning', titulo: 'Sin señal' }); return; }
           const hecho = await acciones.presupuestoGuardar();
-          if (hecho?.id) reemplazar('listo', { titulo: 'Presupuesto guardado', total: hecho.total, cliente: hecho.clienteNombre, presupuesto: hecho, nombre: `Presupuesto ${acciones.numeroPresupuesto(hecho)}` });
+          if (hecho?.id) reemplazar('listo', { titulo: f.id ? 'Presupuesto actualizado' : 'Presupuesto guardado', total: hecho.total, cliente: hecho.clienteNombre, presupuesto: hecho, nombre: `Presupuesto ${acciones.numeroPresupuesto(hecho)}` });
         } finally { setTrabajando(''); }
       };
       return (
         <>
-          {cab('Presupuesto', itemsPresupuesto.length > 0 && <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('Se borra lo cargado en este presupuesto.', { titulo: '¿Vaciar el presupuesto?', textoAceptar: 'Vaciar' })) acciones.presupuestoVaciar(); }}>Vaciar</button>)}
+          {f.id
+            ? cab('Editar presupuesto', <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('El presupuesto queda como estaba.', { titulo: '¿Descartar los cambios?', textoAceptar: 'Descartar' })) { acciones.presupuestoVaciar(); volver(); } }}>Descartar</button>)
+            : cab('Presupuesto', itemsPresupuesto.length > 0 && <button type="button" className="sf-m-texto" onClick={async () => { if (await acciones.confirmar('Se borra lo cargado en este presupuesto.', { titulo: '¿Vaciar el presupuesto?', textoAceptar: 'Vaciar' })) acciones.presupuestoVaciar(); }}>Vaciar</button>)}
           <div className="sf-m-cont">
             <button type="button" className="sf-m-cliente" onClick={() => { setClienteNuevo(null); ir('elegirCliente', { para: 'presupuesto' }); }}><span><small>Cliente</small><b>{cliente || 'Sin elegir'}</b></span><em>{cliente ? 'Cambiar' : 'Elegir'}</em></button>
             <div className="sf-m-agregar"><button type="button" onClick={() => { setTextoVenta(''); ir('agregar', { para: 'presupuesto' }); }}><Plus size={22} />Agregar producto</button><button type="button" aria-label="Escanear código" onClick={() => ir('escanear', { para: 'presupuesto' })}><ScanBarcode size={24} /></button></div>
@@ -7921,10 +10839,10 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
               const cantidad = parseNumeroBasico(item.cantidad) || 0;
               const descuento = parseNumeroBasico(item.descuento) || 0;
               return (
-                <div key={item.id} className="sf-m-item">
+                <ItemMovil key={item.id} alMantener={() => setMenu({ titulo: item.descripcion, opciones: [{ texto: 'Cambiar cantidad o precio', icono: <Pencil size={20} />, hacer: () => setItemPresupuesto(item.id) }, { texto: 'Quitar', peligro: true, icono: <Trash2 size={20} />, hacer: () => quitarItem(item.id) }] })}>
                   <button type="button" onClick={() => setItemPresupuesto(item.id)}><span>{item.descripcion}</span><small>{formatearDinero(parseNumeroBasico(item.precio))} c/u{descuento > 0 ? ` − ${formatearPorcentaje(descuento)}%` : ''}</small></button>
-                  <div><span className="sf-m-paso"><button type="button" aria-label={cantidad > 1 ? 'Quitar uno' : 'Quitar del presupuesto'} onClick={() => (cantidad > 1 ? cambiarItem(item.id, { cantidad: Number((cantidad - 1).toFixed(3)) }) : quitarItem(item.id))}>{cantidad > 1 ? <Minus size={20} /> : <Trash2 size={19} />}</button><button type="button" aria-label="Cambiar cantidad" onClick={() => setItemPresupuesto(item.id)}>{formatearCantidad(cantidad)}</button><button type="button" aria-label="Agregar uno" onClick={() => cambiarItem(item.id, { cantidad: Number((cantidad + 1).toFixed(3)) })}><Plus size={20} /></button></span><b>{formatearDinero(subtotalItemVenta(item))}</b></div>
-                </div>
+                  <div><CantidadMovil cantidad={cantidad} onCambio={(n) => cambiarItem(item.id, { cantidad: n })} onQuitar={() => quitarItem(item.id)} onEditar={() => setItemPresupuesto(item.id)} /><b>{formatearDinero(subtotalItemVenta(item))}</b></div>
+                </ItemMovil>
               );
             })}</div>}
             {itemsPresupuesto.length > 0 && <>
@@ -7933,28 +10851,35 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
               {presupuesto.resumen.descuentoGeneralMonto > 0.009 && datosPares([['Subtotal', formatearDinero(presupuesto.resumen.subtotalConDescuentos)], ['Descuento', `− ${formatearDinero(presupuesto.resumen.descuentoGeneralMonto)}`]])}
             </>}
           </div>
-          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" disabled={presupuesto.resumen.total <= 0.009} onClick={guardar}><span>{cliente ? 'Guardar' : 'Elegir cliente'}</span><span>{formatearDinero(presupuesto.resumen.total)}</span></button></div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" disabled={presupuesto.resumen.total <= 0.009} onClick={guardar}><span>{!cliente ? 'Elegir cliente' : f.id ? 'Guardar cambios' : 'Guardar'}</span><span>{formatearDinero(presupuesto.resumen.total)}</span></button></div>
           {(manual || editado) && <EditorItemMovil key={itemPresupuesto} item={editado || { cantidad: 1 }} manual={manual} onCerrar={() => setItemPresupuesto(null)} onGuardar={(valores) => { if (manual) acciones.presupuestoCambiar({ items: [...f.items, { id: `m-${Date.now()}`, codigo: '', unidad: 'unid', costoBase: '', logoMarca: '', productoId: '', ...valores }] }); else cambiarItem(editado.id, valores); setItemPresupuesto(null); }} onQuitar={() => { if (editado) quitarItem(editado.id); setItemPresupuesto(null); }} />}
         </>
       );
     },
     presupuestos: () => {
       const lista = filtrar(presupuestos, textoPresupuestos);
-      return <>{cab('Presupuestos', <button type="button" className="sf-m-texto" onClick={() => ir('presupuestoNuevo')}>{itemsPresupuesto.length ? 'Seguir' : 'Nuevo'}</button>)}<div className="sf-m-cont"><BuscadorMovil valor={textoPresupuestos} onCambio={setTextoPresupuestos} texto="Buscar cliente o número" /><ListaMovil key={textoPresupuestos} items={lista} vacio={textoPresupuestos ? 'No hay presupuestos que coincidan.' : 'Todavía no hay presupuestos.'}>{({ p }) => <FilaMovil key={p.id} titulo={textoSeguroTrim(p.clienteNombre, 'Sin cliente')} detalle={`${acciones.numeroPresupuesto(p)} · ${formatearFecha(p.fecha)}`} importe={formatearDinero(p.total)} nota={etiquetaEstadoPresupuesto(p.estado)} onClick={() => abrirDocumento('presupuesto', p, `Presupuesto ${acciones.numeroPresupuesto(p)}`)} />}</ListaMovil></div></>;
+      return <>{cab('Presupuestos', <button type="button" className="sf-m-texto" onClick={() => ir('presupuestoNuevo')}>{itemsPresupuesto.length ? 'Seguir' : <><Plus size={20} />Nuevo</>}</button>)}<div className="sf-m-cont"><BuscadorMovil valor={textoPresupuestos} onCambio={setTextoPresupuestos} texto="Buscar cliente o número" /><ListaMovil key={textoPresupuestos} items={lista} vacio={textoPresupuestos ? 'No hay presupuestos que coincidan.' : 'Todavía no hay presupuestos.'}>{({ p }) => <FilaMovil key={p.id} titulo={textoSeguroTrim(p.clienteNombre, 'Sin cliente')} detalle={`${acciones.numeroPresupuesto(p)} · ${formatearFecha(p.fecha)}`} importe={formatearDinero(p.total)} nota={etiquetaEstadoPresupuesto(acciones.estadoPresupuesto(p))} onClick={() => abrirDocumento('presupuesto', p, `Presupuesto ${acciones.numeroPresupuesto(p)}`)} alMantener={alMantener(() => ({ titulo: `Presupuesto ${acciones.numeroPresupuesto(p)}`, detalle: `${textoSeguroTrim(p.clienteNombre, 'Sin cliente')} · ${formatearDinero(p.total)}`, opciones: [{ texto: 'Ver presupuesto', icono: <Eye size={20} />, hacer: () => abrirDocumento('presupuesto', p, `Presupuesto ${acciones.numeroPresupuesto(p)}`) }, { texto: 'Editar', icono: <Pencil size={20} />, hacer: () => editarPresupuesto(p) }, opcionEliminar('Eliminar presupuesto', () => acciones.eliminarPresupuesto(p.id))] }))} />}</ListaMovil></div></>;
     },
-    caja: () => (
+    caja: () => {
+      const movs = datos.caja.movimientos;
+      const abre = (m) => (m.informativo ? () => abrirDocumento('factura', m.factura, m.titulo) : m.tipo === 'cobro' && !m.detallesPago?.proveedor ? () => abrirDocumento('recibo', m, 'Recibo de pago') : m.tipo === 'venta' && m.detallesPago?.tipoComprobante && puede.vender ? () => abrirDocumento('venta', m, etiquetaVenta(m)) : undefined);
+      const nombre = (m) => (m.informativo ? m.titulo : m.tipo === 'venta' && m.detallesPago?.tipoComprobante ? etiquetaVenta(m) : { venta: 'Venta', cobro: 'Cobro', gasto: esMovimientoPagoProveedor(m) ? 'Pago a proveedor' : 'Gasto', ingreso_extra: 'Ingreso', retiro_caja: 'Retiro' }[m.tipo] || 'Movimiento');
+      const sale = (m) => ['gasto', 'retiro_caja'].includes(m.tipo) || m.esNotaCreditoInformativa || m.detallesPago?.tipoComprobante === 'nota_credito';
+      return (
       <>
         {cab('Caja', <em className={`sf-m-estado ${datos.caja.abierta ? 'is-abierta' : ''}`}>{datos.caja.abierta ? 'Abierta' : 'Cerrada'}</em>)}
         <div className="sf-m-cont">
           {!datos.caja.abierta ? avisoCaja() : (
             <>
-              <div className="sf-m-efectivo"><span>Efectivo en caja</span><b>{formatearDinero(datos.caja.efectivo)}</b>{datos.caja.desde && <small>Abierta {formatearFecha(datos.caja.desde)}, {formatearHora(datos.caja.desde)} · Inició con {formatearDinero(datos.caja.inicial)}</small>}</div>
+              <div className="sf-m-efectivo"><span>Efectivo en caja</span><MontoMovil margen={80}>{formatearDinero(datos.caja.efectivo)}</MontoMovil>{datos.caja.desde && <small>Abierta {formatearFecha(datos.caja.desde)}, {formatearHora(datos.caja.desde)} · Inició con {formatearDinero(datos.caja.inicial)}</small>}</div>
               {puede.resumenes && datosPares([['Ventas', formatearDinero(datos.caja.ventas)], ['Otros ingresos', formatearDinero(datos.caja.otrosIngresos)], ['Gastos', formatearDinero(datos.caja.gastos)], ['Pagos a proveedores', formatearDinero(datos.caja.pagosProveedores)]])}
             </>
           )}
+          <section><h2>Movimientos de hoy</h2><ListaMovil items={movs} vacio="Todavía no hay movimientos hoy.">{(m) => <FilaMovil key={m.id} quieta titulo={nombre(m)} detalle={[formatearHora(m.fecha), m.informativo ? m.cliente : textoSeguroTrim(m.detallesPago?.cliente || m.detallesPago?.proveedor, m.descripcion), !m.informativo && m.metodoPago && obtenerEtiquetaMetodoPago(m.metodoPago)].filter(Boolean).join(' · ')} importe={`${sale(m) ? '− ' : ''}${formatearDinero(Math.abs(Number(m.monto || 0)))}`} nota={m.noImpactaCaja || normalizarMetodoPago(m.metodoPago) === 'cuenta_corriente' ? 'No mueve la caja' : ''} onClick={abre(m)} alMantener={m.informativo ? null : alMantener(() => menuMovimiento(m, { titulo: nombre(m), detalle: formatearDinero(Math.abs(Number(m.monto || 0))), ver: abre(m) || null }))} />}</ListaMovil></section>
         </div>
       </>
-    ),
+      );
+    },
     avisos: () => <>{cab('Avisos')}<div className="sf-m-cont"><ListaMovil items={datos.avisos} vacio="No hay avisos pendientes.">{(a) => <FilaMovil key={a.id} titulo={a.titulo} detalle={a.detalle} nota={a.prioridad === 'urgente' ? 'Urgente' : ''} tono="mal" onClick={a.clienteId && puede.clientes ? () => ir('cuenta', { id: a.clienteId }) : undefined} />}</ListaMovil></div></>,
     mas: () => (
       <>
@@ -7965,11 +10890,14 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             {puede.comprobantes && <FilaMovil titulo="Comprobantes" onClick={() => ir('comprobantes')} />}
             {puede.vender && <FilaMovil titulo="Facturación ARCA" detalle={arca.activa ? '' : 'Apagada'} onClick={() => ir('arca')} />}
             {puede.presupuestos && <FilaMovil titulo="Presupuestos" onClick={() => ir('presupuestos')} />}
+            {puede.proveedores && <FilaMovil titulo="Proveedores" onClick={() => ir('proveedores')} />}
+            {puede.compras && <FilaMovil titulo="Cargar una compra" detalle={compra.items.length ? 'Hay una sin terminar' : ''} onClick={() => empezarCompra()} />}
             {puede.avisos && <FilaMovil titulo="Avisos" detalle={datos.avisos.length ? `${datos.avisos.length} pendientes` : ''} onClick={() => ir('avisos')} />}
           </div>
           <div className="sf-m-tarjeta">
             {!estaInstalada() && <FilaMovil titulo="Tenerla como una app" onClick={instalar} />}
-            <FilaMovil titulo="Abrir la versión completa" detalle="Cobros, compras, proveedores y ajustes" onClick={() => { window.location.href = urlDeApp('completa'); }} />
+            <FilaMovil titulo="Abrir la versión completa" detalle="Cobros de clientes, reportes y ajustes" onClick={() => { window.location.href = urlDeApp('completa'); }} />
+            <FilaMovil titulo="Actualizar la app" detalle={`Tenés la versión ${ACTUALIZACIONES_SISTEMA[0].version.split('-').pop()}`} onClick={actualizarApp} />
             <FilaMovil titulo="Cerrar sesión" detalle={datos.usuario} onClick={acciones.salir} />
           </div>
           <p className="sf-m-version">SeniorFlow {ACTUALIZACIONES_SISTEMA[0].version}</p>
@@ -7999,13 +10927,14 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             {datosPares(visor.lectura.totales)}
           </div>}
         </div>
-        <footer><button type="button" className="sf-m-btn" onClick={() => enviar(visor.archivo)}><Send size={20} /> Enviar</button><div><button type="button" onClick={() => guardarArchivo(visor.archivo)}><Download size={22} />Guardar</button><button type="button" onClick={() => { setVisor({ ...visor, vista: 'hoja' }); window.setTimeout(() => window.print(), 80); }}><Printer size={22} />Imprimir</button>{corregible && <button type="button" onClick={corregir}><Undo2 size={22} />Corregir</button>}</div></footer>
+        {visor.tipo === 'presupuesto' && <div className="sf-m-opciones">{[['imagenes', 'Imágenes'], visor.opciones?.imagenes && ['marca', 'Logo de marca'], ['soloPrecios', 'Solo precios']].filter(Boolean).map(([clave, texto]) => { const puesto = clave === 'marca' ? visor.opciones?.marca !== false : Boolean(visor.opciones?.[clave]); return <label key={clave}><input type="checkbox" checked={puesto} onChange={() => cambiarOpciones({ [clave]: !puesto })} />{texto}</label>; })}</div>}
+        <footer><button type="button" className="sf-m-btn" onClick={() => enviar(visor.archivo)}><Send size={20} /> Enviar</button><div><button type="button" onClick={() => guardarArchivo(visor.archivo)}><Download size={22} />Guardar</button><button type="button" onClick={() => { setVisor({ ...visor, vista: 'hoja' }); window.setTimeout(() => window.print(), 80); }}><Printer size={22} />Imprimir</button>{corregible && <button type="button" onClick={corregir}><Undo2 size={22} />Corregir</button>}{visor.tipo === 'presupuesto' && puede.presupuestos && <button type="button" onClick={() => editarPresupuesto(visor.dato)}><Pencil size={22} />Editar</button>}{visor.tipo === 'presupuesto' && puede.admin && <button type="button" className="is-mal" onClick={() => eliminar(async () => { if (await acciones.eliminarPresupuesto(visor.dato.id)) volver(); })}><Trash2 size={22} />Eliminar</button>}</div></footer>
       </div>
       );
     }
   };
 
-  const pestanas = [['inicio', 'Inicio', Store], puede.clientes && ['clientes', 'Clientes', Users], puede.vender && ['vender', 'Vender', ShoppingCart], puede.productos && ['productos', 'Productos', Package], ['mas', 'Más', IconoMenuLateral]].filter(Boolean);
+  const pestanas = [['inicio', 'Inicio', Store], puede.clientes && ['clientes', 'Clientes', Users], puede.vender && ['ventas', 'Ventas', ShoppingCart], puede.productos && ['productos', 'Productos', Package], ['mas', 'Más', IconoMenuLateral]].filter(Boolean);
   const activa = [...pila].reverse().find((x) => pestanas.some(([clave]) => clave === x.p))?.p;
   return (
     <div className="sf-m">
@@ -8014,10 +10943,11 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
           {sinInternet && pantalla.p !== 'visor' && <p className="sf-m-sinred" role="status">Sin señal. Ves los últimos datos guardados.</p>}
           <main ref={cuerpo} key={pila.length}>{(pantallas[pantalla.p] || pantallas.inicio)()}</main>
           {pantalla.p === 'vender' && itemsVenta.length > 0 && datos.caja.abierta && <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn is-total" onClick={() => { if (venta.form.metodoPago === 'cuenta_corriente' && nombreClienteVenta === 'Consumidor final') acciones.ventaCambiar({ metodoPago: 'efectivo' }); ir('cobrar'); }}><span>Cobrar</span><span>{formatearDinero(venta.contado)}</span></button></div>}
-          {!['visor', 'cobrar', 'listo', 'elegirCliente', 'agregar', 'presupuestoNuevo', 'productoNuevo', 'abrirCaja', 'facturar', 'nota', 'notaDetalle'].includes(pantalla.p) && <nav aria-label="Principal">{pestanas.map(([clave, texto, Icono]) => <button key={clave} type="button" aria-current={activa === clave ? 'page' : undefined} onClick={() => ir(clave)}><Icono size={24} strokeWidth={1.8} />{clave === 'vender' && !esNota && itemsVenta.length > 0 && <i>{itemsVenta.length}</i>}{texto}</button>)}</nav>}
+          {!['visor', 'cobrar', 'listo', 'elegirCliente', 'agregar', 'presupuestoNuevo', 'productoNuevo', 'elegirDato', 'productoProveedor', 'compra', 'compraDatos', 'pagar', 'abrirCaja', 'facturar', 'nota', 'notaDetalle'].includes(pantalla.p) && <nav aria-label="Principal">{pestanas.map(([clave, texto, Icono]) => <button key={clave} type="button" aria-current={activa === clave ? 'page' : undefined} onClick={() => ir(clave)}><Icono size={24} strokeWidth={1.8} />{clave === 'ventas' && !esNota && itemsVenta.length > 0 && <i>{itemsVenta.length}</i>}{texto}</button>)}</nav>}
         </>
       )}
       {trabajando && <div className="sf-m-velo" role="status"><div className="sf-m-trabajo"><Loader2 size={30} className="animate-spin" />{trabajando}</div></div>}
+      {menu && <MenuMovil menu={menu} onCerrar={() => setMenu(null)} />}
       {dialogo && <DialogoMovil key={`${dialogo.titulo}-${dialogo.mensaje}`} dialogo={dialogo} onResolver={onResolverDialogo} />}
     </div>
   );
@@ -8178,6 +11108,7 @@ function AppInterna() {
   const [proveedores, setProveedores] = useState([]);
   const [pagosProveedores, setPagosProveedores] = useState([]);
   const [facturasEmitidas, setFacturasEmitidas] = useState([]);
+  const facturasCargadasRef = useRef(false);
   const [selectorOrientacionPdfCuenta, setSelectorOrientacionPdfCuenta] = useState(null);
   const [vendedores, setVendedores] = useState([]);
   const [retirosVendedores, setRetirosVendedores] = useState([]);
@@ -8710,6 +11641,7 @@ function AppInterna() {
   const [fechaDesde, setFechaDesde] = useState(() => obtenerFechaInputLocal());
   const [fechaHasta, setFechaHasta] = useState(() => obtenerFechaInputLocal());
   const [fechaDesdeVentas, setFechaDesdeVentas] = useState(() => obtenerFechaInputLocal());
+  const [ventaEnFoco, setVentaEnFoco] = useState(null);
   const [fechaHastaVentas, setFechaHastaVentas] = useState(() => obtenerFechaInputLocal());
   const [reporteTipo, setReporteTipo] = useState('general');
   const [reporteSoloDeuda, setReporteSoloDeuda] = useState(false);
@@ -8740,7 +11672,6 @@ function AppInterna() {
   const [busquedaAyuda, setBusquedaAyuda] = useState('');
   const [seccionAyudaActiva, setSeccionAyudaActiva] = useState('inicio');
   const [mostrarSoloConSaldoPendiente, setMostrarSoloConSaldoPendiente] = useState(false);
-  const [busquedaPresupuestos, setBusquedaPresupuestos] = useState('');
   const [busquedaInventario, setBusquedaInventario] = useState('');
   const [ordenInventario, setOrdenInventario] = useState('nombre');
   const [ordenInventarioDireccion, setOrdenInventarioDireccion] = useState('asc');
@@ -8833,7 +11764,8 @@ function AppInterna() {
   const [pedidoCompraAjusteMonto, setPedidoCompraAjusteMonto] = useState('');
   const [pedidoCompraIva21, setPedidoCompraIva21] = useState('');
   const [pedidoCompraIva105, setPedidoCompraIva105] = useState('');
-  const [pedidoCompraIngresosBrutos, setPedidoCompraIngresosBrutos] = useState('');
+  const [impuestosCompra, setImpuestosCompra] = useState({});
+  const ponerImpuestoCompra = (campo, valor) => setImpuestosCompra((prev) => ({ ...prev, [campo]: valor }));
   const [pedidoCompraFlete, setPedidoCompraFlete] = useState('');
   // Stock, costo del proveedor y precio general son decisiones independientes.
   // El importe escrito en el remito no recibe descuentos ni flete implícitos.
@@ -8959,11 +11891,9 @@ function AppInterna() {
   const [comboMostrarLogoMarca, setComboMostrarLogoMarca] = useState(true);
   const [comboAImprimir, setComboAImprimir] = useState(null);
   const [comboEditandoId, setComboEditandoId] = useState(null);
+  const [comboItemsSinProducto, setComboItemsSinProducto] = useState([]);
   const [guardandoCombo, setGuardandoCombo] = useState(false);
   const [busquedaCombosProductos, setBusquedaCombosProductos] = useState('');
-  const [busquedaCombosGuardados, setBusquedaCombosGuardados] = useState('');
-  const [presupuestosGananciaVisible, setPresupuestosGananciaVisible] = useState({});
-  const [combosGananciaVisible, setCombosGananciaVisible] = useState({});
 
   const [formPresupuesto, setFormPresupuesto] = useState(() => crearFormularioPresupuestoVacio());
   const [guardandoPresupuesto, setGuardandoPresupuesto] = useState(false);
@@ -8989,7 +11919,6 @@ function AppInterna() {
   const [formRemitoR, setFormRemitoR] = useState(() => crearFormularioRemitoRVacio());
   const [mostrarSugerenciasClientePuntoVenta, setMostrarSugerenciasClientePuntoVenta] = useState(false);
   const [mostrarSugerenciasClienteRemitoR, setMostrarSugerenciasClienteRemitoR] = useState(false);
-  const [selectorTarjetaPuntoVentaAbierto, setSelectorTarjetaPuntoVentaAbierto] = useState('');
   const [selectorClientesPuntoVentaAbierto, setSelectorClientesPuntoVentaAbierto] = useState(false);
   const [busquedaRapidaPresupuesto, setBusquedaRapidaPresupuesto] = useState('');
   const [panelProductosPuntoVentaAbierto, setPanelProductosPuntoVentaAbierto] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1900);
@@ -8997,10 +11926,7 @@ function AppInterna() {
   const [busquedaPanelProductosPuntoVenta, setBusquedaPanelProductosPuntoVenta] = useState('');
   const [busquedaSelectorClientePuntoVenta, setBusquedaSelectorClientePuntoVenta] = useState('');
   const [modalItemServicioPuntoVentaAbierto, setModalItemServicioPuntoVentaAbierto] = useState(false);
-  const [busquedaItemServicioPuntoVenta, setBusquedaItemServicioPuntoVenta] = useState('');
-  const [productosItemServicioPuntoVentaSeleccionados, setProductosItemServicioPuntoVentaSeleccionados] = useState([]);
-  const [cantidadesItemServicioPuntoVenta, setCantidadesItemServicioPuntoVenta] = useState({});
-  const [manoObraItemServicioPuntoVenta, setManoObraItemServicioPuntoVenta] = useState('');
+  const [servicioEnEdicion, setServicioEnEdicion] = useState(null);
   const [pantallaClientePuntoVentaActiva, setPantallaClientePuntoVentaActiva] = useState(false);
   const [modoPantallaClientePuntoVenta, setModoPantallaClientePuntoVenta] = useState('carrito');
   const [efectivoRecibidoPuntoVenta, setEfectivoRecibidoPuntoVenta] = useState('');
@@ -9031,7 +11957,6 @@ function AppInterna() {
   const [remitoRPreviewHtml, setRemitoRPreviewHtml] = useState('');
   const [remitoRPreviewMovimiento, setRemitoRPreviewMovimiento] = useState(null);
   const [pendienteEntregaPreview, setPendienteEntregaPreview] = useState(null);
-  const [filtroEstadoPresupuestos, setFiltroEstadoPresupuestos] = useState('todos');
   const [presupuestoAImprimir, setPresupuestoAImprimir] = useState(null);
   const [retornoPrevisualizadorPresupuesto, setRetornoPrevisualizadorPresupuesto] = useState('');
   const [incluirImagenesPdf, setIncluirImagenesPdf] = useState(false);
@@ -9152,7 +12077,8 @@ function AppInterna() {
   });
 
   useEffect(() => {
-    if (vista === 'combos') setComboEditorActivo(false);
+    // «Combos» es una pestaña de Presupuestos.
+    if (vista === 'combos') { setPresupuestosSubvista('combos'); setVista('presupuestos'); }
   }, [vista]);
 
   useEffect(() => () => {
@@ -9495,6 +12421,7 @@ function AppInterna() {
         snapshot.forEach(doc => loaded.push({ id: doc.id, ...doc.data() }));
         loaded.sort((a, b) => new Date(b?.fechaFactura || b?.fechaCreacion || 0) - new Date(a?.fechaFactura || a?.fechaCreacion || 0));
         setFacturasEmitidas(loaded);
+        facturasCargadasRef.current = true;
     }, (err) => console.error(err)));
 
     const unsubVendedores = programarSuscripcion(1000, () => onSnapshot(collection(db, 'vendedores'), (snapshot) => {
@@ -9739,7 +12666,10 @@ function AppInterna() {
       usuario: factura?.usuario || '',
       monto: Number(factura?.total || 0),
       noImpactaCaja: true,
-      esNotaCreditoInformativa: esNc
+      esNotaCreditoInformativa: esNc,
+      factura,
+      cliente: textoSeguroTrim(factura?.clienteNombre, ''),
+      titulo: `${etiqueta} ${factura?.numeroFactura || '-'}${factura?.anulada ? ' (anulada)' : ''}`
     };
   }).filter((r) => r.fecha), [facturasEmitidas]);
 
@@ -9888,7 +12818,7 @@ function AppInterna() {
     // Flujo disponible: solamente dinero efectivamente cobrado, menos egresos y retiros.
     const flujoNeto = ventasCobradas + cobros + otrosIngresos - egresos - retirosCaja;
 
-    const impuestos = { ventas21: 0, ventas105: 0, compras21: 0, compras105: 0, totalVentas: 0, totalCompras: 0, ventasSinAlicuotaGuardada: 0 };
+    const impuestos = { ventas21: 0, ventas105: 0, compras21: 0, compras105: 0, totalVentas: 0, totalCompras: 0, ventasSinAlicuotaGuardada: 0, ventasExentas: 0, comprasExentas: 0, comprasNoGravadas: 0, comprasSinCredito: 0, comprasSinCreditoMonto: 0, libroCompras: [], ...leerImpuestosCompra() };
     movsFiltrados.forEach((m) => {
       if (m.tipo === 'venta') {
         const detalle = m.detallesPago || {};
@@ -9912,40 +12842,61 @@ function AppInterna() {
           const descuento = Math.max(0, Number(item.descuento) || 0);
           const base = Math.max(0, Number(item.subtotal ?? item.total ?? (cantidad * precio * (1 - descuento / 100))) || 0);
           const iva = tasa === '10.5' ? base * 10.5 / 110.5 : (tasa === '21' ? base * 21 / 121 : 0);
+          if (esIvaExento(tasa)) impuestos.ventasExentas += signoIva * base;
           if (tasa === '10.5') impuestos.ventas105 += signoIva * iva; else if (tasa === '21') impuestos.ventas21 += signoIva * iva;
         });
       }
     });
-    // IVA crédito fiscal: solo cuentan las compras efectivamente recibidas y con
-    // comprobante cargado. Un pedido "guardado" o "enviado" todavía no genera crédito.
+    // Las facturas hechas sobre remitos de cuenta corriente no son una venta aparte,
+    // pero su IVA sí es débito fiscal.
+    renglonesFacturasCaja.forEach(({ fecha: fechaFactura, factura: f, esNotaCreditoInformativa }) => {
+      const fecha = new Date(fechaFactura);
+      if (Number.isNaN(fecha.getTime()) || fecha < inicio || fecha > fin) return;
+      const letra = /_([abc])$/.exec(textoSeguroTrim(f?.tipoComprobante, '')) || /([abc])$/i.exec(textoSeguroTrim(f?.arca?.tipo, ''));
+      if (letra && letra[1].toLowerCase() === 'c') return;
+      const signo = esNotaCreditoInformativa ? -1 : 1;
+      if (Array.isArray(f?.arca?.lineasIva) && f.arca.lineasIva.length) {
+        f.arca.lineasIva.forEach((linea) => { const iva = signo * Math.max(0, Number(linea?.iva) || 0); if (String(linea?.alicuota) === '10.5') impuestos.ventas105 += iva; else if (String(linea?.alicuota) === '21') impuestos.ventas21 += iva; });
+        impuestos.ventasExentas += signo * Math.max(0, Number(f.arca.exento) || 0);
+        return;
+      }
+      (f?.items || []).forEach((item) => {
+        const base = Math.max(0, Number(item?.subtotal ?? item?.total) || 0);
+        const tasa = String(item?.iva ?? '').replace(',', '.');
+        if (tasa === '10.5') impuestos.ventas105 += signo * base * 10.5 / 110.5; else if (tasa === '21') impuestos.ventas21 += signo * base * 21 / 121; else if (esIvaExento(tasa)) impuestos.ventasExentas += signo * base;
+      });
+    });
+    // Compras: entran las recibidas, con factura y número, por la fecha de la compra.
+    // El IVA es crédito solo con factura A.
     impuestos.comprasExcluidas = 0;
     impuestos.comprasExcluidasMonto = 0;
-    impuestos.comprasSinFechaComprobante = 0;
     (pedidosCompra || []).forEach((p) => {
-      const ivaPedido = Math.max(0, Number(p.iva21) || 0) + Math.max(0, Number(p.iva105) || 0);
-      const estadoPedido = textoSeguroTrim(p?.estado, 'guardado');
-      const tieneComprobante = Boolean(textoSeguroTrim(p?.numeroComprobante, ''));
-      const computable = estadoPedido === 'recibido' && tieneComprobante;
-      // La imputación del IVA va por fecha del comprobante. Sin esa fecha no se
-      // puede saber a qué período fiscal corresponde, así que queda fuera y se avisa.
-      const fechaComprobanteValida = esFechaInputValida(p?.fechaComprobante) || Boolean(p?.fechaComprobante);
+      const c = leerCompraFiscal(p);
       const fecha = fechaLocalDesdeTexto(p.fechaComprobante || p.fechaPedido || p.fechaCreacion);
       if (Number.isNaN(fecha.getTime()) || fecha < inicio || fecha > fin) return;
-      if (!computable) {
-        if (ivaPedido > 0.009) { impuestos.comprasExcluidas += 1; impuestos.comprasExcluidasMonto += ivaPedido; }
+      const recibido = textoSeguroTrim(p?.estado, 'guardado') === 'recibido';
+      if (recibido && !c.letra) {
+        if (c.iva > 0.009) { impuestos.comprasSinCredito += 1; impuestos.comprasSinCreditoMonto += c.iva; }
         return;
       }
-      if (!fechaComprobanteValida && ivaPedido > 0.009) {
-        impuestos.comprasSinFechaComprobante += 1;
-        impuestos.comprasExcluidas += 1;
-        impuestos.comprasExcluidasMonto += ivaPedido;
+      if (!recibido || !c.numero) {
+        if (c.iva > 0.009) { impuestos.comprasExcluidas += 1; impuestos.comprasExcluidasMonto += c.iva; }
         return;
       }
-      impuestos.compras21 += Math.max(0, Number(p.iva21) || 0);
-      impuestos.compras105 += Math.max(0, Number(p.iva105) || 0);
+      const fila = {
+        id: p.id, fecha, comprobante: `${c.tipo} ${c.numero}`.trim(), proveedor: c.proveedor, pedido: textoSeguroTrim(p.numero, ''),
+        neto: c.daCredito ? c.signo * c.neto : 0, exento: c.signo * c.exento, noGravado: c.daCredito ? c.signo * c.noGravado : 0, iva21: c.daCredito ? c.signo * c.iva21 : 0, iva105: c.daCredito ? c.signo * c.iva105 : 0,
+        ...Object.fromEntries(Object.entries(c.impuestos).map(([campo, n]) => [campo, c.signo * n])), flete: c.signo * c.flete, total: c.signo * c.total
+      };
+      impuestos.libroCompras.push(fila);
+      impuestos.compras21 += fila.iva21; impuestos.compras105 += fila.iva105; impuestos.comprasExentas += fila.exento; impuestos.comprasNoGravadas += fila.noGravado;
+      IMPUESTOS_COMPRA.forEach(([campo]) => { impuestos[campo] += fila[campo]; });
     });
+    impuestos.libroCompras.sort((a, b) => a.fecha - b.fecha);
     impuestos.totalVentas = impuestos.ventas21 + impuestos.ventas105;
     impuestos.totalCompras = impuestos.compras21 + impuestos.compras105;
+    // La percepción de IVA es un pago a cuenta: baja lo que queda por pagar.
+    impuestos.saldoIva = impuestos.totalVentas - impuestos.totalCompras - impuestos.percepcionIva;
 
     const vendedoresReportePorId = new Map((vendedores || []).map((vendedor) => [vendedor.id, {
       vendedorId: vendedor.id,
@@ -10455,6 +13406,7 @@ function AppInterna() {
     };
     const filasVendedores = (datosReporte.vendedores?.filas || []).map((fila) => ({ tipo: 'Vendedor', descripcion: fila.vendedorNombre, medio: `${fila.comprobantes} comprobante(s)`, importe: Math.abs(fila.comisiones || 0), signo: fila.comisiones >= 0 ? '+/-' : '-', usuario: `Pagado: ${formatearDinero(fila.pagos || 0)}` }));
     const filasTarjetas = (datosReporte.tarjetas?.filas || []).map((fila) => ({ tipo: fila.tipo === 'debito' ? 'Débito' : 'Crédito', descripcion: `${fila.tarjeta} · ${fila.plan}`, medio: `${fila.operaciones} operación(es)`, importe: Math.abs(fila.totalPosnet || 0), signo: fila.totalPosnet >= 0 ? '+' : '-', usuario: `Neto: ${formatearDinero(fila.netoEstimado || 0)}` }));
+    const filasLibroCompras = (campo) => datosReporte.impuestos.libroCompras.filter((x) => Math.abs(x[campo]) > 0.009).map((x) => ({ fecha: x.fecha, tipo: 'Compra', descripcion: x.comprobante, medio: x.proveedor, importe: Math.abs(x[campo]), signo: x[campo] < 0 ? '-' : '+', usuario: `PC-${x.pedido}` }));
     Object.assign(definiciones, {
       vendedoresVentas: { titulo: 'Detalle de ventas asignadas a vendedores', explicacion: 'Importe de los comprobantes con vendedor asignado en el período. Las notas de crédito restan.', total: datosReporte.vendedores.ventas, filas: soloMovimientos((m) => m.tipo === 'venta' && m?.detallesPago?.vendedorId) },
       vendedoresComisiones: { titulo: 'Detalle de comisiones de vendedores', explicacion: 'Suma las comisiones generadas por las ventas asignadas a cada vendedor durante el período.', total: datosReporte.vendedores.comisiones, filas: filasVendedores },
@@ -10466,8 +13418,9 @@ function AppInterna() {
       tarjetasNeto: { titulo: 'Detalle del neto estimado de tarjetas', explicacion: 'Importe estimado que debería acreditar la tarjeta para cada plan.', total: datosReporte.tarjetas.netoEstimado, filas: filasTarjetas.map((fila) => ({ ...fila, importe: Math.abs((datosReporte.tarjetas.filas.find((item) => `${item.tarjeta} · ${item.plan}` === fila.descripcion)?.netoEstimado) || 0) })) },
       ivaVentas21: { titulo: 'Detalle de IVA ventas 21%', explicacion: 'IVA débito fiscal calculado sobre facturas A/B de ventas con alícuota del 21%.', total: datosReporte.impuestos.ventas21, filas: soloMovimientos((m) => m.tipo === 'venta' && (m.detallesPago?.items || []).some((item) => String(item.iva ?? item.alicuotaIva ?? '').replace(',', '.') === '21')) },
       ivaVentas105: { titulo: 'Detalle de IVA ventas 10,5%', explicacion: 'IVA débito fiscal calculado sobre facturas A/B de ventas con alícuota del 10,5%.', total: datosReporte.impuestos.ventas105, filas: soloMovimientos((m) => m.tipo === 'venta' && (m.detallesPago?.items || []).some((item) => String(item.iva ?? item.alicuotaIva ?? '').replace(',', '.') === '10.5')) },
-      ivaCompras21: { titulo: 'Detalle de IVA compras 21%', explicacion: 'IVA crédito fiscal informado en pedidos y compras del período.', total: datosReporte.impuestos.compras21, filas: (pedidosCompra || []).filter((p) => Number(p.iva21 || 0) > 0).map((p) => ({ fecha: p.fechaComprobante || p.fechaPedido || p.fechaCreacion, tipo: 'Compra', descripcion: `Pedido de compra PC-${p.numero || '000000'}`, medio: 'Proveedor', importe: Number(p.iva21 || 0), signo: '+', usuario: p.proveedor || '-' })) },
-      ivaCompras105: { titulo: 'Detalle de IVA compras 10,5%', explicacion: 'IVA crédito fiscal informado en pedidos y compras del período.', total: datosReporte.impuestos.compras105, filas: (pedidosCompra || []).filter((p) => Number(p.iva105 || 0) > 0).map((p) => ({ fecha: p.fechaComprobante || p.fechaPedido || p.fechaCreacion, tipo: 'Compra', descripcion: `Pedido de compra PC-${p.numero || '000000'}`, medio: 'Proveedor', importe: Number(p.iva105 || 0), signo: '+', usuario: p.proveedor || '-' })) }
+      ivaCompras21: { titulo: 'Detalle de IVA compras 21%', explicacion: 'IVA crédito fiscal de las facturas A recibidas en el período.', total: datosReporte.impuestos.compras21, filas: filasLibroCompras('iva21') },
+      ivaCompras105: { titulo: 'Detalle de IVA compras 10,5%', explicacion: 'IVA crédito fiscal de las facturas A recibidas en el período.', total: datosReporte.impuestos.compras105, filas: filasLibroCompras('iva105') },
+      ...Object.fromEntries([...IMPUESTOS_COMPRA, ['comprasExentas', 'Compras exentas']].map(([campo, nombre]) => [`compra_${campo}`, { titulo: `Detalle de ${nombre.toLowerCase()}`, explicacion: 'Importes de las facturas de compra recibidas en el período.', total: datosReporte.impuestos[campo], filas: filasLibroCompras(campo === 'comprasExentas' ? 'exento' : campo) }]))
     });
     const detalle = definiciones[clave];
     return detalle ? { ...detalle, periodo, clave } : null;
@@ -12055,45 +15008,22 @@ function AppInterna() {
     [clientesVisualizadosCuentaCorriente, paginacionListados.clientes]
   );
 
-  const presupuestosVisualizados = useMemo(() => {
-    return presupuestos.filter((p) => {
-      if (filtroEstadoPresupuestos !== 'todos' && claseEstadoPresupuesto(p?.estado) !== filtroEstadoPresupuestos) return false;
-      const numero = Number.isFinite(parseInt(p?.numero, 10)) ? parseInt(p?.numero, 10) : 0;
-      const numeroPlano = numero > 0 ? String(numero) : '';
-      const numeroCompleto = numero > 0 ? String(numero).padStart(6, '0') : '';
-      return coincideBusquedaCompuesta([
-        numeroPlano,
-        numeroCompleto,
-        `n° ${numeroCompleto}`,
-        p?.clienteNombre,
-        p?.notas,
-        p?.observaciones,
-        etiquetaEstadoPresupuesto(p?.estado),
-        ...((Array.isArray(p?.items) ? p.items : []).map((item) => `${item?.descripcion || ''} ${item?.codigo || ''}`))
-      ], busquedaPresupuestos);
+  // Un presupuesto está vendido si tiene una venta cargada, no por una marca aparte:
+  // si esa venta se borra o se devuelve entera, vuelve a su estado.
+  const ventaPorPresupuesto = useMemo(() => {
+    const devuelto = new Map();
+    const ventas = new Map();
+    (movimientos || []).forEach((mov) => { const d = mov?.detallesPago || {}; if (d.tipoComprobante === 'nota_credito' && d.devolucionOrigenId) devuelto.set(d.devolucionOrigenId, (devuelto.get(d.devolucionOrigenId) || 0) + Math.abs(Number(mov.monto || 0))); });
+    (movimientos || []).forEach((mov) => {
+      const d = mov?.detallesPago || {};
+      if (mov?.tipo !== 'venta' || d.origen !== 'punto_venta' || !d.presupuestoId || ['nota_credito', 'nota_debito', 'remito_r'].includes(d.tipoComprobante)) return;
+      const monto = Math.abs(Number(mov.monto || 0));
+      if (monto > 0 && (devuelto.get(mov.id) || 0) >= monto - 0.01) return;
+      ventas.set(d.presupuestoId, mov);
     });
-  }, [presupuestos, busquedaPresupuestos, filtroEstadoPresupuestos]);
-
-  const resumenEstadosPresupuestos = useMemo(() => {
-    const base = {
-      todos: { cantidad: 0, importe: 0 },
-      borrador: { cantidad: 0, importe: 0 },
-      enviado: { cantidad: 0, importe: 0 },
-      aprobado: { cantidad: 0, importe: 0 },
-      rechazado: { cantidad: 0, importe: 0 }
-    };
-    (presupuestos || []).forEach((p) => {
-      const total = Number(p?.total || 0) || 0;
-      base.todos.cantidad += 1;
-      base.todos.importe += total;
-      const clase = claseEstadoPresupuesto(p?.estado);
-      if (base[clase]) {
-        base[clase].cantidad += 1;
-        base[clase].importe += total;
-      }
-    });
-    return base;
-  }, [presupuestos]);
+    return ventas;
+  }, [movimientos]);
+  const estadoRealPresupuesto = (p) => (p?.estado !== 'pendiente_entrega' && ventaPorPresupuesto.has(p?.id) ? 'vendido' : claseEstadoPresupuesto(p?.estado));
 
   const obtenerTimestampFechaProducto = (valor) => {
     const fecha = valor?.toDate ? valor.toDate() : new Date(valor || 0);
@@ -12216,6 +15146,7 @@ function AppInterna() {
         setModalActivo('cliente_detalle');
       }
     }
+    if (alerta.vista === 'presupuestos') setPresupuestosSubvista(String(alerta.id || '').startsWith('presupuesto-entrega-') ? 'pendientes_entrega' : 'listado');
     setVista(alerta.vista);
   };
 
@@ -12757,21 +15688,21 @@ function AppInterna() {
   }, [productos, busquedaCombosProductos]);
 
   const productosComboSeleccionados = useMemo(
-    () => productos
+    () => [...productos
       .filter((p) => comboSeleccionIds.includes(p.id))
       .map((p) => ({
         ...p,
         precioCombo: comboPrecios[p.id] ?? (p.precio ?? ''),
         cantidadCombo: parseNumeroBasico(comboCantidades[p.id] ?? 1) || 1
-      })),
-    [productos, comboSeleccionIds, comboPrecios, comboCantidades]
+      })), ...comboItemsSinProducto.filter((p) => comboSeleccionIds.includes(p.id) && !productos.some((x) => x.id === p.id)).map((p) => ({
+        ...p,
+        sinProducto: true,
+        precioCombo: comboPrecios[p.id] ?? (p.precio ?? ''),
+        cantidadCombo: parseNumeroBasico(comboCantidades[p.id] ?? 1) || 1
+      }))],
+    [productos, comboItemsSinProducto, comboSeleccionIds, comboPrecios, comboCantidades]
   );
 
-  const combosVisualizados = useMemo(() => {
-    return combos.filter((combo) => {
-      return coincideBusquedaCompuesta([combo.titulo, combo.numero, combo.usuario], busquedaCombosGuardados);
-    });
-  }, [combos, busquedaCombosGuardados]);
 
   const obtenerCostoProductoPorItem = (item) => {
     if (!item) return 0;
@@ -12828,14 +15759,16 @@ function AppInterna() {
     const mapa = {};
     (presupuestos || []).forEach((p) => {
       const items = p?.items || [];
-      const resumenGuardadoValido = Number.isFinite(Number(p?.gananciaEstimada)) && Number.isFinite(Number(p?.costoTotalEstimado));
+      // Los hechos desde el punto de venta se guardaban con costo 0: se calculan.
+      const resumenGuardadoValido = Number.isFinite(Number(p?.gananciaEstimada)) && Number(p?.costoTotalEstimado) > 0;
       if (resumenGuardadoValido) {
         const ganancia = Number(p.gananciaEstimada || 0);
         const costoTotal = Number(p.costoTotalEstimado || 0);
         const total = Number(p.total || 0);
-        mapa[p.id] = { ganancia, costoTotal, fletePctAplicado: Number(p.fletePorcentaje || 0), fleteMonto: Number(p.fleteMontoEstimado || 0), costoTotalConFlete: costoTotal, margen: total > 0 ? (ganancia / total) * 100 : 0 };
+        mapa[p.id] = { costo: costoTotal, ganancia, costoTotal, fletePctAplicado: Number(p.fletePorcentaje || 0), fleteMonto: Number(p.fleteMontoEstimado || 0), costoTotalConFlete: costoTotal, margen: total > 0 ? (ganancia / total) * 100 : 0 };
       } else {
-        mapa[p.id] = calcularResumenGananciaPresupuesto(items, p?.descuentoGeneral || 0, p?.aplicaFleteCosto, p?.fletePorcentaje || 0);
+        const calculado = calcularResumenGananciaPresupuesto(items, p?.descuentoGeneral || 0, p?.aplicaFleteCosto, p?.fletePorcentaje || 0);
+        mapa[p.id] = { ...calculado, costo: calculado.costoTotalConFlete };
       }
     });
     return mapa;
@@ -13005,14 +15938,15 @@ function AppInterna() {
   const resumenGananciaCombosMap = useMemo(() => {
     const mapa = {};
     (combos || []).forEach((combo) => {
-      const resumenGuardadoValido = Number.isFinite(Number(combo?.gananciaEstimada)) && Number.isFinite(Number(combo?.costoTotalEstimado));
+      const resumenGuardadoValido = Number.isFinite(Number(combo?.gananciaEstimada)) && Number(combo?.costoTotalEstimado) > 0;
       if (resumenGuardadoValido) {
         const total = Number(combo?.total || 0) || 0;
         const costoTotal = Number(combo?.costoTotalEstimado || 0);
         const ganancia = Number(combo?.gananciaEstimada || 0);
-        mapa[combo.id] = { total, costoTotal, ganancia, margen: total > 0 ? (ganancia / total) * 100 : 0 };
+        mapa[combo.id] = { total, costo: costoTotal, costoTotal, ganancia, margen: total > 0 ? (ganancia / total) * 100 : 0 };
       } else {
-        mapa[combo.id] = calcularResumenGananciaCombo(combo);
+        const calculado = calcularResumenGananciaCombo(combo);
+        mapa[combo.id] = { ...calculado, costo: calculado.costoTotal };
       }
     });
     return mapa;
@@ -13020,7 +15954,7 @@ function AppInterna() {
 
   const resumenGananciaComboActual = useMemo(() => {
     const total = productosComboSeleccionados.reduce((acc, p) => acc + (parseNumeroBasico(p.precioCombo) * (parseNumeroBasico(p.cantidadCombo) || 1)), 0);
-    const costoTotal = productosComboSeleccionados.reduce((acc, p) => acc + (obtenerCostoProductoRealPesos(p) * (parseNumeroBasico(p.cantidadCombo) || 1)), 0);
+    const costoTotal = productosComboSeleccionados.reduce((acc, p) => acc + ((p.sinProducto ? parseNumeroBasico(p.costoBase) : obtenerCostoProductoRealPesos(p)) * (parseNumeroBasico(p.cantidadCombo) || 1)), 0);
     const ganancia = total - costoTotal;
     const margen = total > 0 ? (ganancia / total) * 100 : 0;
     return { total, costoTotal, ganancia, margen };
@@ -13185,7 +16119,7 @@ function AppInterna() {
         const ivaRegistrado = Math.max(0, parseNumeroBasico(pedido?.iva21)) + Math.max(0, parseNumeroBasico(pedido?.iva105));
         const ivaCargadoAMano = Boolean(pedido?.ivaManual21 || pedido?.ivaManual105);
         const faltaIva = !ivaCargadoAMano && ivaRegistrado < 0.01 && ivaImplicito > 0.01;
-        const extrasCompra = Math.max(0, parseNumeroBasico(pedido?.ingresosBrutos)) + Math.max(0, parseNumeroBasico(pedido?.flete)) + parseNumeroConSigno(pedido?.ajusteMonto);
+        const extrasCompra = sumarImpuestosCompra(pedido) + Math.max(0, parseNumeroBasico(pedido?.flete)) + parseNumeroConSigno(pedido?.ajusteMonto);
         const totalGuardado = Math.max(0, parseNumeroBasico(pedido?.totalEstimado) || 0);
         const monto = esCompraDirecta
           ? (faltaIva
@@ -13220,7 +16154,7 @@ function AppInterna() {
           ajusteMonto: parseNumeroConSigno(pedido?.ajusteMonto),
           iva21: faltaIva || (!esCompraDirecta && ivaRegistrado <= 0.01) ? ivaPorTasa.iva21 : Math.max(0, parseNumeroBasico(pedido?.iva21)),
           iva105: faltaIva || (!esCompraDirecta && ivaRegistrado <= 0.01) ? ivaPorTasa.iva105 : Math.max(0, parseNumeroBasico(pedido?.iva105)),
-          ingresosBrutos: Math.max(0, parseNumeroBasico(pedido?.ingresosBrutos)),
+          ...leerImpuestosCompra(pedido),
           flete: Math.max(0, parseNumeroBasico(pedido?.flete)),
           impuestoProvincial: parseNumeroBasico(pedido?.detalleRecepcion?.impuestoProvincial),
           otrosImpuestos: parseNumeroBasico(pedido?.detalleRecepcion?.otrosImpuestos),
@@ -13631,8 +16565,8 @@ function AppInterna() {
     Object.entries(productosVencidosPorProveedor).forEach(([proveedor, items]) => alertas.push({ id: `precio-proveedor-${normalizarTextoBusqueda(proveedor)}`, prioridad: 'atencion', vista: 'inventario', busquedaProducto: proveedor, titulo: `Lista de ${proveedor} sin actualizar`, detalle: `${items.length} producto(s) sin actualización de precios durante más de 30 días.` }));
     if (usuarioPuedeVerModulo('presupuestos', usuarioActual)) {
       (presupuestos || []).forEach((p) => {
-        const dias = obtenerDiasDesdeFecha(p?.fecha || p?.fechaCreacion || '');
-        if (p?.estado === 'enviado' && dias !== null && dias >= 7) alertas.push({ id: `presupuesto-seguimiento-${p.id}`, prioridad: 'atencion', vista: 'presupuestos', titulo: 'Presupuesto sin respuesta', detalle: `${textoSeguroTrim(p.clienteNombre, 'Cliente')} · ${formatearDinero(p.total || 0)} · enviado hace ${dias} días` });
+        const dias = obtenerDiasDesdeFecha(p?.fechaEnviado || p?.fecha || p?.fechaCreacion || '');
+        if (estadoRealPresupuesto(p) === 'enviado' && dias !== null && dias >= DIAS_SIN_RESPUESTA) alertas.push({ id: `presupuesto-seguimiento-${p.id}`, prioridad: 'atencion', vista: 'presupuestos', titulo: 'Presupuesto sin respuesta', detalle: `${textoSeguroTrim(p.clienteNombre, 'Cliente')} · ${formatearDinero(p.total || 0)} · enviado hace ${dias} días` });
         if (p?.estado === 'pendiente_entrega') alertas.push({ id: `presupuesto-entrega-${p.id}`, prioridad: 'atencion', vista: 'presupuestos', titulo: 'Entrega parcial pendiente', detalle: `${textoSeguroTrim(p.clienteNombre, 'Cliente')} · ${formatearDinero(p.total || 0)}` });
       });
     }
@@ -14023,13 +16957,8 @@ function AppInterna() {
     setVista('ventas');
     setFechaDesdeVentas('');
     setFechaHastaVentas('');
-    const indice = movimientosPuntoVenta.findIndex((mov) => mov.id === movimiento.id);
-    if (indice >= 0) {
-      window.setTimeout(() => {
-        setPaginacionListados((prev) => ({ ...prev, ventas: { ...prev.ventas, pagina: Math.floor(indice / prev.ventas.porPagina) + 1 } }));
-        window.setTimeout(() => document.getElementById(`venta-${movimiento.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 180);
-      }, 0);
-    } else {
+    if (movimientosPuntoVenta.some((mov) => mov.id === movimiento.id)) setVentaEnFoco({ id: movimiento.id });
+    else {
       abrirPreviewVentaDocumento(movimiento);
     }
   };
@@ -14039,59 +16968,9 @@ function AppInterna() {
     [movimientos]
   );
 
-  const movimientosPuntoVentaPeriodo = useMemo(
-    () => movimientosPuntoVenta.filter((mov) => {
-      const fechaMov = new Date(mov?.fecha);
-      if (Number.isNaN(fechaMov.getTime())) return false;
-      if (fechaDesdeVentas) {
-        const desde = new Date(`${fechaDesdeVentas}T00:00:00`);
-        if (fechaMov < desde) return false;
-      }
-      if (fechaHastaVentas) {
-        const hasta = new Date(`${fechaHastaVentas}T23:59:59.999`);
-        if (fechaMov > hasta) return false;
-      }
-      return true;
-    }),
-    [movimientosPuntoVenta, fechaDesdeVentas, fechaHastaVentas]
-  );
-
-  const ventasPaginadas = useMemo(
-    () => obtenerPaginaLista(movimientosPuntoVentaPeriodo, paginacionListados.ventas.pagina, paginacionListados.ventas.porPagina),
-    [movimientosPuntoVentaPeriodo, paginacionListados.ventas]
-  );
-
   useEffect(() => {
     setPaginacionListados((prev) => ({ ...prev, ventas: { ...prev.ventas, pagina: 1 } }));
   }, [fechaDesdeVentas, fechaHastaVentas]);
-
-  const totalPuntoVentaPeriodo = useMemo(
-    () => movimientosPuntoVentaPeriodo
-      .filter((mov) => mov?.detallesPago?.origen !== 'remito_r')
-      .reduce((acc, mov) => acc + (obtenerSignoPuntoVenta(mov) * Math.max(0, Number(mov?.monto || 0))), 0),
-    [movimientosPuntoVentaPeriodo]
-  );
-
-  const totalPuntoVentaCuentaCorriente = useMemo(
-    () => movimientosPuntoVentaPeriodo
-      .filter((mov) => mov?.detallesPago?.origen !== 'remito_r' && normalizarMetodoPago(mov?.metodoPago) === 'cuenta_corriente')
-      .reduce((acc, mov) => acc + (obtenerSignoPuntoVenta(mov) * Math.max(0, Number(mov?.monto || 0))), 0),
-    [movimientosPuntoVentaPeriodo]
-  );
-
-  const desglosePuntoVentaPorMetodo = useMemo(() => {
-    const acumulado = {};
-    movimientosPuntoVentaPeriodo
-      .filter((mov) => mov?.detallesPago?.origen !== 'remito_r')
-      .forEach((mov) => {
-        const clave = claveMetodoVentaResumen(mov?.metodoPago);
-        const monto = obtenerSignoPuntoVenta(mov) * Math.max(0, Number(mov?.monto || 0));
-        if (!acumulado[clave]) acumulado[clave] = { clave, etiqueta: ETIQUETAS_METODOS_VENTA[clave], total: 0, cantidad: 0 };
-        acumulado[clave].total += monto;
-        acumulado[clave].cantidad += 1;
-      });
-    return [...ORDEN_METODOS_VENTA, 'otros'].map((clave) => acumulado[clave]).filter(Boolean);
-  }, [movimientosPuntoVentaPeriodo]);
 
   const construirClaveEntregaItem = (item = {}) => {
     const codigo = normalizarTextoBusqueda(item?.codigo || '');
@@ -14165,21 +17044,16 @@ function AppInterna() {
       .sort((a, b) => new Date(b?.presupuesto?.fecha || 0) - new Date(a?.presupuesto?.fecha || 0));
   }, [clienteSeleccionado, presupuestosPendientesEntrega]);
 
-  const totalPuntoVentaPagado = useMemo(
-    () => Math.max(0, totalPuntoVentaPeriodo - totalPuntoVentaCuentaCorriente),
-    [totalPuntoVentaPeriodo, totalPuntoVentaCuentaCorriente]
-  );
-
   const redondeoVentasHaciaArribaActivo = Boolean(configuracion?.redondearVentasHaciaArriba);
   const totalFormularioPuntoVentaBase = useMemo(
     () => (formPuntoVenta.items || []).reduce((acc, item) => {
       const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
       const precio = Math.max(0, parseNumeroBasico(item?.precio) || 0);
-      const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
+      const descuento = descuentoConGeneral(item?.descuento, formPuntoVenta.descuentoGeneral);
       const subtotal = cantidad * precio;
       return acc + Math.max(0, subtotal - (subtotal * descuento / 100));
     }, 0),
-    [formPuntoVenta.items, redondeoVentasHaciaArribaActivo]
+    [formPuntoVenta.items, formPuntoVenta.descuentoGeneral, redondeoVentasHaciaArribaActivo]
   );
   const totalFormularioPuntoVenta = useMemo(
     () => redondeoVentasHaciaArribaActivo
@@ -14190,13 +17064,13 @@ function AppInterna() {
   const desgloseFormularioPuntoVenta = useMemo(() => (formPuntoVenta.items || []).reduce((acc, item) => {
     const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
     const precio = Math.max(0, parseNumeroBasico(item?.precio) || 0);
-    const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
+    const descuento = descuentoConGeneral(item?.descuento, formPuntoVenta.descuentoGeneral);
     const desglose = desglosarIvaIncluidoVenta(cantidad * precio * (1 - descuento / 100), item?.iva);
     acc.neto += desglose.neto;
     if (String(item?.iva) === '21') acc.iva21 += desglose.iva;
     if (String(item?.iva) === '10.5') acc.iva105 += desglose.iva;
     return acc;
-  }, { neto: 0, iva21: 0, iva105: 0 }), [formPuntoVenta.items]);
+  }, { neto: 0, iva21: 0, iva105: 0 }), [formPuntoVenta.items, formPuntoVenta.descuentoGeneral]);
   const planesTarjetaConfigurados = useMemo(
     () => (Array.isArray(configuracion?.tarjetasPlanes) ? configuracion.tarjetasPlanes : []).map(normalizarPlanTarjeta),
     [configuracion?.tarjetasPlanes]
@@ -14211,23 +17085,33 @@ function AppInterna() {
     () => planesTarjetaConfigurados.filter((plan) => plan.activo !== false && plan.tipo === tipoTarjetaPuntoVenta && esPlanTarjetaNombradoPuntoVenta(plan) && esPlanTarjetaVigenteEnFecha(plan)),
     [planesTarjetaConfigurados, tipoTarjetaPuntoVenta]
   );
+  // El plan que vale para la venta: el mismo para la pantalla y para lo que se guarda.
+  const resolverPlanTarjetaVenta = (form) => {
+    const metodo = normalizarMetodoPago(form.metodoPago);
+    if (!['tarjeta', 'tarjeta_credito', 'tarjeta_debito'].includes(metodo)) return null;
+    const tipo = metodo === 'tarjeta_debito' ? 'debito' : 'credito';
+    const libre = { tipo, otrosCargosPorcentaje: 0, cargoFijo: 0, diasAcreditacion: 0, activo: true };
+    if (textoSeguroTrim(form.devolucionOrigenId, '')) {
+      // Se devuelve lo que se cobró en el posnet, en proporción a lo que vuelve.
+      const origen = (movimientos || []).find((mov) => mov.id === form.devolucionOrigenId);
+      const d = origen?.detallesPago || {};
+      const base = Number(d.tarjetaTotalContado || 0);
+      return normalizarPlanTarjeta({ ...libre, id: textoSeguroTrim(d.tarjetaPlanId, 'origen'), tarjeta: textoSeguroTrim(d.tarjetaNombre, 'Tarjeta'), plan: textoSeguroTrim(d.tarjetaPlanNombre, '1 pago'), cuotas: 1, descuentoComercio: base > 0 ? Math.max(0, (Number(origen?.monto || 0) / base - 1) * 100) : 0 });
+    }
+    const id = textoSeguroTrim(form.tarjetaPlanId, '');
+    // Al corregir una venta valen las condiciones con las que se cobró, aunque el plan haya cambiado.
+    if (id && form.tarjetaOriginal?.id === id && form.tarjetaOriginal.tipo === tipo) return form.tarjetaOriginal;
+    const activo = id ? planesTarjetaActivos.find((plan) => plan.id === id && plan.tipo === tipo) : null;
+    if (activo) return activo;
+    const nombre = textoSeguroTrim(form.tarjetaManual, '');
+    const cuotas = tipo === 'debito' ? 1 : Math.max(1, Math.floor(parseNumeroBasico(form.tarjetaManualCuotas) || 1));
+    const recargo = Math.max(0, parseNumeroBasico(form.tarjetaManualRecargo) || 0);
+    if (nombre && (cuotas > 1 || recargo > 0)) return normalizarPlanTarjeta({ ...libre, id: 'manual', tarjeta: nombre, plan: cuotas === 1 ? '1 pago' : `${cuotas} cuotas`, cuotas, descuentoComercio: recargo });
+    return null;
+  };
   const planTarjetaPuntoVenta = useMemo(
-    () => planesTarjetaActivos.find((plan) => plan.id === formPuntoVenta.tarjetaPlanId) || null,
-    [planesTarjetaActivos, formPuntoVenta.tarjetaPlanId]
-  );
-  const tarjetasDisponiblesPuntoVenta = useMemo(() => {
-    const vistas = new Map();
-    planesTarjetaActivos.forEach((plan) => {
-      const nombre = textoSeguroTrim(plan?.tarjeta, '');
-      const clave = normalizarTextoBusqueda(nombre);
-      if (clave && !vistas.has(clave)) vistas.set(clave, nombre);
-    });
-    return Array.from(vistas.entries()).map(([clave, nombre]) => ({ clave, nombre }));
-  }, [planesTarjetaActivos]);
-  const tarjetaSeleccionadaPuntoVenta = normalizarTextoBusqueda(planTarjetaPuntoVenta?.tarjeta || '');
-  const planesTarjetaPorTarjetaPuntoVenta = useMemo(
-    () => planesTarjetaActivos.filter((plan) => !tarjetaSeleccionadaPuntoVenta || normalizarTextoBusqueda(plan?.tarjeta || '') === tarjetaSeleccionadaPuntoVenta),
-    [planesTarjetaActivos, tarjetaSeleccionadaPuntoVenta]
+    () => resolverPlanTarjetaVenta(formPuntoVenta),
+    [planesTarjetaActivos, movimientos, formPuntoVenta.metodoPago, formPuntoVenta.devolucionOrigenId, formPuntoVenta.tarjetaPlanId, formPuntoVenta.tarjetaOriginal, formPuntoVenta.tarjetaManual, formPuntoVenta.tarjetaManualCuotas, formPuntoVenta.tarjetaManualRecargo]
   );
   const financiacionTarjetaPuntoVenta = useMemo(
     () => calcularFinanciacionTarjeta(totalFormularioPuntoVenta, planTarjetaPuntoVenta),
@@ -14948,11 +17832,36 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     });
     const maxNumero = base.reduce((acc, mov) => {
       const numero = textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '');
+      // Los que numera ARCA (00011-00000013) llevan su propia serie.
+      if (mov?.detallesPago?.arca?.cae || /^\d+-\d+$/.test(numero)) return acc;
       const soloDigitos = numero.replace(/\D/g, '');
       const valor = Number(soloDigitos || 0);
       return Number.isFinite(valor) ? Math.max(acc, valor) : acc;
     }, 0);
     return String(maxNumero + 1).padStart(6, '0');
+  };
+  // Se va actualizando si otra computadora vende mientras esta venta está abierta.
+  const numeroVistaPuntoVenta = useMemo(() => (modalActivo !== 'punto_venta' ? '' : formPuntoVenta.idMovimiento || formPuntoVenta.numeroComprobanteManual ? formPuntoVenta.numeroComprobante : obtenerSiguienteNumeroComprobanteVenta(formPuntoVenta.tipoComprobante)), [modalActivo, movimientos, formPuntoVenta.idMovimiento, formPuntoVenta.numeroComprobanteManual, formPuntoVenta.numeroComprobante, formPuntoVenta.tipoComprobante]);
+  // El número se toma al guardar, de un contador común: dos equipos que venden a la vez
+  // no pueden recibir el mismo. Sin conexión con el contador se usa el último conocido.
+  const reservarNumeroComprobanteVenta = async (tipo, conocido = 0) => {
+    const local = conocido || Number(obtenerSiguienteNumeroComprobanteVenta(tipo)) || 1;
+    try {
+      if (navigator.onLine === false) throw new Error('Sin conexión');
+      const ref = doc(db, 'sistema', 'numeracion');
+      const numero = await promesaConTimeout(runTransaction(db, async (tx) => {
+        const leido = await tx.get(ref);
+        const ultimo = Number((leido.exists() ? leido.data() : {})?.[tipo]) || 0;
+        // Un salto grande es un número viejo que ya se borró: manda lo que hay cargado.
+        const siguiente = ultimo >= local && ultimo - local < 50 ? ultimo + 1 : local;
+        tx.set(ref, { [tipo]: siguiente }, { merge: true });
+        return siguiente;
+      }), 6000, 'El contador no respondió.');
+      return String(numero).padStart(6, '0');
+    } catch (error) {
+      console.warn('No se pudo usar el contador de comprobantes; se toma el último conocido.', error);
+      return String(local).padStart(6, '0');
+    }
   };
 
   const obtenerReferenciaOrigenRemitoR = (detalles = {}) => {
@@ -15337,41 +18246,12 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }));
   };
 
-  const actualizarCodigoItemPuntoVenta = (itemId = '', codigo = '') => {
-    const valorCodigo = (codigo || '').toString();
-    const criterio = normalizarCodigoParaComparar(valorCodigo);
-    const productosBase = productos || [];
-    const producto = criterio
-      ? (productosBase.find((p) => [
-          normalizarCodigoParaComparar(p?.codigo || ''),
-          normalizarCodigoParaComparar(p?.codigoInterno || ''),
-          normalizarCodigoParaComparar(p?.codigoBarras || '')
-        ].filter(Boolean).some((codigoItem) => codigoItem === criterio)) || null)
-      : null;
-    setFormPuntoVenta((prev) => {
-      const items = [...(prev.items || [])];
-      const indice = items.findIndex((item) => item.id === itemId);
-      if (indice < 0) return prev;
-      const item = items[indice];
-      if (!producto) {
-        items[indice] = { ...item, codigo: valorCodigo, productoId: '', imagen: '', logoMarca: '' };
-        return { ...prev, items };
-      }
-      items[indice] = {
-          ...item,
-          productoId: producto.id || '',
-          codigo: textoSeguroTrim(producto?.codigo, valorCodigo),
-          descripcion: textoSeguroTrim(producto?.descripcion, item.descripcion),
-          marca: textoSeguroTrim(producto?.marca, item.marca || ''),
-          precio: obtenerPrecioVentaProductoActualizado(producto) > 0 ? normalizarPrecioPuntoVenta(obtenerPrecioVentaProductoActualizado(producto)) : item.precio,
-          unidad: textoSeguroTrim(producto?.unidad, item.unidad || 'unid'),
-          iva: textoSeguroTrim(producto?.iva, item.iva || 'sin_iva'),
-          imagen: textoSeguroTrim(producto?.imagen, item.imagen || ''),
-          logoMarca: textoSeguroTrim(producto?.logoMarca, item.logoMarca || '')
-        };
-      return { ...prev, items };
-    });
-  };
+  // Mientras se escribe solo se guarda el texto: el producto se busca al terminar. Si se
+  // buscaba en cada letra, un código corto pisaba al que se estaba escaneando.
+  const actualizarCodigoItemPuntoVenta = (itemId = '', codigo = '') => setFormPuntoVenta((prev) => ({
+    ...prev,
+    items: (prev.items || []).map((item) => (item.id !== itemId ? item : { ...item, codigo: String(codigo || ''), ...(item.productoId ? { productoId: '', imagen: '', logoMarca: '', vieneDe: true } : {}) }))
+  }));
 
   const buscarProductoPorCodigoExacto = (codigo = '') => {
     const criterio = normalizarCodigoParaComparar(codigo || '');
@@ -15398,30 +18278,54 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       || null;
   };
 
-  const aplicarProductoInventarioPorCodigoExactoEnItemPuntoVenta = (itemId = '', codigo = '') => {
+  const renglonVacioPuntoVenta = (item) => !textoSeguroTrim(item?.codigo, '') && !textoSeguroTrim(item?.descripcion, '') && !parseNumeroBasico(item?.precio);
+  const irARenglonVacioPuntoVenta = () => {
+    setFormPuntoVenta((prev) => ((prev.items || []).some(renglonVacioPuntoVenta) ? prev : { ...prev, items: [...(prev.items || []), crearItemPuntoVentaVacio()] }));
+    window.setTimeout(() => document.querySelector('.sf-pvw-table tr[data-vacio] .sf-c-cod input')?.focus(), 40);
+  };
+  // «seguir»: se confirmó con Enter (o lo mandó el lector) y se pasa al renglón siguiente.
+  const resolverCodigoItemPuntoVenta = (itemId = '', codigo = '', { seguir = false } = {}) => {
     const valorCodigo = textoSeguroTrim(codigo, '');
     if (!valorCodigo) return;
     const producto = buscarProductoPorCodigoExacto(valorCodigo);
-    if (!producto) return;
-    setFormPuntoVenta((prev) => ({
-      ...prev,
-      items: (prev.items || []).map((item) => (
-        item.id !== itemId
-          ? item
-          : {
-              ...item,
-              productoId: producto.id || '',
-              codigo: textoSeguroTrim(producto?.codigo, valorCodigo),
-              descripcion: textoSeguroTrim(producto?.descripcion, item.descripcion),
-              marca: textoSeguroTrim(producto?.marca, item.marca || ''),
-              precio: obtenerPrecioVentaProductoActualizado(producto) > 0 ? normalizarPrecioPuntoVenta(obtenerPrecioVentaProductoActualizado(producto)) : item.precio,
-              unidad: textoSeguroTrim(producto?.unidad, item.unidad || 'unid'),
-              iva: textoSeguroTrim(producto?.iva, item.iva || 'sin_iva'),
-              imagen: textoSeguroTrim(producto?.imagen, item.imagen || ''),
-              logoMarca: textoSeguroTrim(producto?.logoMarca, item.logoMarca || '')
-            }
-      ))
-    }));
+    if (!producto) {
+      // Era otro producto: su nombre y su precio no pueden quedar con este código.
+      setFormPuntoVenta((prev) => ({ ...prev, items: (prev.items || []).map((item) => { if (item.id !== itemId || !item.vieneDe) return item; const { vieneDe, ...resto } = item; return { ...resto, descripcion: '', marca: '', precio: '' }; }) }));
+      if (!seguir) return;
+      // Un código de barras que no está queda marcado en rojo y se puede seguir escaneando.
+      if (/^\d{8,}$/.test(valorCodigo)) irARenglonVacioPuntoVenta();
+      else window.setTimeout(() => document.activeElement?.select?.(), 0);
+      return;
+    }
+    const precio = obtenerPrecioVentaProductoActualizado(producto);
+    setFormPuntoVenta((prev) => {
+      const items = prev.items || [];
+      const actual = items.find((item) => item.id === itemId);
+      if (!actual || actual.productoId === producto.id) return prev;
+      const repetido = seguir && items.find((item) => item.id !== itemId && item.productoId === producto.id && !item.esItemServicio);
+      const { vieneDe, ...limpio } = actual;
+      return {
+        ...prev,
+        items: items.map((item) => {
+          if (repetido && item.id === repetido.id) return { ...item, cantidad: String((parseNumeroBasico(item.cantidad) || 0) + 1) };
+          if (item.id !== itemId) return item;
+          if (repetido) return { ...crearItemPuntoVentaVacio(), id: item.id };
+          return {
+            ...limpio,
+            productoId: producto.id || '',
+            codigo: textoSeguroTrim(producto?.codigo, valorCodigo),
+            descripcion: textoSeguroTrim(producto?.descripcion, item.descripcion),
+            marca: textoSeguroTrim(producto?.marca, item.marca || ''),
+            precio: precio > 0 ? normalizarPrecioPuntoVenta(precio) : (vieneDe ? '' : item.precio),
+            unidad: textoSeguroTrim(producto?.unidad, item.unidad || 'unid'),
+            iva: textoSeguroTrim(producto?.iva, 'sin_iva'),
+            imagen: textoSeguroTrim(producto?.imagen, ''),
+            logoMarca: textoSeguroTrim(producto?.logoMarca, '')
+          };
+        })
+      };
+    });
+    if (seguir) irARenglonVacioPuntoVenta();
   };
 
   const actualizarCodigoItemRemitoR = (itemId = '', codigo = '') => {
@@ -15582,6 +18486,10 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       metodoPago: normalizarMetodoPago(mov?.metodoPago) === 'tarjeta' ? 'tarjeta_credito' : (normalizarMetodoPago(mov?.metodoPago) || 'cuenta_corriente'),
       tarjetaPlanId: textoSeguroTrim(detalles?.tarjetaPlanId, ''),
       tarjetaManual: detalles?.tarjetaManual ? textoSeguroTrim(detalles?.tarjetaNombre, '') : '',
+      tarjetaManualCuotas: detalles?.tarjetaManual && Number(detalles?.tarjetaCuotas) > 1 ? String(detalles.tarjetaCuotas) : '',
+      tarjetaManualRecargo: detalles?.tarjetaManual && Number(detalles?.tarjetaDescuentoComercio) > 0 ? String(detalles.tarjetaDescuentoComercio) : '',
+      tarjetaCupon: textoSeguroTrim(detalles?.tarjetaCupon, ''),
+      tarjetaOriginal: detalles?.tarjetaPlanId && !detalles?.tarjetaManual ? normalizarPlanTarjeta({ id: detalles.tarjetaPlanId, tarjeta: detalles.tarjetaNombre, tipo: detalles.tarjetaTipo || (normalizarMetodoPago(mov?.metodoPago) === 'tarjeta_debito' ? 'debito' : 'credito'), plan: detalles.tarjetaPlanNombre, cuotas: detalles.tarjetaCuotas, descuentoComercio: detalles.tarjetaDescuentoComercio, otrosCargosPorcentaje: detalles.tarjetaOtrosCargosPorcentaje, cargoFijo: detalles.tarjetaCargoFijo, diasAcreditacion: detalles.tarjetaDiasAcreditacion }) : null,
       vendedorId: textoSeguroTrim(detalles?.vendedorId, ''),
       vendedorNombre: textoSeguroTrim(detalles?.vendedorNombre, ''),
       comisionPorcentaje: detalles?.comisionPorcentaje ?? '',
@@ -15612,50 +18520,18 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     });
   };
 
-  const cerrarModalItemServicioPuntoVenta = () => {
-    setModalItemServicioPuntoVentaAbierto(false);
-    setBusquedaItemServicioPuntoVenta('');
-    setProductosItemServicioPuntoVentaSeleccionados([]);
-    setCantidadesItemServicioPuntoVenta({});
-    setManoObraItemServicioPuntoVenta('');
-  };
+  const cerrarModalItemServicioPuntoVenta = () => { setModalItemServicioPuntoVentaAbierto(false); setServicioEnEdicion(null); };
 
-  const agregarItemServicioPuntoVenta = () => {
-    const seleccionados = (productos || []).filter((producto) => productosItemServicioPuntoVentaSeleccionados.includes(producto?.id));
-    if (!seleccionados.length) {
-      notificarSistema('Seleccioná al menos un producto del inventario.', { tipo: 'warning', titulo: 'Productos requeridos' });
-      return;
-    }
-    const componentesServicio = seleccionados.map((producto) => ({
-      productoId: producto.id,
-      codigo: textoSeguroTrim(producto.codigo, ''),
-      descripcion: textoSeguroTrim(producto.descripcion, 'Producto'),
-      cantidad: 1,
-      precio: Math.max(0, obtenerPrecioVentaProductoActualizado(producto) || 0),
-      unidad: textoSeguroTrim(producto.unidad, 'unid')
-    })).map((componente) => ({
-      ...componente,
-      cantidad: Math.max(0.01, parseNumeroBasico(cantidadesItemServicioPuntoVenta[componente.productoId]) || 1)
-    }));
-    const precioProductos = componentesServicio.reduce((total, componente) => total + componente.precio * componente.cantidad, 0);
-    const manoObra = Math.max(0, parseNumeroBasico(manoObraItemServicioPuntoVenta) || 0);
-    const itemServicio = {
-      ...crearItemPuntoVentaVacio(),
-      codigo: 'SERVICIO',
-      descripcion: componentesServicio.map((componente) => componente.descripcion).join(' + '),
-      cantidad: '1',
-      unidad: 'servicio',
-      precio: normalizarPrecioPuntoVenta(precioProductos + manoObra),
-      descuento: '0',
-      esItemServicio: true,
-      componentesServicio,
-      precioProductos,
-      manoObraPesos: manoObra
+  const guardarItemServicioPuntoVenta = ({ lineas, manoObra, enProductos, total, descripcion }) => {
+    // El servicio lleva el IVA de sus productos si es uno solo; si no, el general.
+    const ivas = [...new Set(lineas.map((l) => textoSeguroTrim((productos || []).find((p) => p.id === l.productoId)?.iva, 'sin_iva')))];
+    const datos = {
+      codigo: 'SERVICIO', descripcion, precio: normalizarPrecioPuntoVenta(total), iva: ivas.length === 1 ? ivas[0] : '21',
+      esItemServicio: true, componentesServicio: lineas, precioProductos: enProductos, manoObraPesos: manoObra
     };
-    setFormPuntoVenta((prev) => {
-      const items = (prev.items || []).filter((item) => item?.descripcion || item?.codigo || parseNumeroBasico(item?.precio));
-      return { ...prev, items: [...items, itemServicio] };
-    });
+    setFormPuntoVenta((prev) => (servicioEnEdicion
+      ? { ...prev, items: prev.items.map((item) => (item.id === servicioEnEdicion.id ? { ...item, ...datos, iva: item.iva || datos.iva } : item)) }
+      : { ...prev, items: [...(prev.items || []).filter((item) => !renglonVacioPuntoVenta(item)), { ...crearItemPuntoVentaVacio(), cantidad: '1', unidad: 'unid', descuento: '0', ...datos }] }));
     cerrarModalItemServicioPuntoVenta();
   };
 
@@ -15700,7 +18576,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
   const sumarImpactoStockPuntoVenta = (impactos, item = {}, multiplicador = 0, visitados = new Set()) => {
     if (!multiplicador) return;
     if (item?.esItemServicio && Array.isArray(item?.componentesServicio)) {
-      item.componentesServicio.forEach((componente) => sumarImpactoStockPuntoVenta(impactos, componente, multiplicador, visitados));
+      // Dos servicios iguales descuentan dos veces cada producto.
+      const veces = Math.max(0, parseNumeroBasico(item?.cantidad ?? 1) || 0);
+      item.componentesServicio.forEach((componente) => sumarImpactoStockPuntoVenta(impactos, { ...componente, cantidad: veces * (parseNumeroBasico(componente?.cantidad) || 0) }, multiplicador, visitados));
       return;
     }
     const producto = obtenerProductoParaImpactoStockPuntoVenta(item);
@@ -15728,7 +18606,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     });
   };
 
-  const aplicarImpactoStockPuntoVenta = async ({ movimientoOriginal = null, itemsNuevos = [], tipoComprobanteNuevo = '', reingresaStockNuevo = true } = {}) => {
+  // Cómo queda el stock y cuánto no alcanzó. El inventario no baja de cero: lo que faltó
+  // se anota en la venta para no devolver de más si después se corrige o se elimina.
+  const calcularImpactoStockPuntoVenta = ({ movimientoOriginal = null, itemsNuevos = [], tipoComprobanteNuevo = '', reingresaStockNuevo = true } = {}) => {
     const impactos = new Map();
     if (movimientoOriginal?.id) {
       const detallesOriginales = movimientoOriginal?.detallesPago || {};
@@ -15736,28 +18616,79 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         ? 0
         : obtenerMultiplicadorStockComprobanteVenta(detallesOriginales?.tipoComprobante || '');
       (detallesOriginales?.items || []).forEach((item) => sumarImpactoStockPuntoVenta(impactos, item, -multiplicadorOriginal));
+      if (multiplicadorOriginal < 0) Object.entries(detallesOriginales?.stockFaltante || {}).forEach(([id, faltante]) => {
+        const impacto = impactos.get(id);
+        if (impacto) impactos.set(id, { ...impacto, delta: impacto.delta - (Number(faltante) || 0) });
+      });
     }
-
     const multiplicadorNuevo = tipoComprobanteNuevo === 'nota_credito' && reingresaStockNuevo === false
       ? 0
       : obtenerMultiplicadorStockComprobanteVenta(tipoComprobanteNuevo);
     (itemsNuevos || []).forEach((item) => sumarImpactoStockPuntoVenta(impactos, item, multiplicadorNuevo));
-
-    const actualizaciones = Array.from(impactos.values())
-      .filter(({ producto, delta }) => producto?.id && Math.abs(delta) > 0.0001)
-      .map(({ producto, delta }) => {
-        const stockActual = parseNumeroBasico(producto?.cantidad ?? producto?.stock ?? 0) || 0;
-        const stockNuevo = Math.max(0, stockActual + delta);
-        return updateDoc(doc(db, 'productos', producto.id), limpiarDatoFirestore({
-          cantidad: stockNuevo,
-          stock: stockNuevo,
-          fechaActualizacionStock: new Date().toISOString(),
-          fechaActualizacion: new Date().toISOString()
-        }));
-      });
-
+    const cambios = Array.from(impactos.values()).filter(({ producto }) => producto?.id).map(({ producto, delta }) => {
+      const stockActual = parseNumeroBasico(producto?.cantidad ?? producto?.stock ?? 0) || 0;
+      return { producto, delta, stockActual, stockNuevo: Math.max(0, stockActual + delta), falta: Math.max(0, Math.round(-(stockActual + delta) * 1000) / 1000) };
+    });
+    return { cambios, faltantes: multiplicadorNuevo < 0 ? Object.fromEntries(cambios.filter((c) => c.falta > 0.0009).map((c) => [c.producto.id, c.falta])) : {} };
+  };
+  const aplicarImpactoStockPuntoVenta = async (opciones = {}) => {
+    const actualizaciones = calcularImpactoStockPuntoVenta(opciones).cambios
+      .filter(({ delta }) => Math.abs(delta) > 0.0001)
+      .map(({ producto, stockNuevo }) => updateDoc(doc(db, 'productos', producto.id), limpiarDatoFirestore({
+        cantidad: stockNuevo,
+        stock: stockNuevo,
+        fechaActualizacionStock: new Date().toISOString(),
+        fechaActualizacion: new Date().toISOString()
+      })));
     if (actualizaciones.length) await Promise.all(actualizaciones);
   };
+  // Stock a la vista en cada renglón de la venta que se está armando.
+  const stockPuntoVenta = useMemo(() => {
+    if (modalActivo !== 'punto_venta' || formPuntoVenta.tipoComprobante === 'nota_credito' || (formPuntoVenta.facturaRemitoIds || []).length) return new Map();
+    const original = formPuntoVenta.idMovimiento ? (movimientos || []).find((mov) => mov.id === formPuntoVenta.idMovimiento) : null;
+    const { cambios, faltantes } = calcularImpactoStockPuntoVenta({ movimientoOriginal: original, itemsNuevos: formPuntoVenta.items, tipoComprobanteNuevo: formPuntoVenta.tipoComprobante });
+    const vendidas = new Map();
+    (formPuntoVenta.items || []).forEach((item) => sumarImpactoStockPuntoVenta(vendidas, item, -1));
+    return new Map(cambios.map((c) => [c.producto.id, { producto: c.producto, disponible: Math.max(0, c.stockActual + c.delta - (vendidas.get(c.producto.id)?.delta || 0)), falta: faltantes[c.producto.id] || 0 }]));
+  }, [modalActivo, formPuntoVenta.items, formPuntoVenta.tipoComprobante, formPuntoVenta.idMovimiento, formPuntoVenta.facturaRemitoIds, productos, movimientos]);
+
+  const cerrarPuntoVenta = async () => {
+    const conDatos = (formPuntoVenta.items || []).some((item) => !renglonVacioPuntoVenta(item)) || formPuntoVenta.clienteId || textoSeguroTrim(formPuntoVenta.notas, '');
+    if (conDatos && !(await confirmarSistema(formPuntoVenta.idMovimiento ? 'Los cambios que no guardaste se pierden.' : 'Se pierde lo que cargaste en esta venta.', { titulo: formPuntoVenta.idMovimiento ? '¿Salir sin guardar?' : '¿Descartar la venta?', textoAceptar: formPuntoVenta.idMovimiento ? 'Salir' : 'Descartar', textoCancelar: 'Seguir con la venta' }))) return;
+    setCierrePantallaClientePuntoVenta(null);
+    setPagoPendientePuntoVenta(null);
+    setModalActivo(null);
+    setItemIdPuntoVentaParaStock('');
+    setSelectorClientesPuntoVentaAbierto(false);
+    setBusquedaSelectorClientePuntoVenta('');
+    setMostrarSugerenciasClientePuntoVenta(false);
+    setFormPuntoVenta(crearFormularioPuntoVentaVacio());
+  };
+  // Teclas del punto de venta: F2 producto, F4 cliente, F9 guardar.
+  const teclasPuntoVentaRef = useRef({});
+  teclasPuntoVentaRef.current = {
+    F2: () => { if (!formPuntoVenta.devolucionOrigenId) abrirSelectorProductoPuntoVenta(); },
+    F4: () => { if (formPuntoVenta.modoCliente !== 'existente') volverBusquedaClientePuntoVenta(); window.setTimeout(() => { const campo = document.querySelector('.sf-pvw-clientbox input'); campo?.focus(); campo?.select?.(); }, 40); },
+    F9: () => guardarPuntoVenta(null)
+  };
+  useEffect(() => {
+    if (modalActivo !== 'punto_venta') return undefined;
+    const enfocar = window.setTimeout(() => {
+      const activo = document.activeElement;
+      if (!window.matchMedia?.('(pointer: fine)').matches || activo?.closest?.('.sf-pvw input, .sf-pvw textarea, .sf-system-dialog')) return;
+      document.querySelector('.sf-pvw-table tr[data-vacio] .sf-c-cod input')?.focus();
+    }, 150);
+    const alTeclear = (e) => {
+      if (!['F2', 'F4', 'F9'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (document.querySelectorAll('.sf-modal-overlay').length > 1 || document.querySelector('.sf-pvw-overlay')) return;
+      e.preventDefault();
+      // Salir del campo termina de cargar lo que se estaba escribiendo.
+      document.activeElement?.blur?.();
+      window.setTimeout(() => teclasPuntoVentaRef.current[e.key]?.(), 60);
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => { window.clearTimeout(enfocar); window.removeEventListener('keydown', alTeclear); };
+  }, [modalActivo]);
 
   const guardarPuntoVenta = async (e, opciones = {}) => {
     if (e?.preventDefault) e.preventDefault();
@@ -15800,9 +18731,24 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     // reintegra efectivo tiene su propio control más abajo). Al terminar vuelve a la venta.
     if (!formPuntoVenta.idMovimiento && formPuntoVenta.tipoComprobante !== 'nota_credito'
       && !(await exigirCajaAbierta(() => setModalActivo('punto_venta')))) return;
+    // Un renglón a medio cargar no se puede perder en silencio: el total de la pantalla lo cuenta.
+    if (!textoSeguroTrim(formPuntoVenta.devolucionOrigenId, '')) {
+      const cargados = (formPuntoVenta.items || []).map((item, i) => ({ item, n: i + 1 })).filter(({ item }) => !renglonVacioPuntoVenta(item));
+      const nombreRenglon = ({ item, n }) => `renglón ${n}${textoSeguroTrim(item.descripcion, '') ? ` («${textoSeguroTrim(item.descripcion, '')}»)` : ''}`;
+      const sinDescripcion = cargados.find(({ item }) => !textoSeguroTrim(item.descripcion, ''));
+      const sinCantidad = cargados.find(({ item }) => !((parseNumeroBasico(item.cantidad) || 0) > 0));
+      if (sinDescripcion || sinCantidad) {
+        const codigoMalo = sinDescripcion && textoSeguroTrim(sinDescripcion.item.codigo, '');
+        await notificarSistema(sinDescripcion ? (codigoMalo ? `El código «${codigoMalo}» del renglón ${sinDescripcion.n} no está en el inventario. Corregilo, o escribí la descripción y el precio.` : `Falta la descripción en el renglón ${sinDescripcion.n}. Completala o eliminá el renglón.`) : `Falta la cantidad en el ${nombreRenglon(sinCantidad)}.`, { tipo: 'warning', titulo: 'Revisá los ítems' });
+        return;
+      }
+      const sinPrecio = cargados.filter(({ item }) => !((parseNumeroBasico(item.precio) || 0) > 0));
+      if (sinPrecio.length && !opciones?.confirmarPago && !(await confirmarSistema(`${sinPrecio.length === 1 ? `El ${nombreRenglon(sinPrecio[0])} está` : `Hay ${sinPrecio.length} renglones`} en $ 0,00.`, { titulo: '¿Vender sin precio?', textoAceptar: 'Sí, en $ 0', textoCancelar: 'Revisar' }))) return;
+    }
     let itemsNormalizados = (formPuntoVenta.items || [])
       .map((item) => ({
         ...item,
+        vieneDe: undefined,
         productoId: textoSeguroTrim(item?.productoId, ''),
         codigo: textoSeguroTrim(item?.codigo, ''),
         descripcion: textoSeguroTrim(item?.descripcion, ''),
@@ -15810,10 +18756,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         cantidad: Math.max(0, parseNumeroBasico(item?.cantidad) || 0),
         precio: Math.max(0, parseNumeroBasico(item?.precio) || 0),
         unidad: textoSeguroTrim(item?.unidad, 'unid'),
-        descuento: Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0)),
+        descuento: descuentoConGeneral(item?.descuento, formPuntoVenta.descuentoGeneral),
         imagen: textoSeguroTrim(item?.imagen, ''),
         logoMarca: textoSeguroTrim(item?.logoMarca, ''),
-        iva: textoSeguroTrim((productos || []).find((producto) => producto?.id === item?.productoId)?.iva, textoSeguroTrim(item?.iva, 'sin_iva')),
+        // Vale el IVA que se ve en el renglón; el del producto es solo si no hay ninguno.
+        iva: textoSeguroTrim(item?.iva, textoSeguroTrim((productos || []).find((producto) => producto?.id === item?.productoId)?.iva, 'sin_iva')),
         esItemServicio: Boolean(item?.esItemServicio),
         componentesServicio: Array.isArray(item?.componentesServicio)
           ? item.componentesServicio.map((componente) => ({
@@ -15901,15 +18848,14 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     const metodoFormulario = normalizarMetodoPago(formPuntoVenta.metodoPago);
     const esMetodoTarjetaVenta = ['tarjeta', 'tarjeta_credito', 'tarjeta_debito'].includes(metodoFormulario);
     const tipoTarjetaVenta = metodoFormulario === 'tarjeta_debito' ? 'debito' : 'credito';
-    const planTarjetaVenta = esMetodoTarjetaVenta
-      ? (Array.isArray(configuracion?.tarjetasPlanes) ? configuracion.tarjetasPlanes : []).map(normalizarPlanTarjeta).find((plan) => plan.id === formPuntoVenta.tarjetaPlanId)
-      : null;
+    const planTarjetaVenta = esMetodoTarjetaVenta ? resolverPlanTarjetaVenta(formPuntoVenta) : null;
     // Tarjeta cargada a mano (sin plan configurado): se cobra el total contado
     // en 1 pago, sin recargo, con el nombre escrito.
     const tarjetaManualVenta = esMetodoTarjetaVenta ? textoSeguroTrim(formPuntoVenta.tarjetaManual, '') : '';
     const planTarjetaValido = Boolean(planTarjetaVenta && planTarjetaVenta.tipo === tipoTarjetaVenta);
     const usaTarjetaManualVenta = esMetodoTarjetaVenta && !planTarjetaValido && Boolean(tarjetaManualVenta);
     if (esMetodoTarjetaVenta && !planTarjetaValido && !usaTarjetaManualVenta) {
+      setTarjetaVentaAbierta(true);
       await notificarSistema('Elegí una tarjeta y su plan, o escribí el nombre de la tarjeta, antes de guardar la venta.', {
         tipo: 'warning',
         titulo: 'Plan de tarjeta requerido'
@@ -15974,6 +18920,12 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         await notificarSistema(`Cargá los datos del cheque antes de guardar: ${faltantesCheque.join(', ')}.`, { tipo: 'warning', titulo: 'Datos del cheque' });
         return;
       }
+    }
+    const impactoStock = calcularImpactoStockPuntoVenta({ movimientoOriginal, itemsNuevos: itemsVentaNormalizados, tipoComprobanteNuevo: tipoComp, reingresaStockNuevo: formPuntoVenta.devolucionReingresaStock !== false });
+    const sinStock = impactoStock.cambios.filter((c) => impactoStock.faltantes[c.producto.id]);
+    if (sinStock.length && !opciones?.confirmarPago) {
+      const detalle = sinStock.slice(0, 6).map((c) => { const falta = impactoStock.faltantes[c.producto.id]; return `• ${textoSeguroTrim(c.producto.descripcion, 'Producto')}: ${formatearCantidad(Math.max(0, stockPuntoVenta.get(c.producto.id)?.disponible ?? c.stockActual))} en stock, ${falta === 1 ? 'falta 1' : `faltan ${formatearCantidad(falta)}`}`; }).join('\n');
+      if (!(await confirmarSistema(`${detalle}${sinStock.length > 6 ? `\n• y ${sinStock.length - 6} más` : ''}\n\nEl stock queda en 0.`, { titulo: 'No alcanza el stock', textoAceptar: 'Vender igual', textoCancelar: 'Revisar' }))) return;
     }
     if (!opciones?.confirmarPago && !esNotaCredito && ['efectivo', 'transferencia'].includes(metodoFormulario)) {
       setPagoPendientePuntoVenta(metodoFormulario);
@@ -16053,6 +19005,15 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         clienteNombre = 'Consumidor Final';
         clienteWhatsapp = '';
       } else {
+        const yaCargado = clientes.find((c) => normalizarTextoBusqueda(c.nombre) === normalizarTextoBusqueda(nombreNuevo));
+        if (yaCargado) {
+          const usarlo = await confirmarSistema(`${yaCargado.nombre} ya está cargado: ${obtenerNumeroClienteTexto(yaCargado)}${yaCargado.whatsapp ? ` · ${yaCargado.whatsapp}` : ''}.\n\nSi es otra persona, agregale algo al nombre para distinguirla.`, { titulo: 'Ese cliente ya existe', textoAceptar: 'Usar el que está', textoCancelar: 'Cambiar el nombre' });
+          if (usarlo) {
+            seleccionarClientePuntoVenta(yaCargado);
+            await notificarSistema(`Quedó elegido ${yaCargado.nombre}. Volvé a tocar Guardar para terminar la venta.`, { tipo: 'info', titulo: 'Cliente elegido' });
+          }
+          return;
+        }
         // Se toma el bloqueo antes de crear el cliente para que un doble clic no genere clientes duplicados.
         if (guardandoPuntoVentaRef.current) return;
         guardandoPuntoVentaRef.current = true;
@@ -16067,6 +19028,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         clienteId = ref.id;
         clienteNombre = nombreNuevo;
         clienteWhatsapp = textoSeguroTrim(formPuntoVenta.whatsapp, '');
+        // Ya quedó creado: si la venta no se completa, el reintento usa este mismo.
+        setFormPuntoVenta((prev) => ({ ...prev, modoCliente: 'existente', clienteId: ref.id, clienteNombre: nombreNuevo, busquedaCliente: nombreNuevo }));
       }
     }
 
@@ -16080,11 +19043,6 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       ? sumarDiasFechaInputLocal(fechaDocInput, plazoCuentaCorriente)
       : '';
     const etiquetaComprobante = OPCIONES_COMPROBANTE_VENTA.find((op) => op.value === tipoComp)?.label || 'Comprobante';
-    const numeroComprobante = textoSeguroTrim(
-      formPuntoVenta.numeroComprobante,
-      obtenerSiguienteNumeroComprobanteVenta(tipoComp, formPuntoVenta.idMovimiento || '')
-    );
-    const descripcionBase = `${etiquetaComprobante}${numeroComprobante ? ` N° ${numeroComprobante}` : ''} - ${clienteNombre}`;
     // El saldo se reconstruye desde los movimientos confirmados. No se toca
     // antes de guardar: así una venta fallida no deja deuda o crédito fantasma.
 
@@ -16096,9 +19054,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
 
     if (esCuentaCorriente && clienteId && !esNotaCredito) {
       const limiteCuentaCorriente = Math.max(0, Number(clienteDestino?.limiteCuentaCorriente || 0));
-      const saldoActual = Number(estadoCuentaClientes[clienteId]?.saldoNeto ?? clienteDestino?.saldo ?? 0);
+      // Al corregir una venta, lo que ya debe por ella no se cuenta otra vez.
+      const yaSumado = movimientoOriginal?.id && normalizarMetodoPago(movimientoOriginal.metodoPago) === 'cuenta_corriente' && movimientoOriginal.detallesPago?.clienteId === clienteId && movimientoOriginal.detallesPago?.tipoComprobante !== 'nota_credito' ? Math.max(0, Number(movimientoOriginal.monto || 0)) : 0;
+      const saldoActual = Number(estadoCuentaClientes[clienteId]?.saldoNeto ?? clienteDestino?.saldo ?? 0) - yaSumado;
       const deudaConVenta = Math.max(0, saldoActual + total);
-      if (limiteCuentaCorriente > 0 && deudaConVenta > limiteCuentaCorriente + 0.009) {
+      if (limiteCuentaCorriente > 0 && deudaConVenta > limiteCuentaCorriente + 0.009 && !(yaSumado > 0 && total <= yaSumado + 0.009)) {
         await notificarSistema(
           `No se puede cargar esta venta en cuenta corriente. El cliente tiene ${saldoActual < 0 ? `${formatearDinero(Math.abs(saldoActual))} a favor` : `${formatearDinero(saldoActual)} pendiente`} y el límite es ${formatearDinero(limiteCuentaCorriente)}. Esta venta dejaría la cuenta con ${formatearDinero(deudaConVenta)} pendiente.`,
           { tipo: 'warning', titulo: 'Límite de cuenta corriente superado' }
@@ -16115,6 +19075,14 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     // Con la facturación activa, las facturas A/B/C y las notas de crédito y
     // débito se autorizan en ARCA antes de guardarse: el número y el CAE los
     // da ARCA. Si ARCA rechaza o no responde, la venta no se guarda.
+    if (movimientoOriginal && TIPOS_FACTURA.includes(tipoComp) && textoSeguroTrim(movimientoOriginal?.detallesPago?.tipoComprobante, '') !== tipoComp) {
+      const yaTiene = (facturasEmitidas || []).find((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(movimientoOriginal.id));
+      if (yaTiene || movimientoOriginal?.detalleFacturaId || movimientoOriginal?.facturaEnCurso?.token) {
+        liberarBloqueoVenta();
+        await notificarSistema(`Este remito ya está incluido en ${yaTiene ? `la ${obtenerEtiquetaFactura(yaTiene.tipoComprobante)} N° ${yaTiene.numeroFactura || '-'}` : 'una factura'}. Para volver a facturarlo primero anulá esa factura con una nota de crédito.`, { tipo: 'warning', titulo: 'Remito ya facturado' });
+        return;
+      }
+    }
     const configArca = normalizarConfigArca(configuracion);
     let ivaArcaPorItem = null;
     const arcaAnterior = movimientoOriginal?.detallesPago?.arca || null;
@@ -16169,9 +19137,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         const limpiar = (v) => String(v ?? '').trim().replace(',', '.').replace(/%$/, '');
         const producto = item?.productoId ? (productos || []).find((p) => p?.id === item.productoId) : null;
         const deProducto = limpiar(producto?.iva);
-        if (ALICUOTAS_VALIDAS_ARCA.includes(deProducto)) return deProducto;
         const deItem = limpiar(item?.iva);
         if (ALICUOTAS_VALIDAS_ARCA.includes(deItem)) return deItem;
+        if (ALICUOTAS_VALIDAS_ARCA.includes(deProducto)) return deProducto;
         if (deItem === 'exento' || deProducto === 'exento') return 'exento';
         return '21';
       };
@@ -16243,6 +19211,12 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       }
     }
 
+    // Recién acá, con todo confirmado, se toma el número.
+    const conservaNumero = movimientoOriginal?.id ? textoSeguroTrim(movimientoOriginal?.detallesPago?.tipoComprobante, '') === tipoComp : formPuntoVenta.numeroComprobanteManual;
+    const numeroComprobante = arcaComprobante?.numeroFormateado
+      || (conservaNumero && textoSeguroTrim(formPuntoVenta.numeroComprobante, ''))
+      || await reservarNumeroComprobanteVenta(tipoComp);
+    const descripcionBase = `${etiquetaComprobante}${numeroComprobante ? ` N° ${numeroComprobante}` : ''} - ${clienteNombre}`;
     const itemsVentaFirestore = itemsVentaNormalizados.map((item) => ({
       ...item,
       ...(arcaComprobante && ivaArcaPorItem?.has(item) ? { iva: ivaArcaPorItem.get(item) } : {}),
@@ -16279,6 +19253,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         tipoComprobante: tipoComp,
         numeroComprobante: arcaComprobante?.numeroFormateado || numeroComprobante,
         fechaComprobante: fechaDocInput,
+        stockFaltante: impactoStock.faltantes,
+        ...(parseNumeroBasico(formPuntoVenta.descuentoGeneral) > 0 ? { descuentoGeneral: Math.min(100, parseNumeroBasico(formPuntoVenta.descuentoGeneral)) } : {}),
         ...(arcaComprobante ? { arca: arcaComprobante } : {}),
         fechaVencimientoCuentaCorriente,
         notas: textoSeguroTrim(formPuntoVenta.notas, ''),
@@ -16333,7 +19309,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
           tarjetaValorCuota: totalContado,
           tarjetaNetoEstimado: totalContado
         } : {}),
+        ...(esMetodoTarjetaVenta && textoSeguroTrim(formPuntoVenta.tarjetaCupon, '') ? { tarjetaCupon: textoSeguroTrim(formPuntoVenta.tarjetaCupon, '') } : {}),
         ...(esMetodoTarjetaVenta && planTarjetaValido ? {
+          ...(planTarjetaVenta.id === 'manual' ? { tarjetaManual: true } : {}),
           tarjetaPlanId: planTarjetaVenta.id,
           tarjetaTipo: planTarjetaVenta.tipo,
           tarjetaNombre: planTarjetaVenta.tarjeta,
@@ -16547,7 +19525,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     const sumarVenta = (item, cantidad, visitados = []) => {
       if (!cantidad) return;
       if (item?.esItemServicio && Array.isArray(item?.componentesServicio)) {
-        item.componentesServicio.forEach((c) => sumarVenta(c, Math.sign(cantidad) * (parseNumeroBasico(c?.cantidad) || 0), visitados));
+        item.componentesServicio.forEach((c) => sumarVenta(c, cantidad * (parseNumeroBasico(c?.cantidad) || 0), visitados));
         return;
       }
       const producto = buscar(item);
@@ -16707,9 +19685,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     return cambios;
   };
 
-  const aplicarActualizacionPreciosCuentaCliente = async (cargoOrigenId = '') => {
-    if (!usuarioTieneRolAdministrador(usuarioActual) || !clienteSeleccionado) return;
-    const cambiosDisponibles = obtenerActualizacionesPrecioCuentaCliente(clienteSeleccionado, calcularEstadoCuentaCliente(clienteSeleccionado));
+  const aplicarActualizacionPreciosCuentaCliente = async (cargoOrigenId = '', cliente = clienteSeleccionado) => {
+    if (!usuarioTieneRolAdministrador(usuarioActual) || !cliente) return;
+    const cambiosDisponibles = obtenerActualizacionesPrecioCuentaCliente(cliente, calcularEstadoCuentaCliente(cliente));
     const cambios = cargoOrigenId
       ? cambiosDisponibles.filter((cambio) => String(cambio.cargoOrigenId || '') === String(cargoOrigenId))
       : cambiosDisponibles;
@@ -16718,7 +19696,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       return;
     }
     const totalPrevisto = cambios.reduce((acc, cambio) => acc + cambio.items.reduce((t, item) => t + item.diferencia, 0), 0);
-    const seguir = await confirmarSistema(`Se van a aplicar los precios nuevos a ${cambios.length === 1 ? (cambios[0].cargoDescripcion || 'este remito') : `${cambios.length} remitos`}. La deuda de ${clienteSeleccionado.nombre || 'este cliente'} sube ${formatearDinero(totalPrevisto)}. Después se puede deshacer.`, { titulo: 'Actualizar precios', textoAceptar: 'Actualizar' });
+    const seguir = await confirmarSistema(`Se van a aplicar los precios nuevos a ${cambios.length === 1 ? (cambios[0].cargoDescripcion || 'este remito') : `${cambios.length} remitos`}. La deuda de ${cliente.nombre || 'este cliente'} sube ${formatearDinero(totalPrevisto)}. Después se puede deshacer.`, { titulo: 'Actualizar precios', textoAceptar: 'Actualizar' });
     if (!seguir) return;
     try {
       let totalActualizado = 0;
@@ -16731,7 +19709,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
           descripcion: `Ajuste de precios vinculado a ${cambio.cargoDescripcion}`,
           metodoPago: 'cuenta_corriente', noImpactaCaja: true, fecha: new Date().toISOString(),
           usuario: usuarioActual?.nombre || usuarioActual?.username || 'Sistema',
-          detallesPago: { origen: 'actualizacion_precio_inventario', esActualizacionPrecioCuenta: true, clienteId: clienteSeleccionado.id, cliente: clienteSeleccionado.nombre || '', cargoOrigenId: cambio.cargoOrigenId, cargoOrigenDescripcion: cambio.cargoDescripcion || 'Remito', aplicadoEn: new Date().toISOString(), items: cambio.items }
+          detallesPago: { origen: 'actualizacion_precio_inventario', esActualizacionPrecioCuenta: true, clienteId: cliente.id, cliente: cliente.nombre || '', cargoOrigenId: cambio.cargoOrigenId, cargoOrigenDescripcion: cambio.cargoDescripcion || 'Remito', aplicadoEn: new Date().toISOString(), items: cambio.items }
         }));
       }
       await notificarSistema(`${cargoOrigenId ? 'Remito actualizado' : 'Actualización general completada'}: ${cambios.reduce((total, cambio) => total + cambio.items.length, 0)} producto(s) por ${formatearDinero(totalActualizado)}.`, { tipo: 'success', titulo: cargoOrigenId ? 'Remito actualizado' : 'Precios actualizados' });
@@ -16741,7 +19719,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }
   };
 
-  const deshacerActualizacionPrecioCuentaCliente = async (actualizacion = null) => {
+  const deshacerActualizacionPrecioCuentaCliente = async (actualizacion = null, cliente = clienteSeleccionado) => {
     if (!usuarioTieneRolAdministrador(usuarioActual) || !actualizacion?.id || actualizacion?.tipo !== 'actualizacion_precio_cc') return;
     const monto = Math.max(0, Number(actualizacion?.monto || 0));
     const confirmar = await confirmarSistema(
@@ -16752,7 +19730,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     try {
       await deleteDoc(doc(db, 'movimientos', actualizacion.id));
       await recalcularSaldoClienteCuentaCorriente(
-        { id: clienteSeleccionado?.id || '', nombre: clienteSeleccionado?.nombre || '' },
+        { id: cliente?.id || '', nombre: cliente?.nombre || '' },
         movimientos.filter((movimiento) => movimiento.id !== actualizacion.id)
       );
       await notificarSistema('La actualización fue eliminada y la cuenta se recalculó.', { tipo: 'success', titulo: 'Actualización deshecha' });
@@ -18052,8 +21030,33 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     setModalActivo(null);
   };
 
+  // Factura vigente que incluye a un remito de cuenta corriente.
+  const facturasPorRemito = useMemo(() => {
+    const mapa = new Map();
+    (facturasEmitidas || []).forEach((f) => { if (f && !f.anulada && !f.esNotaCredito && f.tipoComprobante !== 'nota_credito') { mapa.set(`f:${f.id}`, f); (Array.isArray(f.remitoIds) ? f.remitoIds : []).forEach((id) => mapa.set(id, f)); } });
+    return mapa;
+  }, [facturasEmitidas]);
+  const facturaDeRemito = useCallback((mov) => facturasPorRemito.get(mov?.id) || (mov?.detalleFacturaId && facturasPorRemito.get(`f:${mov.detalleFacturaId}`)) || null, [facturasPorRemito]);
+  // Lo que ya pasó por una factura no se borra: se corrige con una nota de crédito.
+  const motivoNoEliminarMovimiento = (mov) => {
+    if (mov?.detallesPago?.arca?.cae) return 'Está autorizado por ARCA: no se elimina. Para anularlo hacé una nota de crédito.';
+    const factura = facturaDeRemito(mov);
+    if (factura) return `Está en la factura N° ${factura.numeroFactura || '-'}: para eliminarlo, primero anulala con una nota de crédito.`;
+    if (mov?.facturaEnCurso?.token) return 'Se está facturando o quedó una factura sin confirmar. Revisala antes de eliminarlo.';
+    if ((movimientos || []).some((m) => m?.detallesPago?.tipoComprobante === 'nota_credito' && m.detallesPago.devolucionOrigenId === mov?.id)) return 'Tiene una nota de crédito por devolución. Si lo eliminás, esa devolución queda sin su venta: eliminá primero la nota.';
+    return '';
+  };
   const eliminarComprobantePuntoVenta = async (mov = null) => {
     if (!mov?.id) return;
+    if (!usuarioTieneRolAdministrador(usuarioActual)) {
+      await notificarSistema('Solo un administrador puede eliminar ventas.', { tipo: 'warning', titulo: 'Sin permiso' });
+      return;
+    }
+    const motivoNoEliminar = motivoNoEliminarMovimiento(mov);
+    if (motivoNoEliminar) {
+      await notificarSistema(motivoNoEliminar, { tipo: 'warning', titulo: 'No se puede eliminar' });
+      return;
+    }
     const tieneRetirosVendedor = retirosVendedores.some((retiro) => (retiro?.aplicacionesVentas || []).some((aplicacion) => aplicacion?.ventaId === mov.id));
     if (tieneRetirosVendedor) {
       await notificarSistema('Esta venta tiene retiros de comisión aplicados. Eliminá primero esos retiros desde la cuenta del vendedor.', { tipo: 'warning', titulo: 'Venta vinculada a un vendedor' });
@@ -18062,15 +21065,15 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     const confirmar = await confirmarSistema('¿Eliminar este comprobante de venta?', {
       titulo: 'Eliminar venta',
       tipo: 'danger',
-      textoConfirmar: 'Eliminar'
+      textoAceptar: 'Eliminar'
     });
     if (!confirmar) return;
 
     const reponerStock = await confirmarSistema('¿Deseás volver los productos de este comprobante al stock?\n\nSe restaurarán las cantidades originales de cada ítem.', {
       titulo: 'Restituir productos al stock',
       tipo: 'warning',
-      textoConfirmar: 'Aceptar',
-      textoCancelar: 'Cancelar'
+      textoAceptar: 'Sí, volver al stock',
+      textoCancelar: 'No, dejar el stock como está'
     });
 
     const detalles = mov?.detallesPago || {};
@@ -19758,13 +22761,19 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
   };
 
   const confirmarEliminacion = (id) => {
+    // Una venta se elimina siempre por el mismo camino: controla facturas, permisos y stock.
+    const venta = movimientos.find((m) => m.id === id);
+    if (venta?.tipo === 'venta' && ['punto_venta', 'remito_r'].includes(venta.detallesPago?.origen)) { eliminarComprobantePuntoVenta(venta); return; }
+    const motivo = motivoNoEliminarMovimiento(venta);
+    if (motivo) { notificarSistema(motivo, { tipo: 'warning', titulo: 'No se puede eliminar' }); return; }
     setMovimientoAEliminar(movimientos.find(m => m.id === id));
     setModalActivo('confirmar_eliminacion');
   };
 
-  const ejecutarEliminacion = async () => {
-    if (!movimientoAEliminar) return;
-    const mov = movimientoAEliminar;
+  const ejecutarEliminacion = async (dado = null) => {
+    // Como manejador de un botón llega el evento del clic: ese no sirve.
+    const mov = dado?.id && dado?.tipo && dado?.fecha ? dado : movimientoAEliminar;
+    if (!mov) return;
     
     if (mov.tipo === 'cobro') {
       const idClienteCobro = mov.detallesPago?.clienteId || '';
@@ -20596,6 +23605,47 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     return new File([blob], fileName, { type: 'application/pdf' });
   };
 
+  const exportarVentas = (tipo, { periodo, totales, filas, filtrado, sumaLista }) => ejecutarConCarga(tipo === 'pdf' ? 'Generando PDF…' : 'Generando Excel…', async () => {
+    try {
+      const nombre = `Ventas ${obtenerFechaInputLocal()}`;
+      const conVendedor = filas.some((x) => x.vendedor);
+      const redondear = (n) => Math.round(Number(n || 0) * 100) / 100;
+      const resumen = filtrado
+        ? [['Total de lo filtrado', sumaLista]]
+        : [['Total vendido', totales.total], ['Cobrado', totales.cobrado], ['A cuenta corriente', totales.cuenta], ['Devoluciones', totales.devuelto], ['Ticket promedio', totales.promedio]];
+      if (tipo === 'excel') {
+        const libro = XLSX.utils.book_new();
+        const hoja = XLSX.utils.aoa_to_sheet([['Fecha', 'Hora', 'Comprobante', 'Número', 'Cliente', 'Vendedor', 'Forma de pago', 'Estado', 'Total', 'Suma al total'], ...filas.map((x) => [formatearFecha(x.fecha), x.fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }), x.comprobante, x.numero, x.cliente, x.vendedor, x.pago, x.estado, redondear(x.total), x.suma ? 'Sí' : 'No'])]);
+        hoja['!cols'] = [12, 8, 18, 18, 40, 20, 20, 26, 16, 14].map((wch) => ({ wch }));
+        XLSX.utils.book_append_sheet(libro, hoja, 'Comprobantes');
+        const hojaResumen = XLSX.utils.aoa_to_sheet([['Período', periodo], ...resumen.map(([k, v]) => [k, redondear(v)])]);
+        hojaResumen['!cols'] = [{ wch: 24 }, { wch: 28 }];
+        XLSX.utils.book_append_sheet(libro, hojaResumen, 'Resumen');
+        descargarArchivoTemporal(new File([XLSX.write(libro, { bookType: 'xlsx', type: 'array' })], `${nombre}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        return;
+      }
+      const docPdf = crearPdfA4('landscape', { titulo: 'Ventas' });
+      const ahora = new Date();
+      dibujarEncabezadoDocumentoApp(docPdf, { tipo: 'Ventas', numero: periodo, lineasDoc: [`Emitido: ${formatearFecha(ahora)} ${formatearHora(ahora)}`] });
+      docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(9); docPdf.setTextColor(71, 85, 105);
+      docPdf.text(resumen.map(([k, v]) => `${k}: ${formatearDinero(v)}`).join('   |   '), 14, 44);
+      autoTable(docPdf, {
+        startY: 49,
+        head: [['Fecha', 'Comprobante', 'Cliente', ...(conVendedor ? ['Vendedor'] : []), 'Pago', 'Estado', 'Total']],
+        body: filas.map((x) => [formatearFecha(x.fecha), `${x.comprobante} ${x.numero}`, x.cliente, ...(conVendedor ? [x.vendedor || '-'] : []), x.pago.replace('Cuenta corriente', 'Cta. cte.') || '-', x.estado || '-', `${x.total < 0 ? '- ' : ''}${formatearDinero(Math.abs(x.total))}`]),
+        margin: { left: 14, right: 14 },
+        rowPageBreak: 'avoid',
+        styles: { fontSize: 8.5, cellPadding: 1.6 },
+        columnStyles: { [conVendedor ? 6 : 5]: { halign: 'right' } },
+        didParseCell: (celda) => { if (celda.section === 'head' && celda.column.index === (conVendedor ? 6 : 5)) celda.cell.styles.halign = 'right'; }
+      });
+      guardarPdfConPreview(docPdf, `${nombre}.pdf`);
+    } catch (error) {
+      console.error('No se pudo exportar el listado de ventas', error);
+      await notificarSistema('No se pudo generar el archivo.', { tipo: 'error', titulo: 'Ventas' });
+    }
+  });
+
   const descargarPdfPendientesClientes = async () => {
     try {
       const archivo = await generarPdfPendientesClientesFile();
@@ -20710,7 +23760,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       // Si el remito nombra una factura que todavía no se descargó, o ya salió
       // con CAE propio, no se ofrece: evita facturar dos veces lo mismo.
       const nombradas = [mov?.detalleFacturaId, ...(Array.isArray(mov?.facturaParcialIds) ? mov.facturaParcialIds : [])].filter(Boolean);
-      const bloqueado = Boolean(mov?.detallesPago?.facturaId || mov?.detallesPago?.arca?.cae) || nombradas.some((id) => !ids.has(id));
+      const bloqueado = Boolean(mov?.detallesPago?.facturaId || mov?.detallesPago?.arca?.cae) || TIPOS_FACTURA.includes(mov?.detallesPago?.tipoComprobante) || nombradas.some((id) => !ids.has(id));
       return [mov.id, bloqueado ? lineas.map((l) => ({ ...l, cantidad: 0, monto: 0 })) : lineas];
     }));
   }, [remitosCuentaClienteSeleccionado, conceptosCuentaClienteSeleccionado, facturasEmitidas, movimientos]);
@@ -20723,6 +23773,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     .filter((mov) => !remitosFacturadosIdsClienteSeleccionado.has(mov.id))
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha)), [remitosCuentaClienteSeleccionado, remitosFacturadosIdsClienteSeleccionado]);
 
+  // Los que siguen impagos pero ya tienen factura: se muestran bloqueados, con su
+  // número. Solo vuelven a estar disponibles si esa factura se anula con una nota de crédito.
   // Lo que el cliente debe de un remito y todavía no se facturó. Lo que había
   // pagado antes de la última factura quedó afuera de ella: no es deuda.
   const debeSinFacturar = (movId = '') => {
@@ -20736,6 +23788,18 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       .reduce((acc, x) => acc + Math.max(0, Number(x.monto || 0)), 0);
     return objetivoSaldoRemito(lineas, Math.min(pendiente, montoLineas(lineas) - pagadoAntes));
   };
+
+  const remitosYaFacturados = useMemo(() => remitosCuentaClienteSeleccionado
+    .filter((mov) => Number(pendientePorCargoIdSeleccionado[mov.id] ?? 0) > 0.009 && (remitosFacturadosIdsClienteSeleccionado.has(mov.id)
+      // Con un pago previo la factura no cubre todo el remito, pero sí todo lo que debe.
+      || ((facturasEmitidas || []).some((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(mov.id)) && debeSinFacturar(mov.id) <= 0.009)))
+    .map((mov) => {
+      const factura = (facturasEmitidas || []).find((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(mov.id));
+      const propia = TIPOS_FACTURA.includes(mov?.detallesPago?.tipoComprobante);
+      const texto = factura ? `${obtenerEtiquetaFactura(factura.tipoComprobante)} N° ${factura.numeroFactura || '-'}` : propia ? 'Ya es una factura' : 'Ya facturado';
+      const numero = textoSeguroTrim(mov?.detallesPago?.numeroComprobante, '');
+      return { id: mov.id, fecha: mov.fecha, monto: Number(pendientePorCargoIdSeleccionado[mov.id] || 0), factura: texto, nombre: numero ? `${propia ? NOMBRE_FACTURA[mov.detallesPago.tipoComprobante] : 'Remito'} ${numero}` : textoSeguroTrim(mov?.descripcion, 'Venta') };
+    }), [remitosCuentaClienteSeleccionado, remitosFacturadosIdsClienteSeleccionado, pendientePorCargoIdSeleccionado, facturasEmitidas, lineasFacturablesPorRemito, estadoCuentaClienteSeleccionado]);
 
   // Conceptos que se pueden sumar a la factura, con lo que resta de cada uno.
   const conceptosFacturables = useMemo(() => {
@@ -21086,8 +24150,64 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }
   };
 
-  const emitirFacturaCuentaCorriente = async (sobrescribir = null) => {
+  // Antes de emitir se reservan los remitos en la base, en un solo paso: si otro
+  // equipo los está facturando o ya los facturó, esta factura no sale. La reserva
+  // queda puesta cuando no se sabe si ARCA llegó a autorizar.
+  const reservarRemitosParaFacturar = async (movs = [], forzar = false) => {
+    const conocidas = new Set((facturasEmitidas || []).map((f) => f?.id));
+    const nombre = (mov, datos) => textoSeguroTrim(datos?.detallesPago?.numeroComprobante || mov?.detallesPago?.numeroComprobante, textoSeguroTrim(mov?.descripcion, 'elegido'));
+    const token = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let resultado;
     try {
+      resultado = await promesaConTimeout(seguirOperacionUsuario(runTransaction(db, async (tx) => {
+        const refs = movs.map((mov) => doc(db, 'movimientos', mov.id));
+        const leidos = [];
+        for (const referencia of refs) leidos.push(await tx.get(referencia));
+        for (let i = 0; i < movs.length; i += 1) {
+          if (!leidos[i].exists()) return { motivo: 'borrado', remito: nombre(movs[i]) };
+          const datos = leidos[i].data();
+          const marcas = [datos.detalleFacturaId, ...(Array.isArray(datos.facturaParcialIds) ? datos.facturaParcialIds : [])].filter(Boolean);
+          if (marcas.some((id) => !conocidas.has(id))) return { motivo: 'facturado', remito: nombre(movs[i], datos), factura: datos.detalleFacturaNumero || '' };
+          const previa = datos.facturaEnCurso;
+          const resuelta = previa?.token && (facturasEmitidas || []).some((f) => f && Array.isArray(f.remitos) && f.remitos.some((x) => x?.movimientoId === movs[i].id) && new Date(f.fechaCreacion || 0).getTime() >= Number(previa.hora || 0));
+          if (previa?.token && !resuelta) {
+            if (previa.cae) return { motivo: 'autorizada', remito: nombre(movs[i], datos), previa };
+            if (Date.now() - Number(previa.hora || 0) < 90000 && !previa.dudosa) return { motivo: 'en_curso', remito: nombre(movs[i], datos), previa };
+            if (!forzar) return { motivo: 'dudosa', remito: nombre(movs[i], datos), previa };
+          }
+        }
+        refs.forEach((referencia) => tx.update(referencia, { facturaEnCurso: { token, hora: Date.now(), usuario: usuarioActual?.nombre || '' } }));
+        return { token };
+      }), 'Verificando los remitos…'), 20000, 'La base no respondió a tiempo.');
+    } catch (error) {
+      console.error('No se pudieron reservar los remitos para facturar', error);
+      await notificarSistema('No se pudo comprobar en la base si estos remitos ya están facturados. No se emitió nada: revisá la conexión y volvé a intentar.', { tipo: 'warning', titulo: 'Factura no emitida' });
+      return null;
+    }
+    if (resultado.token) return { ids: movs.map((mov) => mov.id) };
+    const quien = resultado.previa ? `${textoSeguroTrim(resultado.previa.usuario, 'otro usuario')} el ${formatearFecha(new Date(resultado.previa.hora))} a las ${formatearHora(new Date(resultado.previa.hora))}` : '';
+    if (resultado.motivo === 'dudosa') {
+      const seguir = await confirmarSistema(`El remito ${resultado.remito} se intentó facturar (${quien}) y no quedó confirmado si ARCA autorizó la factura.\n\nAntes de repetirla, fijate en ARCA → Comprobantes en línea si ya figura. Si figura, no la vuelvas a emitir.`, { tipo: 'warning', titulo: 'Puede estar ya facturado', textoAceptar: 'No figura, emitir' });
+      return seguir ? reservarRemitosParaFacturar(movs, true) : null;
+    }
+    await notificarSistema({
+      borrado: `El remito ${resultado.remito} ya no existe.`,
+      facturado: `El remito ${resultado.remito} ya se facturó desde otro equipo${resultado.factura ? ` (factura N° ${resultado.factura})` : ''}. Para volver a facturarlo hay que anular esa factura con una nota de crédito.`,
+      en_curso: `El remito ${resultado.remito} se está facturando en este momento (${quien}).`,
+      autorizada: `ARCA ya autorizó la factura N° ${resultado.previa?.numero} del remito ${resultado.remito} (CAE ${resultado.previa?.cae}), pero no se pudo guardar en el sistema. No la vuelvas a emitir.`
+    }[resultado.motivo], { tipo: 'warning', titulo: 'Este remito no se puede facturar' });
+    return null;
+  };
+  const cerrarReservaFactura = (reserva, datos = null) => Promise.all((reserva?.ids || []).map((id) => updateDoc(doc(db, 'movimientos', id), { facturaEnCurso: datos }))).catch((error) => console.warn('No se pudo actualizar la reserva de facturación.', error));
+
+  const emitirFacturaCuentaCorriente = async (sobrescribir = null) => {
+    let reserva = null;
+    let autorizada = null;
+    try {
+      if (!facturasCargadasRef.current) {
+        await notificarSistema('Todavía se están cargando las facturas emitidas. Esperá unos segundos y volvé a intentar.', { tipo: 'info', titulo: 'Un momento' });
+        return false;
+      }
       const formFac = { ...formFacturaCuentaCorriente, ...(sobrescribir || {}) };
       // Una factura por remito: se emite una factura independiente (con su CAE) por cada remito tildado.
       const seleccion = formFac._conceptos ? formFac.seleccion : seleccionConConceptos(formFac);
@@ -21217,6 +24337,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         const lineasIva = letra === 'C'
           ? [{ alicuota: '0', neto: Number(totalFactura.toFixed(2)) }]
           : Array.from(porAlicuota.entries()).map(([alicuota, bruto]) => ({ alicuota, neto: Number((bruto / (1 + Number(alicuota) / 100)).toFixed(2)) }));
+        reserva = await reservarRemitosParaFacturar(remitosSeleccionados);
+        if (!reserva) return;
         try {
           const respuesta = await promesaConTimeout(seguirOperacionUsuario(fetch(`${configArcaCc.servidorUrl}/arca/factura`, {
             method: 'POST',
@@ -21232,7 +24354,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
             })
           }), 'Solicitando autorización (CAE) a ARCA…'), 45000, 'ARCA no respondió a tiempo.');
           const datos = await respuesta.json().catch(() => ({}));
-          if (!respuesta.ok || !datos?.ok) throw new Error(datos?.error || `El servidor de facturación respondió ${respuesta.status}.`);
+          if (!respuesta.ok || !datos?.ok) throw Object.assign(new Error(datos?.error || `El servidor de facturación respondió ${respuesta.status}.`), { rechazada: Boolean(datos?.error) && !/tiempo|time.?out|ECONN|socket|network|hang up/i.test(String(datos.error)) });
+          autorizada = { numero: datos.numeroFormateado || '', cae: datos.cae || '' };
           let qrImagen = '';
           try { qrImagen = await generarQrDataUrl(datos.qrUrl); } catch (errorQr) { qrImagen = ''; }
           arcaFactura = {
@@ -21260,6 +24383,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
           numeroFactura = datos.numeroFormateado || numeroFactura;
         } catch (errorArca2) {
           console.error('Facturación ARCA (cuenta corriente)', errorArca2);
+          await cerrarReservaFactura(reserva, errorArca2?.rechazada ? null : { token: 'dudosa', dudosa: true, hora: Date.now(), usuario: usuarioActual?.nombre || '' });
           const sinServidor = /Failed to fetch|NetworkError|Load failed/i.test(String(errorArca2?.message || ''));
           await notificarSistema(sinServidor
             ? 'No se pudo conectar con el servidor de facturación de ARCA. La factura no se guardó.'
@@ -21268,6 +24392,10 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         }
       }
 
+      if (!reserva) {
+        reserva = await reservarRemitosParaFacturar(remitosSeleccionados);
+        if (!reserva) return;
+      }
       const facturaPayload = limpiarDatoFirestore({
         ...(arcaFactura ? { arca: arcaFactura } : {}),
         clienteId: clienteSeleccionado.id || '',
@@ -21329,6 +24457,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
 
       const facturaRef = await addDoc(collection(db, 'facturas_emitidas'), facturaPayload);
       const facturaId = facturaRef.id;
+      reserva = null;
       const actualizacionesRemitos = remitosConDetalle.map(({ mov, totalRemito, totalSeleccionado, facturadoAntes, esParcial, itemsSeleccionados }) => {
         const baseUpdate = {
           detalleFacturaNumero: numeroFactura,
@@ -21341,7 +24470,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
           facturaParcialMonto: redondearDosDecimales(facturadoAntes + totalSeleccionado),
           facturaParcialTotalRemito: redondearDosDecimales(facturadoAntes + totalRemito),
           facturaParcialIds: arrayUnion(facturaId),
-          facturaParcialItems: limpiarDatoFirestore(itemsSeleccionados)
+          facturaParcialItems: limpiarDatoFirestore(itemsSeleccionados),
+          facturaEnCurso: null
         };
         if (esParcial) {
           return updateDoc(doc(db, 'movimientos', mov.id), {
@@ -21409,7 +24539,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       return facturaHecha;
     } catch (error) {
       console.error('Error al guardar la factura de cuenta corriente', error);
-      await notificarSistema('No se pudo guardar la factura. Revisá la conexión e intentá nuevamente.', {
+      if (reserva) await cerrarReservaFactura(reserva, autorizada?.cae ? { token: 'autorizada', hora: Date.now(), usuario: usuarioActual?.nombre || '', ...autorizada } : null);
+      await notificarSistema(reserva && autorizada?.cae ? `ARCA autorizó la factura N° ${autorizada.numero} (CAE ${autorizada.cae}), pero no se pudo guardar en el sistema. No la vuelvas a emitir: anotá el número.` : !reserva ? 'La factura quedó guardada, pero algo falló al terminar. Fijate en «Facturas» antes de repetirla.' : 'No se pudo guardar la factura. Revisá la conexión e intentá nuevamente.', {
         tipo: 'error',
         titulo: 'Error al facturar'
       });
@@ -21419,6 +24550,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
   const abrirVentaDesdePresupuesto = async (presupuesto = null, opciones = {}) => {
     if (!presupuesto) return;
     if (!opciones?.cajaVerificada && !(await exigirCajaAbierta((abierta) => { if (abierta) abrirVentaDesdePresupuesto(presupuesto, { ...opciones, cajaVerificada: true }); }))) return;
+    const ventaPrevia = opciones?.tipo === 'combo' || opciones?.cajaVerificada ? null : ventaPorPresupuesto.get(presupuesto.id);
+    if (ventaPrevia && !(await confirmarSistema(`Este presupuesto ya se vendió el ${formatearFecha(ventaPrevia.fecha)} (comprobante ${textoSeguroTrim(ventaPrevia.detallesPago?.numeroComprobante, 'sin número')}). Si seguís, se carga otra venta.`, { tipo: 'warning', titulo: 'Presupuesto ya vendido', textoAceptar: 'Vender de nuevo' }))) return;
     const itemsPresupuesto = Array.isArray(presupuesto?.items) ? presupuesto.items : [];
     const items = itemsPresupuesto
       .map((item, index) => {
@@ -21437,6 +24570,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         return {
           ...crearItemPuntoVentaVacio(),
           id: `pv-pres-${presupuesto.id}-${index}-${Date.now()}`,
+          productoId: textoSeguroTrim(productoRelacionado?.id, ''),
+          marca: textoSeguroTrim(productoRelacionado?.marca, ''),
+          iva: textoSeguroTrim(item?.iva, textoSeguroTrim(productoRelacionado?.iva, 'sin_iva')),
+          imagen: textoSeguroTrim(item?.imagen, textoSeguroTrim(productoRelacionado?.imagen, '')),
+          logoMarca: textoSeguroTrim(item?.logoMarca, textoSeguroTrim(productoRelacionado?.logoMarca, '')),
           codigo: textoSeguroTrim(item?.codigo, productoRelacionado?.codigo || ''),
           descripcion: descripcionItem,
           cantidad: String(cantidadItem),
@@ -21483,6 +24621,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       numeroComprobante: obtenerSiguienteNumeroComprobanteVenta('remito_x'),
       numeroComprobanteManual: false,
       metodoPago: 'cuenta_corriente',
+      descuentoGeneral: opciones?.tipo !== 'combo' && Number(presupuesto?.descuentoGeneral) > 0 ? String(presupuesto.descuentoGeneral) : '',
       notas: textoSeguroTrim(presupuesto?.notas, opciones?.tipo === 'combo' ? `Venta desde combo ${textoSeguroTrim(presupuesto?.titulo, 'Combo')}` : `Venta desde presupuesto ${numeroPresupuesto}`),
       items
     });
@@ -21628,11 +24767,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     });
   };
 
-  const eliminarRecargoCliente = async (movRecargo) => {
+  const eliminarRecargoCliente = async (movRecargo, cliente = clienteSeleccionado) => {
     if ((usuarioActual?.rol || '').toLowerCase() !== 'admin') return;
-    if (!clienteSeleccionado || !movRecargo || !esRecargoMoraMovimiento(movRecargo)) return;
+    if (!cliente || !movRecargo || !esRecargoMoraMovimiento(movRecargo)) return;
 
-    const pendienteRecargo = Math.max(0, Number(pendientePorCargoIdSeleccionado[movRecargo.id] ?? movRecargo.monto ?? 0));
+    const pendienteRecargo = Math.max(0, Number((cliente.id === clienteSeleccionado?.id ? pendientePorCargoIdSeleccionado[movRecargo.id] : (calcularEstadoCuentaCliente(cliente).cargosProcesados || []).find((c) => c.id === movRecargo.id)?.pendiente) ?? movRecargo.monto ?? 0));
     const confirmar = await confirmarSistema(
       `Se eliminará esta actualización de ${formatearDinero(Number(movRecargo.monto || 0))}.${pendienteRecargo > 0 ? `\nSe descontará del saldo pendiente ${formatearDinero(pendienteRecargo)}.` : ''}`,
       {
@@ -21644,8 +24783,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     if (!confirmar) return;
 
     await deleteDoc(doc(db, 'movimientos', movRecargo.id));
-    await updateDoc(doc(db, 'clientes', clienteSeleccionado.id), {
-      saldo: Math.max(0, Number(clienteSeleccionado.saldo || 0) - pendienteRecargo)
+    await updateDoc(doc(db, 'clientes', cliente.id), {
+      saldo: Math.max(0, Number(cliente.saldo || 0) - pendienteRecargo)
     });
   };
 
@@ -21925,10 +25064,30 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         ['IVA débito (ventas)', '10,5%', numeroParaPlanilla(r.impuestos.ventas105)],
         ['IVA crédito (compras)', '21%', numeroParaPlanilla(r.impuestos.compras21)],
         ['IVA crédito (compras)', '10,5%', numeroParaPlanilla(r.impuestos.compras105)],
-        ['Saldo de IVA', 'Total', numeroParaPlanilla(r.impuestos.totalVentas - r.impuestos.totalCompras)]
+        ['Ventas exentas', 'Exento', numeroParaPlanilla(r.impuestos.ventasExentas)],
+        ['Compras exentas', 'Exento', numeroParaPlanilla(r.impuestos.comprasExentas)],
+        ['Compras no gravadas', '-', numeroParaPlanilla(r.impuestos.comprasNoGravadas)],
+        ...IMPUESTOS_COMPRA.map(([campo, nombre]) => [`${nombre} (compras)`, '-', numeroParaPlanilla(r.impuestos[campo])]),
+        ['Saldo de IVA (débito − crédito − percepción de IVA)', 'Total', numeroParaPlanilla(r.impuestos.saldoIva)]
       ];
     }
     return [['Sin datos']];
+  };
+
+  // Libro de compras del período: una fila por factura.
+  const COLUMNAS_LIBRO_COMPRAS = [['neto', 'Neto gravado'], ['exento', 'Exento'], ['noGravado', 'No gravado'], ['iva21', 'IVA 21%'], ['iva105', 'IVA 10,5%'], ...IMPUESTOS_COMPRA, ['flete', 'Flete'], ['total', 'Total']];
+  const exportarLibroCompras = () => {
+    const libro = XLSX.utils.book_new();
+    const filas = datosReporte.impuestos.libroCompras;
+    const redondear = (n) => Math.round(Number(n || 0) * 100) / 100;
+    const hoja = XLSX.utils.aoa_to_sheet([
+      ['Fecha', 'Comprobante', 'Proveedor', 'CUIT', ...COLUMNAS_LIBRO_COMPRAS.map(([, nombre]) => nombre)],
+      ...filas.map((x) => [formatearFecha(x.fecha), x.comprobante, x.proveedor, textoSeguroTrim((proveedores || []).find((prov) => normalizarTextoBusqueda(prov?.nombre) === normalizarTextoBusqueda(x.proveedor))?.cuit, ''), ...COLUMNAS_LIBRO_COMPRAS.map(([campo]) => redondear(x[campo]))]),
+      ['Total', '', '', '', ...COLUMNAS_LIBRO_COMPRAS.map(([campo]) => redondear(filas.reduce((acc, x) => acc + x[campo], 0)))]
+    ]);
+    hoja['!cols'] = [12, 28, 34, 16, ...COLUMNAS_LIBRO_COMPRAS.map(() => 18)].map((wch) => ({ wch }));
+    XLSX.utils.book_append_sheet(libro, hoja, 'Compras');
+    descargarArchivoTemporal(new File([XLSX.write(libro, { bookType: 'xlsx', type: 'array' })], `Libro de compras ${obtenerFechaInputLocal()}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   };
 
   const exportarReporteCsv = async () => {
@@ -21991,9 +25150,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       nota: reporteInventario.sinCosto > 0 ? `${reporteInventario.sinCosto} producto(s) con stock no tienen costo cargado: el capital real es mayor.` : ''
     };
     if (tipo === 'impuestos') return {
-      kpis: [['IVA ventas', r.impuestos.totalVentas, 'Débito fiscal'], ['IVA compras', r.impuestos.totalCompras, 'Crédito fiscal'], [r.impuestos.totalVentas >= r.impuestos.totalCompras ? 'IVA a pagar' : 'IVA a favor', Math.abs(r.impuestos.totalVentas - r.impuestos.totalCompras), 'Estimado']],
+      kpis: [['IVA ventas', r.impuestos.totalVentas, 'Débito fiscal'], ['IVA compras', r.impuestos.totalCompras, 'Crédito fiscal'], ['Percepción de IVA', r.impuestos.percepcionIva, 'Pago a cuenta'], [r.impuestos.saldoIva >= 0 ? 'IVA a pagar' : 'IVA a favor', Math.abs(r.impuestos.saldoIva), 'Estimado']],
       barras: { titulo: 'IVA de ventas y de compras', filas: [fila('Ventas (débito)', r.impuestos.totalVentas), fila('Compras (crédito)', r.impuestos.totalCompras)] },
-      nota: [r.impuestos.comprasExcluidas > 0 ? `${r.impuestos.comprasExcluidas} compra(s) quedaron afuera por no estar recibidas o no tener número o fecha de comprobante (${formatearDinero(r.impuestos.comprasExcluidasMonto)} de IVA).` : '', r.impuestos.ventasSinAlicuotaGuardada > 0 ? `${r.impuestos.ventasSinAlicuotaGuardada} ítem(s) vendidos no tenían alícuota guardada: se usó la del producto.` : '', 'Es una estimación para control interno.'].filter(Boolean).join(' ')
+      nota: [r.impuestos.comprasExcluidas > 0 ? `${r.impuestos.comprasExcluidas} compra(s) quedaron afuera por no estar recibidas o no tener número de comprobante (${formatearDinero(r.impuestos.comprasExcluidasMonto)} de IVA).` : '', r.impuestos.ventasSinAlicuotaGuardada > 0 ? `${r.impuestos.ventasSinAlicuotaGuardada} ítem(s) vendidos no tenían alícuota guardada: se usó la del producto.` : '', 'Es una estimación para control interno.'].filter(Boolean).join(' ')
     };
     return { kpis: [] };
   };
@@ -22419,7 +25578,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         formatearCantidad(cantidad),
         textoSeguroTrim(item?.unidad, 'unid'),
         formatearDinero(precio),
-        ivaItem === 'sin_iva' ? '-' : `${ivaItem}%`,
+        ivaItem === 'sin_iva' ? '-' : esIvaExento(ivaItem) ? 'Exento' : `${ivaItem.replace('.', ',')}%`,
         descuento > 0 ? `${formatearCantidad(descuento)}%` : '-',
         formatearDinero(subtotal)
       ];
@@ -22651,6 +25810,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
   };
 
   const limpiarEditorCombo = () => {
+    setComboItemsSinProducto([]);
     setComboEditandoId(null);
     setComboTitulo('Combo Especial');
     setComboAclaraciones('');
@@ -22739,7 +25899,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     unidad: p.unidad || 'unid',
     cantidad: parseNumeroBasico(p.cantidadCombo) || 1,
     precio: parseNumeroPresupuesto(p.precioCombo),
-    costoBase: obtenerCostoProductoRealPesos(p),
+    costoBase: p.sinProducto ? parseNumeroBasico(p.costoBase) : obtenerCostoProductoRealPesos(p),
+    iva: textoSeguroTrim(p.iva, 'sin_iva'),
     imagen: p.imagen || '',
     logoMarca: p.logoMarca || ''
   }));
@@ -22812,7 +25973,6 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         });
       }
       limpiarEditorCombo();
-      setBusquedaCombosGuardados('');
       setComboEditorActivo(false);
       if (typeof window !== 'undefined') {
         requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
@@ -22832,36 +25992,22 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }
   };
 
-  const abrirComboGuardadoEnEditor = (combo) => {
+  const cargarComboEnEditor = (combo, { copia = false } = {}) => {
     if (!combo) return;
-    const items = Array.isArray(combo.items) ? combo.items : [];
-    const precios = {};
-    const cantidades = {};
-    const ids = [];
-    items.forEach((item) => {
-      if (item?.id) {
-        ids.push(item.id);
-        precios[item.id] = item?.precio ?? '';
-        cantidades[item.id] = item?.cantidad ?? 1;
-      }
-    });
-    const faltantes = items.filter((item) => item?.id && !productos.some((p) => p.id === item.id));
-    if (faltantes.length > 0) {
-      notificarSistema(`${faltantes.length} producto(s) de este combo ya no existen en el inventario y no se pueden editar: ${faltantes.slice(0, 3).map((item) => item.descripcion || item.codigo || 'sin nombre').join(', ')}${faltantes.length > 3 ? '…' : ''}. Si guardás el combo se van a quitar.`, {
-        tipo: 'warning',
-        titulo: 'Productos no disponibles'
-      });
-    }
-    setComboEditandoId(combo.id || null);
-    setComboTitulo(combo.titulo || 'Combo Especial');
+    // Lo que ya no está en el inventario se conserva tal como se guardó.
+    const items = (Array.isArray(combo.items) ? combo.items : []).map((item, i) => ({ ...item, id: item?.id || `item-${i}` }));
+    setComboItemsSinProducto(items.filter((item) => !productos.some((p) => p.id === item.id)));
+    setComboEditandoId(copia ? null : combo.id || null);
+    setComboTitulo(copia ? `${combo.titulo || 'Combo Especial'} (copia)` : combo.titulo || 'Combo Especial');
     setComboAclaraciones(combo.aclaraciones || '');
     setComboMostrarPrecioItem(combo.mostrarPrecioPorItem !== false);
     setComboMostrarLogoMarca(combo.mostrarLogoMarca !== false);
-    setComboSeleccionIds(ids);
-    setComboPrecios(precios);
-    setComboCantidades(cantidades);
+    setComboSeleccionIds(items.map((item) => item.id));
+    setComboPrecios(Object.fromEntries(items.map((item) => [item.id, item.precio ?? ''])));
+    setComboCantidades(Object.fromEntries(items.map((item) => [item.id, item.cantidad ?? 1])));
     setComboEditorActivo(true);
   };
+  const abrirComboGuardadoEnEditor = (combo) => cargarComboEnEditor(combo);
 
   const abrirComboGuardadoParaPdf = (combo) => {
     if (!combo) return;
@@ -22890,63 +26036,24 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     setModalActivo('imprimir_combo');
   };
 
-  const duplicarCombo = (combo) => {
-    if (!combo) return;
-    const items = Array.isArray(combo.items) ? combo.items : [];
-    const ids = [];
-    const precios = {};
-    const cantidades = {};
-    items.forEach((item) => {
-      if (!item?.id) return;
-      ids.push(item.id);
-      precios[item.id] = item?.precio ?? '';
-      cantidades[item.id] = item?.cantidad ?? 1;
-    });
-    setComboEditandoId(null);
-    setComboTitulo(`${combo.titulo || 'Combo Especial'} (Copia)`);
-    setComboAclaraciones(combo.aclaraciones || '');
-    setComboMostrarPrecioItem(combo.mostrarPrecioPorItem !== false);
-    setComboMostrarLogoMarca(combo.mostrarLogoMarca !== false);
-    setComboSeleccionIds(ids);
-    setComboPrecios(precios);
-    setComboCantidades(cantidades);
-    setComboEditorActivo(true);
-  };
+  const duplicarCombo = (combo) => cargarComboEnEditor(combo, { copia: true });
 
   const eliminarCombo = async (comboId) => {
-    if (!comboId) return;
+    if (!comboId || !usuarioTieneRolAdministrador(usuarioActual)) return;
     const confirmar = await confirmarSistema('¿Seguro que deseas eliminar este combo guardado?', {
       tipo: 'danger',
       titulo: 'Eliminar combo',
       textoAceptar: 'Sí, eliminar'
     });
     if (!confirmar) return;
-    await deleteDoc(doc(db, 'combos', comboId));
+    try {
+      await deleteDoc(doc(db, 'combos', comboId));
+    } catch (error) {
+      console.error('No se pudo eliminar el combo', error);
+      await notificarSistema('No se pudo eliminar. Revisá la conexión e intentá de nuevo.', { tipo: 'error', titulo: 'Combos' });
+      return;
+    }
     if (comboEditandoId === comboId) limpiarEditorCombo();
-  };
-
-  const mostrarDetalleModoPrecioCombo = async (combo) => {
-    const porItem = combo?.mostrarPrecioPorItem !== false;
-    await notificarSistema(
-      porItem
-        ? 'Este combo está configurado para mostrar precio unitario y subtotal por ítem en el PDF.'
-        : 'Este combo está configurado para ocultar precios unitarios y mostrar únicamente el total final en el PDF.',
-      {
-        tipo: 'info',
-        titulo: 'Detalle de modo de precio'
-      }
-    );
-  };
-
-  const mostrarDetalleGananciaCombo = async (combo) => {
-    const resumenGanancia = resumenGananciaCombosMap[combo?.id] || { ganancia: 0, margen: 0 };
-    await notificarSistema(
-      `Ganancia estimada: ${formatearDinero(resumenGanancia.ganancia)}\nMargen estimado: ${resumenGanancia.margen.toFixed(1)}%`,
-      {
-        tipo: 'info',
-        titulo: 'Detalle de ganancia estimada'
-      }
-    );
   };
 
   // --- MANEJADORES DE INVENTARIO ---
@@ -24384,9 +27491,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       return;
     }
     const proveedorDoc = (proveedores || []).find((prov) => normalizarTextoBusqueda(prov?.nombre) === normalizarTextoBusqueda(proveedor));
-    const fechaPago = formPagoProveedor.fecha
-      ? new Date(`${formPagoProveedor.fecha}T12:00:00`).toISOString()
-      : new Date().toISOString();
+    // Con la hora real: antes quedaba a las 12:00 y, si la caja se había abierto
+    // después del mediodía, el pago en efectivo no se descontaba del turno.
+    const fechaPago = combinarFechaInputConHoraReferenciaISO(formPagoProveedor.fecha, pagoProveedorAEditar?.fecha || new Date());
     const tipoElegido = textoSeguroTrim(formPagoProveedor?.tipoAplicacion, 'general');
     const esAnticipo = tipoElegido === 'anticipo';
     const anticipoYaVinculado = esAnticipo && Boolean(pagoProveedorAEditar?.anticipoVinculado);
@@ -24512,10 +27619,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       setSobrantePagoProveedorDetectado(0);
       setConfirmarSaldoFavorPagoProveedor(false);
       setModalActivo(null);
-      await notificarSistema(esAnticipo ? 'Anticipo registrado en caja como gasto. Quedó disponible para vincularlo a la próxima compra de este proveedor.' : 'Pago registrado y distribuido en la cuenta del proveedor.', {
+      if (!MODO_MOVIL) await notificarSistema(esAnticipo ? 'Anticipo registrado en caja como gasto. Quedó disponible para vincularlo a la próxima compra de este proveedor.' : 'Pago registrado y distribuido en la cuenta del proveedor.', {
         tipo: 'success',
         titulo: 'Pago guardado'
       });
+      return { id: pagoId, ...payloadPagoProveedor };
     } catch (error) {
       console.error('No se pudo guardar el pago a proveedor.', error);
       await notificarSistema(`No se pudo guardar el pago. ${textoSeguroTrim(error?.message, 'Revisá la conexión e intentá nuevamente.')}`, {
@@ -24652,7 +27760,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     await sincronizarMovimientoPagoProveedor({ pagoId: pago.id, eliminar: true });
   };
 
-  const imprimirCuentaProveedor = async (proveedor = null) => {
+  const imprimirCuentaProveedor = async (proveedor = null, { soloArchivo = false } = {}) => {
     const prov = proveedor || proveedorCuentaSeleccionado;
     const nombreProveedor = textoSeguroTrim(prov?.nombre || prov, '');
     if (!nombreProveedor) return;
@@ -25169,7 +28277,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
 
     const nombreArchivoCuentaProveedor = `cuenta_proveedor_${normalizarTextoArchivo(nombreProveedor)}_${obtenerFechaInputLocal()}.pdf`;
     const blobCuentaProveedor = docPdf.output('blob');
-    descargarArchivoTemporal(new File([blobCuentaProveedor], nombreArchivoCuentaProveedor, { type: 'application/pdf' }));
+    const archivoCuentaProveedor = new File([blobCuentaProveedor], nombreArchivoCuentaProveedor, { type: 'application/pdf' });
+    if (soloArchivo) return archivoCuentaProveedor;
+    descargarArchivoTemporal(archivoCuentaProveedor);
   };
 
   const calcularRutaProveedor = async () => {
@@ -25889,6 +28999,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       return sincronizarCostoNetoFormularioProducto({ ...prev, proveedoresCostos: nuevos });
     });
     setProveedorProductoEditor(null);
+    return true;
   };
 
   const eliminarCostoProveedorProducto = (idOrIndex = '') => {
@@ -26553,6 +29664,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         } : {})
       };
 
+      // Si el stock no se tocó no se manda: mientras se editaba pudo haber una venta.
+      if (productoAEditar && !stockFueControlado && !esProductoCompuesto) delete data.cantidad;
       const payloadProducto = limpiarDatoFirestore(data);
       let productoGuardadoId = productoAEditar?.id || '';
       if (productoAEditar) {
@@ -28148,7 +31261,7 @@ function obtenerCategoriaProducto(producto) {
     if (fila) return { fila, codigo: textoSeguroTrim(fila[columnaCodigo], ''), producto: porCodigo.get(clave(fila)) };
     return { fila: filas.find(conPrecio) || null, codigo: '', producto: null };
   };
-  const textoIva = (iva = '') => ({ 21: '21%', 10.5: '10,5%', sin_iva: 'Sin IVA' }[String(iva)] || '');
+  const textoIva = (iva = '') => ({ 21: '21%', 10.5: '10,5%', sin_iva: 'Sin IVA', exento: 'Exento' }[String(iva)] || '');
 
   // Productos de la lista que se compran por rollo o paquete y, comparando con el
   // costo que ya tienen, si el precio parece ser por el rollo o por el metro.
@@ -28581,7 +31694,7 @@ function obtenerCategoriaProducto(producto) {
         // IVA normalizado a los valores del sistema ('21', '10.5', 'sin_iva');
         // antes se guardaba el texto tal cual («21%», «IVA 10,5») en el producto.
         const ivaTexto = normalizarTextoBusqueda(ivaRaw);
-        const ivaNormalizado = !ivaRaw ? '' : (ivaTexto.includes('10') ? '10.5' : (ivaTexto.includes('21') ? '21' : (/exent|sin|no grav|^0([.,]0+)?\s*%?$/.test(ivaTexto) ? 'sin_iva' : '')));
+        const ivaNormalizado = !ivaRaw ? '' : (ivaTexto.includes('10') ? '10.5' : (ivaTexto.includes('21') ? '21' : (/exent/.test(ivaTexto) ? 'exento' : /sin|no grav|^0([.,]0+)?\s*%?$/.test(ivaTexto) ? 'sin_iva' : '')));
         const iva = ivaNormalizado || (producto?.iva || '21');
         // Un precio en 0 o vacío no borra el costo que ya tenía el producto.
         const costoValido = costoArchivo !== null && costoArchivo > 0;
@@ -29326,6 +32439,7 @@ function obtenerCategoriaProducto(producto) {
       productoId: textoSeguroTrim(item?.productoId, ''),
       codigo: textoSeguroTrim(item?.codigo, ''),
       descripcion: textoSeguroTrim(item?.descripcion, ''),
+      iva: textoSeguroTrim(item?.iva, ''),
       unidad: textoSeguroTrim(item?.unidad, 'unid'),
       cantidad: parseNumeroPresupuesto(item?.cantidad) || 1,
       precio: Math.max(0, parseNumeroPresupuesto(item?.precio)),
@@ -29616,7 +32730,7 @@ function obtenerCategoriaProducto(producto) {
       const resumen = calcularResumenPresupuesto(itemsNormalizados, formPresupuesto.descuentoGeneral);
       const numeroPresupuesto = formPresupuesto.id
         ? (parseEnteroPresupuesto(formPresupuesto.numero) || parseEnteroPresupuesto(presupuestos.find((p) => p.id === formPresupuesto.id)?.numero) || obtenerSiguienteNumeroPresupuesto())
-        : obtenerSiguienteNumeroPresupuesto();
+        : Number(await reservarNumeroComprobanteVenta('presupuesto', obtenerSiguienteNumeroPresupuesto()));
 
       let cId = clienteIdValidado;
       let cNombre = clienteNombreValidado;
@@ -29659,7 +32773,7 @@ function obtenerCategoriaProducto(producto) {
         costoTotalEstimado: resumenGananciaPresupuestoActual.costoTotalConFlete,
         gananciaEstimada: resumenGananciaPresupuestoActual.ganancia,
         total: resumen.total, estado: formPresupuesto.estado, notas: formPresupuesto.notas,
-        fecha: formPresupuesto.id ? formPresupuesto.fecha : new Date().toISOString(), usuario: usuarioActual.nombre
+        fecha: formPresupuesto.id ? formPresupuesto.fecha : new Date().toISOString(), usuario: formPresupuesto.id ? textoSeguroTrim(formPresupuesto.usuario, usuarioActual.nombre) : usuarioActual.nombre
       };
 
       let presupuestoGuardadoId = formPresupuesto.id || '';
@@ -29717,13 +32831,16 @@ function obtenerCategoriaProducto(producto) {
       whatsapp = cliente.whatsapp || whatsapp;
     }
 
-    const resumen = calcularResumenPresupuesto(items, 0);
+    const descuentoPresupuesto = Math.min(100, Math.max(0, parseNumeroBasico(formPuntoVenta.descuentoGeneral) || 0));
+    const resumen = calcularResumenPresupuesto(items, descuentoPresupuesto);
+    const gananciaPresupuesto = calcularResumenGananciaPresupuesto(items, descuentoPresupuesto);
+    const numeroNuevo = Number(await reservarNumeroComprobanteVenta('presupuesto', obtenerSiguienteNumeroPresupuesto()));
     const presupuesto = limpiarDatoFirestore({
       clienteId, clienteNombre, whatsapp, items,
       empresaNombre: textoSeguroTrim(configuracion?.nombre, NOMBRE_EMPRESA_FALLBACK),
       empresaLogo: textoSeguroTrim(logoEmpresaRender, textoSeguroTrim(configuracion?.logo, '')),
-      descuentoGeneral: 0, numero: obtenerSiguienteNumeroPresupuesto(),
-      aplicaFleteCosto: false, fletePorcentaje: 0, fleteMontoEstimado: 0, costoTotalEstimado: 0, gananciaEstimada: 0,
+      descuentoGeneral: descuentoPresupuesto, numero: numeroNuevo,
+      aplicaFleteCosto: false, fletePorcentaje: 0, fleteMontoEstimado: 0, costoTotalEstimado: gananciaPresupuesto.costoTotalConFlete, gananciaEstimada: gananciaPresupuesto.ganancia,
       total: resumen.total, estado: 'borrador', notas: textoSeguroTrim(formPuntoVenta.notas, ''), fecha: new Date().toISOString(), usuario: usuarioActual.nombre
     });
     try {
@@ -29792,11 +32909,13 @@ function obtenerCategoriaProducto(producto) {
         return;
       }
     }
+    // Volver a tocar «Tarjeta» abre lo elegido, no lo borra.
+    if (metodo === 'tarjeta_credito' && !MODO_MOVIL && ['tarjeta', 'tarjeta_credito', 'tarjeta_debito'].includes(normalizarMetodoPago(formPuntoVenta.metodoPago))) { setTarjetaVentaAbierta(true); return; }
     guardandoPuntoVentaRef.current = false;
     setCierrePantallaClientePuntoVenta(null);
     setPagoPendientePuntoVenta(null);
     setEfectivoRecibidoPuntoVenta('');
-    setFormPuntoVenta((prev) => ({ ...prev, metodoPago: metodo, tarjetaPlanId: '', tarjetaManual: '', cheque: metodo === 'cheque' ? (prev.cheque || crearChequeVentaVacio()) : null }));
+    setFormPuntoVenta((prev) => ({ ...prev, metodoPago: metodo, tarjetaPlanId: '', tarjetaManual: '', tarjetaManualCuotas: '', tarjetaManualRecargo: '', tarjetaCupon: '', cheque: metodo === 'cheque' ? (prev.cheque || crearChequeVentaVacio()) : null }));
     setChequeVentaAbierto(metodo === 'cheque');
     setTarjetaVentaAbierta(metodo === 'tarjeta_credito' || metodo === 'tarjeta_debito');
     refrescarPantallaClientePuntoVentaPronto();
@@ -29844,6 +32963,62 @@ function obtenerCategoriaProducto(producto) {
     setModalActivo('nuevo_presupuesto');
   };
 
+  const verPresupuesto = (p) => { setPresupuestoSeleccionado(p); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); };
+  const nuevoPresupuestoCon = (datos = {}) => {
+    setPresupuestoSeleccionado(null);
+    setFormPresupuesto({ ...crearFormularioPresupuestoVacio(), ...datos });
+    setModalActivo('nuevo_presupuesto');
+  };
+  const duplicarPresupuesto = (p) => {
+    const cliente = (clientes || []).find((c) => c.id === p.clienteId);
+    nuevoPresupuestoCon({ clienteId: cliente?.id || '', clienteNombre: cliente?.nombre || '', busquedaCliente: cliente?.nombre || '', whatsapp: cliente?.whatsapp || '', notas: p.notas || '', descuentoGeneral: p.descuentoGeneral || '', aplicaFleteCosto: Boolean(p.aplicaFleteCosto), fletePorcentaje: p.fletePorcentaje ?? '', items: (p.items || []).map((item, i) => ({ ...item, id: `${Date.now()}-${i}`, descuento: item?.descuento ?? 0 })) });
+  };
+  const comboAPresupuesto = (combo) => nuevoPresupuestoCon({
+    notas: textoSeguroTrim(combo?.aclaraciones, ''),
+    items: (combo?.items || []).map((item, i) => {
+      const producto = (productos || []).find((p) => p.id === item.id);
+      return { ...(producto ? construirDatosItemDesdeProducto(producto) : { codigo: item.codigo || '', descripcion: item.descripcion || '', unidad: item.unidad || 'unid', costoBase: item.costoBase || '', imagen: item.imagen || '', logoMarca: item.logoMarca || '' }), id: `${Date.now()}-${i}`, precio: item.precio, cantidad: item.cantidad || 1, descuento: 0 };
+    })
+  });
+  const cuentaClientePresupuesto = (p) => {
+    const cliente = (clientes || []).find((c) => c.id === p?.clienteId) || (clientes || []).find((c) => normalizarTextoBusqueda(c?.nombre || '') === normalizarTextoBusqueda(p?.clienteNombre || ''));
+    if (cliente) abrirDetalleCliente(cliente);
+    else notificarSistema('No encontramos la cuenta de este cliente.', { tipo: 'warning', titulo: 'Cliente no disponible' });
+  };
+  const exportarPresupuestos = (tipo, { periodo, filas }) => ejecutarConCarga(tipo === 'pdf' ? 'Generando PDF…' : 'Generando Excel…', async () => {
+    try {
+      const nombre = `Presupuestos ${obtenerFechaInputLocal()}`;
+      const total = Math.round(filas.reduce((acc, x) => acc + x.total, 0) * 100) / 100;
+      if (tipo === 'excel') {
+        const libro = XLSX.utils.book_new();
+        const hoja = XLSX.utils.aoa_to_sheet([['Número', 'Fecha', 'Cliente', 'Productos', 'Hecho por', 'Estado', 'Total'], ...filas.map((x) => [x.numero, formatearFecha(x.fecha), x.cliente, x.items, x.usuario, x.estado, Math.round(x.total * 100) / 100]), ['Total', '', '', '', '', '', total]]);
+        hoja['!cols'] = [14, 12, 40, 11, 20, 16, 16].map((wch) => ({ wch }));
+        XLSX.utils.book_append_sheet(libro, hoja, 'Presupuestos');
+        descargarArchivoTemporal(new File([XLSX.write(libro, { bookType: 'xlsx', type: 'array' })], `${nombre}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        return;
+      }
+      const docPdf = crearPdfA4('portrait', { titulo: 'Presupuestos' });
+      const ahora = new Date();
+      dibujarEncabezadoDocumentoApp(docPdf, { tipo: 'Presupuestos', numero: periodo, lineasDoc: [`Emitido: ${formatearFecha(ahora)} ${formatearHora(ahora)}`] });
+      autoTable(docPdf, {
+        startY: 46,
+        head: [['Número', 'Fecha', 'Cliente', 'Hecho por', 'Estado', 'Total']],
+        body: filas.map((x) => [x.numero, formatearFecha(x.fecha), x.cliente, x.usuario || '-', x.estado, formatearDinero(x.total)]),
+        foot: [[`${filas.length} ${filas.length === 1 ? 'presupuesto' : 'presupuestos'}`, '', '', '', '', formatearDinero(total)]],
+        showFoot: 'lastPage',
+        margin: { left: 14, right: 14 },
+        rowPageBreak: 'avoid',
+        styles: { fontSize: 8.5, cellPadding: 1.6 },
+        columnStyles: { 5: { halign: 'right' } },
+        didParseCell: (celda) => { if (celda.section !== 'body' && celda.column.index === 5) celda.cell.styles.halign = 'right'; }
+      });
+      guardarPdfConPreview(docPdf, `${nombre}.pdf`);
+    } catch (error) {
+      console.error('No se pudo exportar el listado de presupuestos', error);
+      await notificarSistema('No se pudo generar el archivo.', { tipo: 'error', titulo: 'Presupuestos' });
+    }
+  });
+
   const abrirPdfPresupuesto = (presupuesto) => {
     if (!presupuesto) return;
     setPresupuestoSeleccionado(presupuesto);
@@ -29860,15 +33035,26 @@ function obtenerCategoriaProducto(producto) {
   };
 
   const eliminarPresupuesto = async (id) => {
-    const confirmar = await confirmarSistema('¿Seguro que deseas eliminar este presupuesto permanentemente?', {
+    if (!usuarioTieneRolAdministrador(usuarioActual)) return;
+    const actual = (presupuestos || []).find((p) => p.id === id);
+    const venta = ventaPorPresupuesto.get(id);
+    const aviso = venta ? ` Ya se vendió (comprobante ${textoSeguroTrim(venta.detallesPago?.numeroComprobante, 'sin número')}): la venta no se borra.` : actual?.entregaRemitoR ? ' Tiene entregas con Remito R: los remitos no se borran, pero se pierde el control de lo que falta entregar.' : '';
+    const confirmar = await confirmarSistema(`Se elimina el presupuesto ${obtenerNumeroPresupuestoTexto(actual)} de ${textoSeguroTrim(actual?.clienteNombre, 'sin cliente')}.${aviso} No se puede deshacer.`, {
       tipo: 'danger',
       titulo: 'Eliminar presupuesto',
       textoAceptar: 'Sí, eliminar'
     });
     if (!confirmar) return;
-    await deleteDoc(doc(db, 'presupuestos', id));
+    try {
+      await deleteDoc(doc(db, 'presupuestos', id));
+    } catch (error) {
+      console.error('No se pudo eliminar el presupuesto', error);
+      await notificarSistema('No se pudo eliminar. Revisá la conexión e intentá de nuevo.', { tipo: 'error', titulo: 'Presupuestos' });
+      return;
+    }
     setModalActivo(null);
     setPresupuestoSeleccionado(null);
+    return true;
   };
 
   const normalizarTextoArchivo = (texto = '') =>
@@ -30063,7 +33249,10 @@ function obtenerCategoriaProducto(producto) {
       const codigo = relacionado?.codigo || relacionado?.codigoInterno || fila.codigo || codigoNuevo();
       codigosUsados.add(normalizarCodigoParaComparar(codigo));
       const tasaIva = fila.iva !== '' && fila.iva !== undefined ? Number(fila.iva) : (Number(relacionado?.iva) || 21);
-      const { valor: valorCosto, ivaItem, columna } = costoSegunColumnaImportada(fila, tasaIva);
+      const importado = costoSegunColumnaImportada(fila, tasaIva);
+      const { valor: valorCosto, columna } = importado;
+      // Sin IVA en el Excel manda el del producto: exento o sin IVA no pasan a 21%.
+      const ivaItem = (fila.iva === '' || fila.iva === undefined) && relacionado ? alicuotaItemNuevoCompra(relacionado) : importado.ivaItem;
       if (columna === 'sin_iva') columnasSinIva += 1;
       if (columna === 'con_iva') columnasConIva += 1;
       const costoFinal = valorCosto === null || valorCosto === undefined ? '' : String(Math.round(Number(valorCosto) * 10000) / 10000);
@@ -30280,7 +33469,7 @@ function obtenerCategoriaProducto(producto) {
     setPedidoCompraAjusteMonto('');
     setPedidoCompraIva21('');
     setPedidoCompraIva105('');
-    setPedidoCompraIngresosBrutos('');
+    setImpuestosCompra({});
     setPedidoCompraFlete('');
     setModalActivo('pedido_compra');
   };
@@ -30319,7 +33508,7 @@ function obtenerCategoriaProducto(producto) {
     setPedidoCompraAjusteMonto('');
     setPedidoCompraIva21('');
     setPedidoCompraIva105('');
-    setPedidoCompraIngresosBrutos('');
+    setImpuestosCompra({});
     setPedidoCompraFlete('');
     setModalActivo('pedido_compra');
   };
@@ -30364,7 +33553,7 @@ function obtenerCategoriaProducto(producto) {
     };
     setPedidoCompraIva21(pedido?.ivaManual21 ? formatearIvaGuardado(pedido?.iva21) : '');
     setPedidoCompraIva105(pedido?.ivaManual105 ? formatearIvaGuardado(pedido?.iva105) : '');
-    setPedidoCompraIngresosBrutos(pedido?.ingresosBrutos ?? '');
+    setImpuestosCompra(Object.fromEntries(Object.entries(leerImpuestosCompra(pedido)).map(([campo, n]) => [campo, n > 0 ? String(n) : ''])));
     setPedidoCompraFlete(pedido?.flete ?? '');
     setIncluirImagenPedidoCompraPdf(Boolean(pedido?.incluirImagenes));
     setMostrarPrecioUnitarioPedidoCompraPdf(pedido?.mostrarPrecioUnitario !== false);
@@ -30446,7 +33635,7 @@ function obtenerCategoriaProducto(producto) {
     setPedidoCompraAjusteMonto('');
     setPedidoCompraIva21('');
     setPedidoCompraIva105('');
-    setPedidoCompraIngresosBrutos('');
+    setImpuestosCompra({});
     setPedidoCompraFlete('');
     setPedidoOrigenRecepcion(pedido);
     setModalActivo('pedido_compra');
@@ -30935,6 +34124,7 @@ function obtenerCategoriaProducto(producto) {
       const producto = item?.productoId ? (productos || []).find((p) => p.id === item.productoId) : null;
       const ivaProducto = String(producto?.iva ?? '');
       if (ivaProducto === 'sin_iva' || ivaProducto === '0') return item;
+      if (esIvaExento(ivaProducto)) return normalizarItemPedidoCompra({ ...item, iva: 'exento' });
       return normalizarItemPedidoCompra({ ...item, iva: ivaProducto === '10.5' ? '10.5' : '21' });
     }));
   };
@@ -30945,6 +34135,7 @@ function obtenerCategoriaProducto(producto) {
     if (compraDirectaActiva && modoIvaCompra === 'sin_iva') return '';
     const iva = String(producto?.iva ?? '');
     if (iva === 'sin_iva' || iva === '0') return '';
+    if (esIvaExento(iva)) return 'exento';
     return iva === '10.5' ? '10.5' : '21';
   };
 
@@ -31056,7 +34247,7 @@ function obtenerCategoriaProducto(producto) {
     setGananciaNuevosParaTodos('');
     // Se pasa el mapa recién confirmado: el estado todavía no se actualizó en
     // esta pasada y, sin esto, el cuadro de ganancia volvía a aparecer.
-    guardarPedidoCompra({ gananciaMapa: mapa });
+    return guardarPedidoCompra({ gananciaMapa: mapa });
   };
 
   // Cada ítem se marca según la forma de IVA de la compra:
@@ -31112,7 +34303,7 @@ function obtenerCategoriaProducto(producto) {
     guardandoPedidoCompraRef.current = true;
     setGuardandoPedidoCompra(true);
     try {
-      await guardarPedidoCompraInterno(opciones);
+      return await guardarPedidoCompraInterno(opciones);
     } finally {
       guardandoPedidoCompraRef.current = false;
       setGuardandoPedidoCompra(false);
@@ -31155,6 +34346,19 @@ function obtenerCategoriaProducto(producto) {
         titulo: 'Más de un proveedor'
       });
       return;
+    }
+    if (compraDirectaActiva && !opciones?.confirmarPrecios && !opciones?.gananciaMapa) {
+      const fiscal = leerCompraFiscal({ tipoComprobanteProveedor: compraDirectaTipoComprobante, numeroComprobanteProveedor: compraDirectaNumeroComprobante });
+      const soloDigitos = (texto) => String(texto || '').split(/[-\s]+/).map((parte) => parte.replace(/\D/g, '').replace(/^0+/, '')).filter(Boolean).join('-');
+      const numero = soloDigitos(fiscal.numero);
+      const repetida = numero && (pedidosCompra || []).find((p) => {
+        if (p.id === pedidoCompraEditandoId) return false;
+        const otra = leerCompraFiscal(p);
+        return normalizarTextoBusqueda(otra.proveedor) === normalizarTextoBusqueda(proveedorPrincipalCompra) && normalizarTextoBusqueda(otra.tipo) === normalizarTextoBusqueda(fiscal.tipo) && soloDigitos(otra.numero) === numero;
+      });
+      if (repetida && !(await confirmarSistema(`${[fiscal.tipo, fiscal.numero].filter(Boolean).join(' ')} de ${proveedorPrincipalCompra} ya está cargada en la compra PC-${textoSeguroTrim(repetida.numero, '')} del ${formatearFecha(repetida.fechaPedido || repetida.fechaCreacion)}. Si la cargás otra vez, se duplican la deuda y el stock.`, { tipo: 'warning', titulo: 'Comprobante repetido', textoAceptar: 'Cargar igual' }))) return;
+      if (fiscal.signo < 0 && !(await confirmarSistema('Desde esta ventana, una nota de crédito suma mercadería y deuda igual que una factura. En el reporte de impuestos sí resta. ¿La cargás así?', { tipo: 'warning', titulo: 'Nota de crédito', textoAceptar: 'Cargar así' }))) return;
+      if (fiscal.daCredito && !numero && !(await confirmarSistema('Es una factura A y no tiene número. Sin el número, el IVA y las percepciones no entran en el reporte de impuestos.', { tipo: 'warning', titulo: 'Falta el número', textoAceptar: 'Registrar sin número', textoCancelar: 'Completar' }))) return;
     }
     // Corrección de una compra ya recibida: primero se resuelven las dudas y
     // recién después se escribe. Al volver de «Revisar precios» no se repiten.
@@ -31244,14 +34448,14 @@ function obtenerCategoriaProducto(producto) {
     const iva105 = compraDirectaActiva
       ? obtenerIvaCompraDirecta(filas, '10.5')
       : (pedidoCompraEditandoId ? Math.max(0, parseNumeroBasico(pedidoCompraIva105)) : 0);
-    const ingresosBrutos = Math.max(0, parseNumeroConSigno(pedidoCompraIngresosBrutos));
+    const impuestosFactura = leerImpuestosCompra(impuestosCompra);
     // El flete se conserva informado para el cálculo posterior del precio
     // final, pero no forma parte del importe de una compra directa/remito.
     const flete = Math.max(0, parseNumeroConSigno(pedidoCompraFlete));
     // El subtotal de cada ítem ya está sin IVA (se descuenta por ítem si
     // corresponde), así que el IVA siempre se suma aparte para el total.
     const ivaSeSumaAlTotal = compraDirectaActiva;
-    const totalEstimado = Math.max(0, subtotalBase + (ivaSeSumaAlTotal ? iva21 + iva105 : 0) + ingresosBrutos + flete + ajusteMonto);
+    const totalEstimado = Math.round(Math.max(0, subtotalBase + (ivaSeSumaAlTotal ? iva21 + iva105 : 0) + sumarImpuestosCompra(impuestosFactura) + flete + ajusteMonto) * 100) / 100;
     // Los productos nuevos (ítems "+ Manual") se crean ya con la cantidad
     // comprada como stock: después no se los puede encontrar en el listado
     // local de productos (todavía no llegó la actualización de Firestore), así
@@ -31405,14 +34609,15 @@ function obtenerCategoriaProducto(producto) {
       descuentoPorcentaje,
       descuentoMonto,
       ajusteMonto,
-      iva21,
-      iva105,
+      iva21: Math.round(iva21 * 100) / 100,
+      iva105: Math.round(iva105 * 100) / 100,
       ...(compraDirectaActiva ? { modoIvaCompra } : {}),
       ivaManual21: textoSeguroTrim(pedidoCompraIva21, '') !== '',
       ivaManual105: textoSeguroTrim(pedidoCompraIva105, '') !== '',
       preciosSinIva: Boolean(ivaSeSumaAlTotal),
       ivaIncluidoEnTotal: Boolean(ivaSeSumaAlTotal),
-      ingresosBrutos,
+      ...impuestosFactura,
+      importeExento: Math.round(filas.reduce((acc, item) => (esIvaExento(item.iva) ? acc + Number(item.subtotal || 0) : acc), 0) * 100) / 100,
       flete,
       aplicarCondicionesProveedorCompra: false,
       aplicarDescuentoProveedorCompra: false,
@@ -31542,7 +34747,7 @@ function obtenerCategoriaProducto(producto) {
       costoActualizadoAhora ? `Costo actualizado en ${contar(itemsAjustados.filter((item) => !item.temporal && actualizaCostoItem(item)).length, 'producto', 'productos')}.` : 'Los costos no cambiaron.',
       preciosDevueltos ? `${contar(preciosDevueltos, 'producto que salió de la compra volvió', 'productos que salieron de la compra volvieron')} a su precio anterior.` : ''
     ].filter(Boolean).join('\n');
-    await notificarSistema(esCorreccionCompra && !pedidoOrigenRecepcion
+    if (!MODO_MOVIL) await notificarSistema(esCorreccionCompra && !pedidoOrigenRecepcion
       ? `Los cambios de la compra quedaron guardados.\n\n${resumenCorreccion}`
       : pedidoOrigenRecepcion
       ? 'Pedido recibido: stock y costos actualizados según lo cargado.'
@@ -31556,6 +34761,7 @@ function obtenerCategoriaProducto(producto) {
     });
     setPedidoOrigenRecepcion(null);
     setModalActivo(null);
+    return { id: pedidoGuardadoId, numero: payload.numero, total: totalEstimado, proveedor: proveedorPrincipalCompra };
   };
 
   const cambiarEstadoPedidoCompra = async (pedido = null, estado = 'guardado') => {
@@ -32353,10 +35559,10 @@ function obtenerCategoriaProducto(producto) {
         lineasResumen.push(['Subtotal neto', subtotalNeto]);
         if (r.iva21 > 0.004) lineasResumen.push(['IVA 21%', r.iva21]);
         if (r.iva105 > 0.004) lineasResumen.push(['IVA 10,5%', r.iva105]);
-        if (r.ingresosBrutos > 0.004) lineasResumen.push(['Ingresos Brutos', r.ingresosBrutos]);
+        IMPUESTOS_COMPRA.forEach(([campo, nombre]) => { if (r[campo] > 0.004) lineasResumen.push([nombre, r[campo]]); });
         if (r.flete > 0.004) lineasResumen.push(['Flete', r.flete]);
         if (Math.abs(r.ajuste || 0) > 0.004) lineasResumen.push(['Ajuste', r.ajuste]);
-        const calculado = subtotalNeto + (r.iva21 || 0) + (r.iva105 || 0) + (r.ingresosBrutos || 0) + (r.flete || 0) + (r.ajuste || 0);
+        const calculado = subtotalNeto + (r.iva21 || 0) + (r.iva105 || 0) + sumarImpuestosCompra(r) + (r.flete || 0) + (r.ajuste || 0);
         total = Math.max(0, r.total > 0 ? r.total : calculado);
       }
       if (cursorResumenY + (lineasResumen.length * 5.5) > 272) {
@@ -32443,7 +35649,7 @@ function obtenerCategoriaProducto(producto) {
       resumenImpuestos: compraDirectaActiva ? {
         iva21: obtenerIvaCompraDirecta(itemsPedidoCompra, '21'),
         iva105: obtenerIvaCompraDirecta(itemsPedidoCompra, '10.5'),
-        ingresosBrutos: Math.max(0, parseNumeroConSigno(pedidoCompraIngresosBrutos)),
+        ...leerImpuestosCompra(impuestosCompra),
         flete: Math.max(0, parseNumeroConSigno(pedidoCompraFlete)),
         ajuste: 0,
         total: 0
@@ -34003,7 +37209,10 @@ function obtenerCategoriaProducto(producto) {
     return new File([blob], nombreArchivo, { type: 'application/pdf' });
   };
 
-  const enviarWhatsAppPresupuesto = async (p) => {
+  const enviarWhatsAppPresupuesto = async (original) => {
+    // El teléfono de la ficha del cliente manda sobre el que tenía al cotizar.
+    const p = original ? { ...original, whatsapp: textoSeguroTrim((clientes || []).find((c) => c.id === original.clienteId)?.whatsapp, original.whatsapp || '') } : null;
+    const marcarEnviado = () => { if (estadoRealPresupuesto(p) === 'borrador') cambiarEstadoPresupuesto(p.id, 'enviado'); };
     if (!p?.whatsapp) {
       await notificarSistema('Este cliente no tiene un número de WhatsApp registrado.', {
         tipo: 'warning',
@@ -34043,6 +37252,7 @@ function obtenerCategoriaProducto(producto) {
           text: texto,
           files: [archivoPdf]
         });
+        marcarEnviado();
         setModalActivo(null);
         return;
       } catch (error) {
@@ -34065,7 +37275,7 @@ function obtenerCategoriaProducto(producto) {
     }
 
     const url = construirUrlWhatsApp(numeroDestino, texto);
-    if (url) window.open(url, '_blank');
+    if (url) { window.open(url, '_blank'); marcarEnviado(); }
     setModalActivo(null);
   };
 
@@ -34284,9 +37494,12 @@ function obtenerCategoriaProducto(producto) {
       });
       if (!confirmar) return;
     }
-    await updateDoc(doc(db, 'presupuestos', id), { estado: nuevoEstado });
-    setModalActivo(null);
-    setPresupuestoSeleccionado(null);
+    try {
+      await updateDoc(doc(db, 'presupuestos', id), { estado: nuevoEstado, ...(nuevoEstado === 'enviado' ? { fechaEnviado: new Date().toISOString() } : {}) });
+    } catch (error) {
+      console.error('No se pudo cambiar el estado del presupuesto', error);
+      await notificarSistema('No se pudo cambiar el estado. Revisá la conexión e intentá de nuevo.', { tipo: 'error', titulo: 'Presupuestos' });
+    }
   };
 
   const obtenerImagenItemPresupuesto = (item) => {
@@ -34404,7 +37617,7 @@ function obtenerCategoriaProducto(producto) {
     [catalogoAImprimir]
   );
   const paginasComboImpresion = useMemo(
-    () => construirPaginasCombo(comboAImprimir?.items || []),
+    () => construirPaginasCombo(comboAImprimir?.items || [], { conFotos: (comboAImprimir?.items || []).some((item) => item?.imagen), notas: comboAImprimir?.aclaraciones }),
     [comboAImprimir]
   );
   const paginasPresupuestoImpresion = useMemo(
@@ -34794,8 +38007,7 @@ function obtenerCategoriaProducto(producto) {
     { visible: puedeVerVendedores, vista: 'vendedores', etiqueta: 'Vendedores', Icono: UserCog, color: 'teal' },
     { visible: puedeVerClientes || puedeVerCuentasCorrientes, vista: 'clientes', etiqueta: 'Cuentas corrientes', Icono: CreditCard, color: 'purple' },
     { visible: puedeVerClientes || puedeVerCuentasCorrientes, vista: 'clientes_directorio', etiqueta: 'Clientes', Icono: Users, color: 'teal' },
-    { visible: puedeVerPresupuestos, vista: 'presupuestos', etiqueta: 'Presupuestos', Icono: FileText, color: 'teal' },
-    { visible: puedeUsarCombos, vista: 'combos', etiqueta: 'Presupuesto combo', Icono: FileText, color: 'indigo' },
+    { visible: puedeVerPresupuestos || puedeUsarCombos, vista: 'presupuestos', etiqueta: 'Presupuestos', Icono: FileText, color: 'teal' },
     { visible: puedeUsarFlyer, vista: 'flyer', etiqueta: 'Flyer', Icono: ImageIcon, color: 'fuchsia' },
     { visible: puedeVerInventario, vista: 'inventario', etiqueta: 'Inventario', Icono: Package, color: 'violet' },
     { visible: puedeVerStockBajo, vista: 'stock_bajo', etiqueta: 'Stock bajo', Icono: AlertCircle, color: 'rose' },
@@ -34813,7 +38025,7 @@ function obtenerCategoriaProducto(producto) {
   const opcionesNavegacionVisibles = opcionesNavegacion.filter((opcion) => opcion.visible);
   const obtenerRutaSidebar = (vistaRuta) => opcionesNavegacionVisibles.find((opcion) => opcion.vista === vistaRuta);
   const gruposSidebar = [
-    { id: 'ventas', etiqueta: 'Ventas', Icono: ShoppingCart, rutas: ['ventas', 'vendedores', 'caja', 'clientes', 'presupuestos', 'combos'] },
+    { id: 'ventas', etiqueta: 'Ventas', Icono: ShoppingCart, rutas: ['ventas', 'vendedores', 'caja', 'clientes', 'presupuestos'] },
     { id: 'inventario', etiqueta: 'Inventario', Icono: Package, rutas: ['inventario', 'stock_bajo', 'compras', 'variacion_precios', 'mod_masiva'] }
   ].map((grupo) => ({ ...grupo, hijos: grupo.rutas.map(obtenerRutaSidebar).filter(Boolean) })).filter((grupo) => grupo.hijos.length > 0);
   const entradasSidebarGestion = ['notificaciones', 'clientes_directorio', 'proveedores', 'flyer', 'comparativa_paralela', 'rastreo', 'buscador_avanzado'].map(obtenerRutaSidebar).filter(Boolean);
@@ -34921,6 +38133,140 @@ function obtenerCategoriaProducto(producto) {
   };
 
   // La hoja del recibo se captura de acá para armar su PDF, también en el celular.
+  // La misma hoja para la computadora y la app del celular.
+  const hojaPresupuesto = modalActivo === 'imprimir_presupuesto' && presupuestoAImprimir && (
+        <div className="print-modal-root fixed inset-0 bg-gray-100 z-50 overflow-y-auto flex justify-center py-10 print:p-0 print:bg-white custom-scrollbar" data-hoja={[presupuestoAImprimir.id, incluirImagenesPdf, incluirLogoMarcaPresupuestoPdf, Boolean(presupuestoAImprimir.soloPreciosPorItem)].join('|')}>
+          
+          <div className="sf-pr-opciones print:hidden">
+            <label><input type="checkbox" checked={incluirImagenesPdf} onChange={(e) => setIncluirImagenesPdf(e.target.checked)} />Con fotos</label>
+            {incluirImagenesPdf && <label><input type="checkbox" checked={incluirLogoMarcaPresupuestoPdf} onChange={(e) => setIncluirLogoMarcaPresupuestoPdf(e.target.checked)} />Con logo de marca</label>}
+            <label><input type="checkbox" checked={Boolean(presupuestoAImprimir.soloPreciosPorItem)} onChange={(e) => setPresupuestoAImprimir((prev) => ({ ...prev, soloPreciosPorItem: e.target.checked }))} />Solo precios, sin cantidades ni total</label>
+          </div>
+          <div className="fixed top-4 right-4 flex gap-2 print:hidden z-50">
+            <button onClick={imprimirReporte} className="bg-orange-600 hover:bg-orange-700 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Printer size={20}/> Imprimir</button>
+            <button onClick={descargarPdfVistaImpresion} disabled={descargandoPdfVistaImpresion} className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Download size={20}/>{descargandoPdfVistaImpresion ? 'Generando...' : 'Descargar PDF'}</button>
+            <button onClick={() => { const retorno = retornoPrevisualizadorPresupuesto; setModalActivo(retorno || null); setRetornoPrevisualizadorPresupuesto(''); setPresupuestoAImprimir(null); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); }} className="bg-white text-gray-800 border border-gray-300 hover:bg-gray-100 p-3 rounded-full shadow-lg" title={retornoPrevisualizadorPresupuesto ? 'Volver al punto de venta' : 'Cerrar'}><X size={24}/></button>
+          </div>
+
+          <div className="print-modal-pages w-full max-w-[210mm] space-y-6 print:space-y-0">
+            {(paginasPresupuestoImpresion.length ? paginasPresupuestoImpresion : [{ items: [], esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }]).map((pagina) => (
+              <div key={`presupuesto-${pagina.pagina}`} className="print-a4-sheet box-border bg-white w-full max-w-[210mm] min-h-[297mm] shadow-2xl print:shadow-none p-6 sm:p-8 text-black font-sans relative">
+                {pagina.esPrimera && (
+                  <>
+                    <EncabezadoDocumentoPdf
+                      logo={obtenerLogoEmpresaPresupuesto(presupuestoAImprimir)}
+                      nombre={obtenerNombreEmpresaPresupuesto(presupuestoAImprimir)}
+                      contacto={contactoNegocioCabeceraPresupuesto}
+                      tipo="Presupuesto"
+                      numero={obtenerNumeroPresupuestoTexto(presupuestoAImprimir)}
+                      lineas={[`Fecha: ${formatearFecha(presupuestoAImprimir.fecha)}`, `Pág. ${pagina.pagina} de ${pagina.totalPaginas}`]}
+                    />
+
+                    <div className="bg-white border border-gray-300 p-3 rounded-lg mb-4">
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Presupuestado a nombre de:</p>
+                      <p className="text-lg font-black text-gray-900 uppercase">{presupuestoAImprimir.clienteNombre}</p>
+                      {presupuestoAImprimir.whatsapp && <p className="text-xs font-bold text-gray-600 mt-0.5">Tel/WhatsApp: {presupuestoAImprimir.whatsapp}</p>}
+                    </div>
+                  </>
+                )}
+
+                <table className={`w-full text-[12px] ${pagina.esFinal ? 'mb-4' : 'mb-2'} border-collapse table-fixed`}>
+                  <thead className="pdf-thead font-bold uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="py-1.5 px-1.5 text-left w-[9%]">Cód.</th>
+                      {incluirImagenesPdf && <th className="py-1.5 px-1.5 text-center w-[11%]">Imagen</th>}
+                      <th className={`py-1.5 px-1.5 text-left ${incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf ? 'w-[29%]' : ''}`}>{incluirImagenesPdf ? 'Descripción' : 'Descripción del Producto/Servicio'}</th>
+                      {incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf && <th className="py-1.5 px-1.5 text-center w-[9%]">Marca</th>}
+                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-center w-[7%]">Cant.</th>}
+                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-center w-[7%]">Unid.</th>}
+                      <th className="py-1.5 px-1.5 text-right w-[11%]">Precio U.</th>
+                      {mostrarDescuentoItemEnPdf && <th className="py-1.5 px-1.5 text-center w-[6%]">Desc.%</th>}
+                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-right w-[12%]">Subtotal</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="border-b-2 border-gray-800">
+                    {pagina.items.map((item, i) => {
+                      const imagenItem = incluirImagenesPdf ? obtenerImagenItemPresupuesto(item) : '';
+                      const logoMarcaItem = incluirLogoMarcaPresupuestoPdf ? obtenerLogoMarcaItem(item) : '';
+                      return (
+                        <tr key={`${pagina.pagina}-${i}`} className="border-b border-gray-200 print-no-break">
+                          <td className="py-1.5 px-1.5 text-gray-500 text-[10px] align-top break-words">{item.codigo || '-'}</td>
+                          {incluirImagenesPdf && (
+                            <td className="py-1 px-1.5 align-top">
+                              <div className="w-16 h-16 border border-gray-300 rounded-lg bg-white overflow-hidden flex items-center justify-center mx-auto relative">
+                                {imagenItem ? (
+                                  <img src={imagenItem} alt={item.descripcion || 'Producto'} className="w-full h-full object-contain" />
+                                ) : (
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase">Sin foto</span>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                          <td className="py-1.5 px-1.5 font-bold text-[10px] whitespace-normal break-words align-top leading-tight">
+                            {item.descripcion}
+                          </td>
+                          {incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf && (
+                            <td className="py-1 px-1.5 align-top text-center">
+                              <div className="w-8 h-8 mx-auto border border-gray-200 rounded bg-white overflow-hidden flex items-center justify-center">
+                                {logoMarcaItem ? (
+                                  <img src={logoMarcaItem} alt="Logo marca" className="w-full h-full object-contain p-0.5" />
+                                ) : (
+                                  <span className="text-[8px] text-gray-400">—</span>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-center font-bold text-[10px] align-top">{item.cantidad}</td>}
+                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-center text-[10px] uppercase align-top">{item.unidad}</td>}
+                          <td className="py-1.5 px-1.5 text-right text-[10px] align-top">{formatearDinero(item.precio)}</td>
+                          {mostrarDescuentoItemEnPdf && <td className="py-1.5 px-1.5 text-center font-bold text-[10px] align-top">{parseNumeroPresupuesto(item?.descuento) > 0 ? `${parseNumeroPresupuesto(item?.descuento)}%` : '-'}</td>}
+                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-right font-black text-[10px] align-top">{formatearDinero(calcularTotalItemPresupuesto(item))}</td>}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                {!pagina.esFinal ? (
+                  <div className="mt-3 text-right">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Continúa en la siguiente página</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mt-4 print:block">
+                      <div className="w-full sm:w-1/2 sm:pr-6 print:w-full print:pr-0 print:mb-3">
+                        {presupuestoAImprimir.notas && (
+                          <div><p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Observaciones / Detalles:</p><p className="text-[10px] text-gray-700 whitespace-pre-wrap border-l-4 border-gray-200 pl-3">{presupuestoAImprimir.notas}</p></div>
+                        )}
+                      </div>
+                      {!soloPreciosPorItemPresupuestoImpresion && <div className="w-full sm:w-1/2 flex sm:justify-end print:w-full print:justify-start">
+                        <div className="bg-gray-100 p-4 rounded-xl border-2 border-gray-800 w-full max-w-[330px] text-right print-no-break">
+                          {resumenPresupuestoImpresion.descuentoItems > 0 && (
+                            <p className="text-[9px] font-bold text-gray-500 uppercase mb-1">Descuento por Ítems: -{formatearDinero(resumenPresupuestoImpresion.descuentoItems)}</p>
+                          )}
+                          {resumenPresupuestoImpresion.descuentoGeneralMonto > 0 && (
+                            <p className="text-[9px] font-bold text-gray-500 uppercase mb-1">Desc. General ({resumenPresupuestoImpresion.descuentoGeneralPct}%): -{formatearDinero(resumenPresupuestoImpresion.descuentoGeneralMonto)}</p>
+                          )}
+                          <p className="text-sm font-bold text-gray-600 uppercase tracking-widest mb-1">TOTAL PRESUPUESTO</p>
+                          <p className="text-3xl font-black text-gray-900 tracking-tight">{formatearDinero(resumenPresupuestoImpresion.total)}</p>
+                          <p className="text-[9px] font-bold text-gray-500 uppercase mt-1.5">{numeroALetras(resumenPresupuestoImpresion.total)}</p>
+                        </div>
+                      </div>}
+                    </div>
+
+                    <div className="mt-4 border-t border-gray-300 pt-3 text-center print-no-break">
+                      <p className="text-[10px] text-gray-400">Emitido por: {usuarioActual.nombre}</p>
+                      {pieEmpresaPresupuestoPdf && (
+                        <p className="text-[10px] text-gray-400 mt-0.5">{pieEmpresaPresupuestoPdf}</p>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
   const ventanaReciboCobro = modalActivo === 'recibo_cobro' && reciboCobroSeleccionado?.resumen && (
         <Modal
           titulo="Recibo de Cobro"
@@ -35168,7 +38514,55 @@ function obtenerCategoriaProducto(producto) {
       );
 
   if (MODO_MOVIL) {
-    const documentoMovil = async (tipo, dato) => {
+    const capturarHojaPresupuesto = async (p, { imagenes = false, marca = true, soloPrecios = false } = {}) => {
+      const clave = [p.id, imagenes, marca, soloPrecios].join('|');
+      let marco = null;
+      setIncluirImagenesPdf(imagenes); setIncluirLogoMarcaPresupuestoPdf(marca);
+      setPresupuestoAImprimir({ ...p, soloPreciosPorItem: soloPrecios });
+      setModalActivo('imprimir_presupuesto');
+      try {
+        const api = await asegurarHtmlToImage();
+        let raiz = null;
+        for (let i = 0; i < 60 && !raiz; i += 1) { await new Promise((ok) => window.setTimeout(ok, 50)); raiz = Array.from(document.querySelectorAll('.sf-m-fuera [data-hoja]')).find((x) => x.dataset.hoja === clave) || null; }
+        if (!raiz) throw new Error('La hoja del presupuesto no llegó a armarse.');
+        // En una pantalla angosta la tabla se convierte en tarjetas. Dentro de un
+        // marco del ancho de la computadora la hoja queda igual que allá.
+        marco = document.createElement('iframe');
+        marco.setAttribute('aria-hidden', 'true');
+        marco.style.cssText = 'position:fixed;left:-12000px;top:0;width:1280px;height:1800px;border:0;pointer-events:none;';
+        document.body.appendChild(marco);
+        const hojaDoc = marco.contentDocument;
+        hojaDoc.documentElement.className = document.documentElement.className;
+        hojaDoc.body.className = document.body.className;
+        Object.assign(hojaDoc.documentElement.dataset, { sfScreen: 'wide', sfOrientation: 'landscape', sfHeight: 'normal', sfDensity: 'normal', sfZoom: '1' });
+        await Promise.all(Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map((x) => new Promise((ok) => {
+          const copia = hojaDoc.importNode(x, true);
+          if (x.tagName === 'LINK') { copia.href = x.href; copia.onload = ok; copia.onerror = ok; window.setTimeout(ok, 8000); }
+          hojaDoc.head.appendChild(copia);
+          if (x.tagName !== 'LINK') ok();
+        })));
+        const base = hojaDoc.createElement('style');
+        base.textContent = CSS_SISTEMA;
+        hojaDoc.body.innerHTML = `<div class="sf-app-shell sf-enterprise-shell sf-screen-wide sf-density-normal font-sans">${raiz.outerHTML}</div>`;
+        hojaDoc.body.prepend(base);
+        await Promise.race([hojaDoc.fonts?.ready, new Promise((ok) => window.setTimeout(ok, 4000))]);
+        let pdf = null;
+        for (const hoja of hojaDoc.querySelectorAll('.print-a4-sheet')) {
+          await promesaConTimeout(esperarImagenesNodo(hoja), 15000, 'Las imágenes tardaron demasiado.').catch(() => {});
+          const { width, height } = hoja.getBoundingClientRect();
+          const canvas = await api.toCanvas(hoja, { pixelRatio: 2, cacheBust: true, backgroundColor: '#ffffff', width: Math.ceil(width), height: Math.ceil(height), canvasWidth: Math.ceil(width) * 2, canvasHeight: Math.ceil(height) * 2, style: { transform: 'none', margin: '0' } });
+          const primera = !pdf;
+          if (primera) pdf = crearPdfA4('portrait', { titulo: 'Presupuesto' });
+          agregarCanvasComoPaginasA4(pdf, canvas, 'portrait', primera);
+        }
+        return new File([pdf.output('blob')], obtenerNombreArchivoPresupuesto(p, true), { type: 'application/pdf' });
+      } catch (error) {
+        if (imagenes || soloPrecios) throw error;
+        console.warn('Se usa el PDF alternativo del presupuesto.', error);
+        return generarPdfPresupuestoFile(p);
+      } finally { marco?.remove(); setModalActivo(null); setPresupuestoAImprimir(null); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); }
+    };
+    const documentoMovil = async (tipo, dato, opciones = {}) => {
       const linea = (item) => {
         const cantidad = parseNumeroBasico(item?.cantidad) || 0;
         const precio = parseNumeroBasico(item?.precio) || 0;
@@ -35176,11 +38570,16 @@ function obtenerCategoriaProducto(producto) {
         return { nombre: textoSeguroTrim(item?.descripcion, 'Producto'), detalle: `${formatearCantidad(cantidad)} × ${formatearDinero(precio)}${descuento ? ` − ${formatearPorcentaje(descuento)}%` : ''}`, importe: formatearDinero(cantidad * precio * (1 - descuento / 100)) };
       };
       if (tipo === 'cuenta') return { archivo: await generarPdfResumenCuentaClienteFile(dato, { orientacion: 'portrait' }), lectura: null };
+      if (tipo === 'cuentaProveedor') return { archivo: await imprimirCuentaProveedor(dato, { soloArchivo: true }), lectura: null };
+      if (tipo === 'pagoProveedor') {
+        const pdf = await construirPdfPagoProveedor(dato, { descargar: false });
+        return { archivo: new File([pdf.output('blob')], `pago_${normalizarTextoArchivo(dato.proveedor)}_${obtenerFechaInputLocal(dato.fecha)}.pdf`, { type: 'application/pdf' }), lectura: null };
+      }
       if (tipo === 'presupuesto') {
         const p = { ...dato, empresaNombre: textoSeguroTrim(dato?.empresaNombre, textoSeguroTrim(configuracion?.nombre, NOMBRE_EMPRESA_FALLBACK)), empresaLogo: textoSeguroTrim(dato?.empresaLogo, textoSeguroTrim(logoEmpresaRender, textoSeguroTrim(configuracion?.logo, ''))), soloPreciosPorItem: false };
         const resumen = calcularResumenPresupuesto(p.items || [], p.descuentoGeneral || 0);
         return {
-          archivo: await generarPdfPresupuestoFile(p),
+          archivo: await capturarHojaPresupuesto(p, opciones),
           lectura: { nombre: textoSeguroTrim(p.clienteNombre, 'Sin cliente'), fecha: formatearFecha(p.fecha), items: (p.items || []).map(linea), totales: [resumen.descuentoGeneralMonto > 0.009 && ['Descuento general', `− ${formatearDinero(resumen.descuentoGeneralMonto)}`], textoSeguroTrim(p.notas, '') && ['Nota', p.notas], ['Total', formatearDinero(resumen.total), true]] }
         };
       }
@@ -35205,20 +38604,66 @@ function obtenerCategoriaProducto(producto) {
     return (
       <div className="sf-m-raiz" onClickCapture={protegerDobleClick}>
         <AppMovil
-          datos={{ usuario: usuarioActualSeguro.nombre, empresa: textoSeguroTrim(configuracion?.nombre, ''), productos, stockBajo: puedeVerStockBajo ? productosStockBajo : [], clientes: verCuentas ? clientesVisiblesSegunAcceso : [], estados: estadoCuentaClientes, ventas: puedeVerVentas ? movimientosPuntoVenta : [], facturas: puedeVerVentas ? (facturasEmitidas || []) : [], presupuestos, avisos: puedeVerNotificaciones ? notificacionesSistema : [],
-            caja: { abierta: cajaSegura.estado === 'abierta', efectivo: saldoActual, inicial: cajaSegura.efectivoInicial, desde: cajaSegura.fechaApertura, ventas: totales.ventas, gastos: totales.gastos, pagosProveedores: totales.pagosProveedores, otrosIngresos: totales.otrosIngresos } }}
+          datos={{ usuario: usuarioActualSeguro.nombre, empresa: textoSeguroTrim(configuracion?.nombre, ''), productos, movimientos, stockBajo: puedeVerStockBajo ? productosStockBajo : [], clientes: verCuentas ? clientesVisiblesSegunAcceso : [], estados: estadoCuentaClientes, ventas: puedeVerVentas ? movimientosPuntoVenta : [], facturas: puedeVerVentas ? (facturasEmitidas || []) : [], presupuestos, avisos: puedeVerNotificaciones ? notificacionesSistema : [],
+            caja: { movimientos: puedeVerCaja ? [...movimientos, ...renglonesFacturasCaja].filter((m) => m?.fecha && obtenerFechaInputLocal(new Date(m.fecha)) === obtenerFechaInputLocal()).sort((a, b) => new Date(b.fecha) - new Date(a.fecha)) : [], abierta: cajaSegura.estado === 'abierta', efectivo: saldoActual, inicial: cajaSegura.efectivoInicial, desde: cajaSegura.fechaApertura, ventas: totales.ventas, gastos: totales.gastos, pagosProveedores: totales.pagosProveedores, otrosIngresos: totales.otrosIngresos } }}
           venta={{ form: formPuntoVenta, total: totalCobroPuntoVentaVisible, contado: totalFormularioPuntoVenta, recibido: efectivoRecibidoPuntoVenta, vuelto: Math.max(0, recibidoEfectivoPuntoVentaNumero - totalCobroPuntoVentaVisible), planes: esTarjetaPuntoVenta ? planesTarjetaActivos : [], alias: textoSeguroTrim(configuracion?.pagoAlias, ''), apertura: formData.efectivo }}
           arca={(() => { const c = normalizarConfigArca(configuracion); return { activa: c.activa, enNube: /^https:/i.test(c.servidorUrl), monotributo: c.condicionIva === 'monotributo', cuit: c.cuit, puntoVenta: c.puntoVenta, condicion: condicionIvaVentaEfectiva }; })()}
           facturacion={{ cliente: clienteSeleccionado?.id || '', abierta: facturacionCuentaCorriente?.clienteId || '', form: formFacturaCuentaCorriente, ...(() => {
-            if (!facturacionCuentaCorriente) return { remitos: [], recargos: 0, total: 0 };
+            if (!facturacionCuentaCorriente) return { remitos: [], recargos: 0, total: 0, hechos: [] };
             const seleccion = seleccionConConceptos();
             const sumar = (id) => (lineasFacturablesPorRemito[id] || []).reduce((acc, l) => acc + montoSeleccionLinea(l, seleccion[id]?.[l.clave]), 0);
             const remitos = obtenerRemitosParaFacturar().map((mov) => { const elegido = sumar(mov.id); return { id: mov.id, fecha: mov.fecha, nombre: `Remito ${textoSeguroTrim(mov?.detallesPago?.numeroComprobante, textoSeguroTrim(mov?.descripcion, ''))}`.trim(), elegido: elegido > 0.009, monto: elegido > 0.009 ? elegido : debeSinFacturar(mov.id) }; });
-            return { remitos, recargos: conceptosFacturables.filter((c) => c.grupo === 'recargos').reduce((acc, c) => acc + c.monto, 0), total: redondearDosDecimales(Object.keys(seleccion).reduce((acc, id) => acc + sumar(id), 0)) };
+            return { hechos: remitosYaFacturados.filter((x) => !remitos.some((r) => r.id === x.id)), remitos, recargos: conceptosFacturables.filter((c) => c.grupo === 'recargos').reduce((acc, c) => acc + c.monto, 0), total: redondearDosDecimales(Object.keys(seleccion).reduce((acc, id) => acc + sumar(id), 0)) };
           })() }}
           presupuesto={{ form: formPresupuesto, resumen: calcularResumenPresupuesto(formPresupuesto.items || [], formPresupuesto.descuentoGeneral) }}
-          productoNuevo={{ form: formProducto, marcas: marcasInventario, categorias: categoriasInventario }}
-          puede={{ crearProductos: puedeVerInventario, vender: puedeVerVentas, productos: puedeVerInventario || puedeVerVentas, costos: puedeVerInventario, stockBajo: puedeVerStockBajo, clientes: verCuentas, comprobantes: puedeVerVentas, presupuestos: puedeVerPresupuestos, caja: puedeVerCaja, resumenes: usuarioPuedeVerResumenes(), avisos: puedeVerNotificaciones }}
+          productoNuevo={{ form: formProducto, clonado: modoFormularioProducto === 'duplicado', editando: productoAEditar?.id || '', proveedores: proveedoresInventario,
+            netos: (formProducto.proveedoresCostos || []).map((c) => convertirCostoProveedorAPesos(c, formProducto)),
+            vigente: elegirProveedorVigente(formProducto.proveedoresCostos || [])?.id || '',
+            edicion: (() => {
+              const ed = proveedorProductoEditor;
+              if (!ed) return null;
+              const condiciones = normalizarCondicionesCompra(obtenerProveedorMaestroPorNombre(ed.proveedor || ''));
+              const condicion = condiciones.find((c) => normalizarTextoBusqueda(c.nombre) === normalizarTextoBusqueda(ed.condicionCompra || 'Contado')) || condiciones[0];
+              const unidadCompra = ed.unidadCompra !== undefined ? ed.unidadCompra : (formProducto.unidadCompra || '');
+              const unidadesPorCompra = ed.unidadesPorCompra !== undefined ? ed.unidadesPorCompra : (formProducto.unidadesPorCompra || '');
+              const factor = parseNumeroBasico(unidadesPorCompra) > 1 ? parseNumeroBasico(unidadesPorCompra) : 1;
+              const lista = parseNumeroBasico(ed.lista) / factor;
+              const sinIva = ed.listaConIva && !ed.esCompra ? lista / (1 + factorIvaLista(ed.ivaLista)) : lista;
+              const descuentos = (ed.overrideDesc ? ed.descuentos : condicion?.descuentos) || [];
+              const gastos = ed.overrideGastos ? ed.gastos : (condicion?.gastos ?? '');
+              const moneda = ['USD_BNA', 'USD_BLUE'].includes(ed.moneda) ? ed.moneda : 'ARS';
+              return {
+                form: ed, condiciones: condiciones.map((c) => c.nombre), condicion: condicion?.nombre || '', descuentosCondicion: condicion?.descuentos || ['', '', '', '', ''], gastosCondicion: condicion?.gastos ?? '',
+                descuentos, gastos, moneda, esDolar: moneda !== 'ARS', cotizacion: moneda === 'ARS' ? 1 : obtenerCotizacionParaMoneda(moneda, formProducto),
+                unidadCompra, unidadesPorCompra, factor, otraUnidad: Boolean(ed.unidadCompraOtra) || (Boolean(unidadCompra) && !UNIDADES_COMPRA_PRODUCTO.includes(unidadCompra)),
+                nombreCompra: textoSeguroTrim(unidadCompra, 'bulto').toLowerCase(), unidadVenta: etiquetaUnidadVentaSingular(formProducto.unidad), unidadPlural: etiquetaUnidadVentaPlural(formProducto.unidad),
+                quedoPorUnidad: factor > 1 && ed.factorAlAbrir === 1 && parseNumeroBasico(ed.lista) > 0 && Math.abs(parseNumeroBasico(ed.lista) - parseNumeroBasico(ed.listaAlAbrir)) < 0.005,
+                neto: ed.esCompra ? sinIva : costoCondicionCompra(sinIva, { descuentos, gastos })
+              };
+            })(), marcas: marcasInventario, categorias: categoriasInventario }}
+          proveedores={{
+            filas: puedeVerProveedores ? filasProveedores.slice().sort((a, b) => b.vencido - a.vencido || b.saldo - a.saldo || String(a.prov.nombre).localeCompare(String(b.prov.nombre), 'es')) : [],
+            pago: { form: formPagoProveedor || {}, cargos: cargosPendientesPagoProveedor, resumen: resumenAplicacionPagoProveedor, dejarFavor: confirmarSaldoFavorPagoProveedor, cheques: modalActivo === 'pago_proveedor' ? chequesDisponiblesParaPagoProveedor : [] },
+            compra: (() => {
+              const items = compraDirectaActiva && !pedidoCompraEditandoId ? itemsPedidoCompra || [] : [];
+              const filas = items.length ? construirFilasPedidoCompra(items) : [];
+              const neto = filas.reduce((acc, item) => acc + (item.subtotal || 0), 0);
+              const iva21 = filas.length ? obtenerIvaCompraDirecta(filas, '21') : 0;
+              const iva105 = filas.length ? obtenerIvaCompraDirecta(filas, '10.5') : 0;
+              const percepciones = sumarImpuestosCompra(impuestosCompra);
+              const flete = Math.max(0, parseNumeroConSigno(pedidoCompraFlete));
+              const ajuste = parseNumeroConSigno(pedidoCompraAjusteMonto);
+              const borrador = { proveedor: proveedorCompraSeleccionado, items: items.map((item) => ({ ...item, imagen: '' })), modoIva: modoIvaCompra, metodo: compraDirectaMetodoPago, tipo: compraDirectaTipoComprobante, numero: compraDirectaNumeroComprobante, fecha: pedidoCompraFechaPedido, recepcion: pedidoCompraFechaRecepcion, notas: pedidoCompraNotas, flete: pedidoCompraFlete, impuestos: impuestosCompra, iva21Texto: pedidoCompraIva21, iva105Texto: pedidoCompraIva105, stock: compraImpactaInventario, modoPrecio: modoActualizacionPrecioCompra };
+              return {
+                abierta: modalActivo === 'pedido_compra' && Boolean(compraDirectaActiva), items, importes: Object.fromEntries(items.map((item) => [item.id, (parseNumeroBasico(item.cantidad) || 0) * (parseNumeroBasico(item.costoFacturaBruto ?? item.costoPesos) || 0) * (1 - Math.min(100, Math.max(0, parseNumeroBasico(item.descuento) || 0)) / 100)])),
+                neto, iva21, iva105, percepciones, flete, ajuste, total: filas.length ? Math.max(0, neto + iva21 + iva105 + percepciones + flete + ajuste) : 0,
+                percepciones, fleteTexto: pedidoCompraFlete, vencimiento: pedidoCompraVencimiento,
+                anticipos: obtenerAnticiposDisponiblesCompra(proveedorCompraSeleccionado), anticiposPuestos: anticiposVincularCompra,
+                precios: vistaPreviaPreciosCompra, nuevos: vistaPreviaGananciaNuevos, ...borrador, items, borrador, huella: JSON.stringify(borrador)
+              };
+            })()
+          }}
+          puede={{ admin: usuarioTieneRolAdministrador(usuarioActual), proveedores: puedeVerProveedores, compras: usuarioPuedeVerModulo('compras', usuarioActual), crearProductos: puedeVerInventario, vender: puedeVerVentas, productos: puedeVerInventario || puedeVerVentas, costos: puedeVerInventario, stockBajo: puedeVerStockBajo, clientes: verCuentas, comprobantes: puedeVerVentas, presupuestos: puedeVerPresupuestos, caja: puedeVerCaja, resumenes: usuarioPuedeVerResumenes(), avisos: puedeVerNotificaciones }}
           acciones={{
             // La venta usa el mismo formulario y el mismo guardado que la computadora. El
             // número queda vacío a propósito: se toma recién al guardar.
@@ -35228,7 +38673,7 @@ function obtenerCategoriaProducto(producto) {
             ventaCambiar: (cambios) => setFormPuntoVenta((prev) => ({ ...prev, ...cambios })),
             ventaMedio: seleccionarMetodoPagoPuntoVenta,
             ventaCliente: (elegido) => setFormPuntoVenta((prev) => {
-              const cliente = elegido?.id ? clientes.find((c) => c.id === elegido.id) : null;
+              const cliente = elegido?.cliente || (elegido?.id ? clientes.find((c) => c.id === elegido.id) : null);
               if (elegido?.nuevo) return { ...prev, modoCliente: 'nuevo', clienteId: '', busquedaCliente: '', clienteNombre: elegido.nombre, whatsapp: elegido.whatsapp };
               return { ...prev, modoCliente: 'existente', clienteId: cliente?.id || '', clienteNombre: cliente?.nombre || '', whatsapp: cliente?.whatsapp || '', busquedaCliente: cliente?.nombre || '' };
             }),
@@ -35247,21 +38692,124 @@ function obtenerCategoriaProducto(producto) {
             presupuestoAgregar: agregarProductoRapidoPresupuesto,
             presupuestoCambiar: (cambios) => setFormPresupuesto((prev) => ({ ...prev, ...cambios })),
             presupuestoCliente: (elegido) => setFormPresupuesto((prev) => {
-              const cliente = elegido?.id ? clientes.find((c) => c.id === elegido.id) : null;
+              const cliente = elegido?.cliente || (elegido?.id ? clientes.find((c) => c.id === elegido.id) : null);
               return elegido?.nuevo
                 ? { ...prev, esNuevoCliente: true, clienteId: '', busquedaCliente: '', clienteNombre: elegido.nombre, whatsapp: elegido.whatsapp }
                 : { ...prev, esNuevoCliente: false, clienteId: cliente?.id || '', clienteNombre: cliente?.nombre || '', whatsapp: cliente?.whatsapp || '', busquedaCliente: cliente?.nombre || '' };
             }),
+            presupuestoEditar: (p) => setFormPresupuesto({
+              ...crearFormularioPresupuestoVacio(), ...p, esNuevoCliente: false, busquedaCliente: p.clienteNombre || '', descuentoGeneral: p.descuentoGeneral ?? '',
+              aplicaFleteCosto: Boolean(p.aplicaFleteCosto), fletePorcentaje: p.fletePorcentaje ?? '',
+              items: (p.items || []).map((item, i) => ({ ...item, id: item?.id || `ed-${i}-${Date.now()}`, descuento: item?.descuento ?? 0 }))
+            }),
             presupuestoVaciar: () => setFormPresupuesto(crearFormularioPresupuestoVacio()),
             presupuestoGuardar: () => guardarPresupuesto({ preventDefault: () => {} }),
             // Si se salió sin guardar, al volver a «Nuevo» lo cargado sigue ahí.
-            productoIniciar: (inicial = null) => { if (!inicial && !productoAEditar && textoSeguroTrim(formProducto.descripcion, '')) return; setProductoAEditar(null); setModoFormularioProducto('nuevo'); setFormProducto(crearFormularioProducto(inicial || {})); },
+            productoIniciar: (inicial = null) => { if (!inicial && !productoAEditar && modoFormularioProducto !== 'duplicado' && textoSeguroTrim(formProducto.descripcion, '')) return; setProductoAEditar(null); setModoFormularioProducto('nuevo'); setFormProducto(crearFormularioProducto(inicial || {})); },
             productoCambiar: (cambios, campo = '') => setFormProducto((prev) => {
               const siguiente = { ...prev, ...cambios };
               if (!campo) return siguiente;
               if (campo === 'precio' || campo === 'ganancia') return recalcularFormularioProducto(siguiente, campo, { conservarGananciaVacia: true });
               return recalcularFormularioProducto(siguiente, String(siguiente.ganancia ?? '').trim() ? 'ganancia' : 'precio');
             }),
+            productoEditar: (producto) => {
+              setCampoPrecioProductoPreferido('precio'); setBusquedaComponenteCompuesto(''); setModoFormularioProducto('edicion'); setProductoAEditar(producto);
+              setFormProducto(crearFormularioProducto({ ...producto, generarCodigoAutomatico: false })); limpiarEdicionTaxonomias();
+            },
+            productoClonar: (producto) => {
+              clonarProducto(producto);
+              setModalActivo(null);
+              // Sin proveedor, el costo cargado en su lugar pisaría al que se escriba.
+              setFormProducto((prev) => ({ ...prev, proveedoresCostos: (prev.proveedoresCostos || []).map((c) => (textoSeguroTrim(c.proveedor, '') || (prev.monedaCosto && prev.monedaCosto !== 'ARS') ? c : { ...c, costo: '' })) }));
+            },
+            proveedorEditar: (index) => { consultarCotizacionDolarBna({ silencioso: true }); consultarCotizacionDolarBlue({ silencioso: true }); abrirEditorProveedorProducto(index);
+              // El costo escrito a mano pasa a la lista: al guardar manda el del proveedor.
+              if (index < 0 && parseNumeroBasico(formProducto.costo) > 0 && !(formProducto.proveedoresCostos || []).some((c) => textoSeguroTrim(c.proveedor, ''))) setProveedorProductoEditor((prev) => ({ ...prev, lista: String(parseNumeroBasico(formProducto.costo)) }));
+            },
+            // Igual que en la computadora: tocar la condición o los descuentos deja de tratarlo como costo de una compra.
+            proveedorCambiar: (cambios) => setProveedorProductoEditor((prev) => ({ ...prev, ...cambios, ...(Object.keys(cambios).some((k) => ['proveedor', 'condicionCompra', 'descuentos', 'gastos', 'overrideDesc', 'overrideGastos'].includes(k)) ? { esCompra: false } : {}) })),
+            proveedorElegir: (nombre) => {
+              const maestro = obtenerProveedorMaestroPorNombre(nombre);
+              const primera = normalizarCondicionesCompra(maestro)[0];
+              setProveedorProductoEditor((prev) => ({ ...prev, proveedor: nombre, condicionCompra: primera?.nombre || 'Contado', descuentos: primera?.descuentos || ['', '', '', '', ''], gastos: primera?.gastos ?? '', overrideDesc: false, overrideGastos: false, conIva: Boolean(maestro?.preciosConIva), esCompra: false }));
+            },
+            proveedorCondicion: (nombre) => setProveedorProductoEditor((prev) => {
+              const c = normalizarCondicionesCompra(obtenerProveedorMaestroPorNombre(prev.proveedor || '')).find((x) => x.nombre === nombre);
+              return { ...prev, condicionCompra: nombre, descuentos: c?.descuentos || ['', '', '', '', ''], gastos: c?.gastos ?? '', overrideDesc: false, overrideGastos: false, esCompra: false };
+            }),
+            proveedorMoneda: (moneda) => { if (moneda === 'USD_BNA') consultarCotizacionDolarBna({ silencioso: true }); if (moneda === 'USD_BLUE') consultarCotizacionDolarBlue({ silencioso: true }); setProveedorProductoEditor((prev) => ({ ...prev, moneda })); },
+            proveedorUnidad: (unidad) => setProveedorProductoEditor((prev) => {
+              const actual = prev.unidadCompra !== undefined ? prev.unidadCompra : (formProducto.unidadCompra || '');
+              if (unidad === '__otra') return { ...prev, unidadCompraOtra: true, unidadCompra: UNIDADES_COMPRA_PRODUCTO.includes(actual) ? '' : actual };
+              if (unidad) return { ...prev, unidadCompraOtra: false, unidadCompra: unidad };
+              const factor = parseNumeroBasico(prev.unidadesPorCompra !== undefined ? prev.unidadesPorCompra : formProducto.unidadesPorCompra);
+              return { ...prev, unidadCompraOtra: false, unidadCompra: '', unidadesPorCompra: '', ...(factor > 1 && parseNumeroBasico(prev.lista) > 0 ? { lista: String(Number((parseNumeroBasico(prev.lista) / factor).toFixed(4))) } : {}) };
+            }),
+            proveedorGuardar: guardarEditorProveedorProducto,
+            proveedorQuitar: eliminarCostoProveedorProducto,
+            cuentaProveedor: calcularEstadoCuentaProveedor,
+            pagoOriginal: (id) => (pagosProveedores || []).find((x) => x.id === id) || null,
+            compraDetalle: (id) => Object.values(estadosCuentaProveedores || {}).flatMap((x) => x.cargosProcesados || []).find((c) => c.pedidoId === id) || null,
+            pagoIniciar: (prov, pedido = null) => abrirPagoProveedor(prov, pedido),
+            // Tocar el importe o las compras anula el «dejar a favor», igual que en la computadora.
+            pagoCambiar: (cambios) => {
+              if (['monto', 'descuentoProveedorPorcentaje', 'tipoAplicacion'].some((k) => k in cambios)) { setSobrantePagoProveedorDetectado(0); setConfirmarSaldoFavorPagoProveedor(false); }
+              setFormPagoProveedor((prev) => { const f = { ...prev, ...cambios }; return 'fechaEmision' in cambios || 'fechaCobro' in cambios ? { ...f, plazoDias: calcularPlazoEntreFechas(f.fechaEmision, f.fechaCobro) } : f; });
+            },
+            pagoAlternar: (id) => { setSobrantePagoProveedorDetectado(0); setConfirmarSaldoFavorPagoProveedor(false); setFormPagoProveedor((prev) => ({ ...prev, pedidoCompraIds: (prev.pedidoCompraIds || []).includes(id) ? prev.pedidoCompraIds.filter((x) => x !== id) : [...(prev.pedidoCompraIds || []), id] })); },
+            pagoFavor: setConfirmarSaldoFavorPagoProveedor,
+            pagoCheque: (cheque) => setFormPagoProveedor((prev) => {
+              const puestos = prev.chequesRecibidosIds || [];
+              const ids = puestos.includes(cheque.id) ? puestos.filter((id) => id !== cheque.id) : [...puestos, cheque.id];
+              const total = chequesDisponiblesParaPagoProveedor.filter((x) => ids.includes(x.id)).reduce((acc, x) => acc + Number(x.monto || 0), 0);
+              const base = ids.length ? chequesDisponiblesParaPagoProveedor.find((x) => x.id === ids[ids.length - 1]) : null;
+              return { ...prev, chequesRecibidosIds: ids, monto: total > 0 ? total.toFixed(2) : '', numeroComprobante: base?.numeroCheque || '', banco: base?.banco || '', emisor: base?.titular || base?.emisor || '', fechaEmision: base?.fechaEmision || '', fechaCobro: base?.fechaCobro || '', plazoDias: calcularPlazoEntreFechas(base?.fechaEmision, base?.fechaCobro) };
+            }),
+            // Una foto del celular pesa más de lo que admite la base: se achica antes de adjuntarla.
+            pagoAdjuntar: async (archivos) => {
+              for (const archivo of archivos) {
+                let dataUrl = await blobADataUrl(archivo);
+                if (dataUrl && /^image\//.test(archivo.type)) dataUrl = await comprimirImagenDataUrl(dataUrl, { maxAncho: 1100, calidad: 0.7 });
+                if (!dataUrl || dataUrl.length > 650000) { notificarSistema(`«${archivo.name}» es demasiado pesado para adjuntarlo.`, { tipo: 'warning', titulo: 'No se adjuntó' }); continue; }
+                setFormPagoProveedor((prev) => ({ ...prev, adjuntos: [...(prev.adjuntos || []), { nombre: archivo.name || 'comprobante', tipo: /^data:([^;]+)/.exec(dataUrl)?.[1] || archivo.type, dataUrl }].slice(0, 6) }));
+              }
+            },
+            pagoQuitarAdjunto: quitarAdjuntoPagoProveedor,
+            pagoGuardar: () => guardarPagoProveedor({ preventDefault: () => {} }),
+            compraIniciar: (nombre = '', borrador = null) => {
+              abrirModalCompraDirecta();
+              setVistaPreviaPreciosCompra(null); setVistaPreviaGananciaNuevos(null); setGananciaNuevosMapaConfirmado(null);
+              if (nombre) setProveedorCompraSeleccionado(nombre);
+              if (!borrador) return;
+              setProveedorCompraSeleccionado(borrador.proveedor || ''); setItemsPedidoCompra(borrador.items || []); setModoIvaCompra(borrador.modoIva === 'mas_iva' ? 'mas_iva' : 'incluido');
+              setCompraDirectaMetodoPago(borrador.metodo || 'cuenta_corriente'); setCompraDirectaTipoComprobante(borrador.tipo || ''); setCompraDirectaNumeroComprobante(borrador.numero || '');
+              setPedidoCompraFechaPedido(borrador.fecha || obtenerFechaInputLocal()); setPedidoCompraFechaRecepcion(borrador.recepcion || obtenerFechaInputLocal()); setPedidoCompraNotas(borrador.notas || '');
+              setPedidoCompraFlete(borrador.flete || ''); setImpuestosCompra(borrador.impuestos || (borrador.percepciones ? { ingresosBrutos: borrador.percepciones } : {})); setPedidoCompraIva21(borrador.iva21Texto || ''); setPedidoCompraIva105(borrador.iva105Texto || ''); setCompraImpactaInventario(borrador.stock !== false); setModoActualizacionPrecioCompra(borrador.modoPrecio || 'siempre');
+            },
+            compraRetomar: () => setModalActivo('pedido_compra'),
+            compraSuspender: () => { setVistaPreviaPreciosCompra(null); setVistaPreviaGananciaNuevos(null); setModalActivo((prev) => (prev === 'pedido_compra' ? null : prev)); },
+            compraVolver: () => { setVistaPreviaPreciosCompra(null); setVistaPreviaGananciaNuevos(null); },
+            compraLimpiar: () => setItemsPedidoCompra([]),
+            compraProveedor: setProveedorCompraSeleccionado,
+            compraModoIva: cambiarModoIvaCompra,
+            compraAgregar: agregarProductoAPedidoCompra,
+            compraQuitar: (id) => setItemsPedidoCompra((prev) => prev.filter((item) => item.id !== id)),
+            compraItem: (id, cambios) => {
+              if ('cantidad' in cambios) actualizarCantidadPedidoCompra(id, cambios.cantidad);
+              if ('costo' in cambios) actualizarCampoItemPedidoCompra(id, 'costoPesos', cambios.costo);
+              if ('descuento' in cambios) actualizarCampoItemPedidoCompra(id, 'descuento', cambios.descuento);
+              if ('iva' in cambios) aplicarIvaItemPedidoCompra(id, cambios.iva);
+            },
+            compraManual: (v) => {
+              agregarItemManualPedidoCompra();
+              setItemsPedidoCompra((prev) => prev.map((item, i) => (i === prev.length - 1 ? { ...item, descripcion: v.descripcion.trim(), cantidad: v.cantidad, costo: v.costo, costoPesos: v.costo, costoBaseCompraPesos: v.costo, costoFacturaBruto: v.costo, descuento: v.descuento, iva: v.iva } : item)));
+            },
+            compraDato: (campo, valor) => ({ metodo: setCompraDirectaMetodoPago, tipo: setCompraDirectaTipoComprobante, numero: setCompraDirectaNumeroComprobante, fecha: setPedidoCompraFechaPedido, recepcion: setPedidoCompraFechaRecepcion, modoPrecio: setModoActualizacionPrecioCompra, stock: setCompraImpactaInventario, ...Object.fromEntries(IMPUESTOS_COMPRA.map(([clave]) => [clave, (v) => ponerImpuestoCompra(clave, v)])), iva21Texto: setPedidoCompraIva21, iva105Texto: setPedidoCompraIva105, flete: setPedidoCompraFlete, notas: setPedidoCompraNotas, vencimiento: (v) => { vencimientoCompraManualRef.current = true; setPedidoCompraVencimiento(v); } })[campo](valor),
+            compraAnticipo: (id) => setAnticiposVincularCompra((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
+            compraPrecio: (i) => setVistaPreviaPreciosCompra((prev) => prev.map((c, k) => (k === i ? { ...c, seleccionado: !c.seleccionado } : c))),
+            compraGanancia: actualizarGananciaNuevoItemCompra,
+            compraGanancias: () => confirmarGananciaNuevosCompra(),
+            compraGuardar: (opciones) => guardarPedidoCompra(opciones),
             productoFoto: (e) => procesarImagenProducto(e, { reemplazarPrincipal: true }),
             productoGuardar: () => guardarProducto({ preventDefault: () => {} }),
             // Guarda lo que informa ARCA en la ficha del cliente; si no existe, lo crea.
@@ -35272,17 +38820,52 @@ function obtenerCategoriaProducto(producto) {
               const cambios = { documento: formatearCuitTexto(cuit), condicionFiscal: textoSeguroTrim(persona?.condicionFiscal, 'consumidor_final'), ...(direccion ? { direccion } : {}) };
               const cliente = (clientes || []).find((c) => (clienteId ? c.id === clienteId : cuit && String(c?.documento || '').replace(/\D/g, '') === cuit)) || null;
               if (cliente) {
-                await updateDoc(doc(db, 'clientes', cliente.id), cambios);
+                const guardado = updateDoc(doc(db, 'clientes', cliente.id), cambios);
+                // Con poca señal la confirmación tarda: el cambio ya quedó anotado en el teléfono.
+                await Promise.race([guardado, new Promise((listo) => setTimeout(listo, 4000))]);
                 const actualizado = { ...cliente, ...cambios };
                 setClienteSeleccionado((prev) => (prev?.id === cliente.id ? actualizado : prev));
                 return actualizado;
               }
-              const nuevo = { nombre: textoSeguroTrim(persona?.nombre, `CUIT ${cuit}`), whatsapp: '', email: '', direccion: '', notas: '', esEspecial: false, limiteCuentaCorriente: 0, plazoCuentaCorrienteDias: 0, ...cambios };
-              const ref = await addDoc(collection(db, 'clientes'), { ...nuevo, numero: obtenerSiguienteNumeroCliente(), saldo: 0 });
+              const nuevo = { nombre: textoSeguroTrim(persona?.nombre, `CUIT ${cuit}`), whatsapp: textoSeguroTrim(persona?.whatsapp, ''), email: '', direccion: '', notas: '', esEspecial: false, limiteCuentaCorriente: 0, plazoCuentaCorrienteDias: 0, ...cambios };
+              const ref = doc(collection(db, 'clientes'));
+              await Promise.race([setDoc(ref, { ...nuevo, numero: obtenerSiguienteNumeroCliente(), saldo: 0 }), new Promise((listo) => setTimeout(listo, 4000))]);
               return { id: ref.id, ...nuevo };
             },
             clienteCondicion: async (cliente, condicionFiscal) => { await updateDoc(doc(db, 'clientes', cliente.id), { condicionFiscal }); setClienteSeleccionado((prev) => (prev?.id === cliente.id ? { ...prev, condicionFiscal } : prev)); },
             clienteAbrir: setClienteSeleccionado,
+            preciosNuevos: obtenerActualizacionesPrecioCuentaCliente,
+            preciosActualizar: aplicarActualizacionPreciosCuentaCliente,
+            // Lo que ya pasó por una factura no se borra: se corrige con una nota de crédito.
+            motivoNoEliminar: (mov) => {
+              const motivo = motivoNoEliminarMovimiento(mov);
+              if (motivo) return motivo;
+              if (esMovimientoDescuentoCuentaCorriente(mov)) return 'Las notas de crédito se corrigen desde la computadora.';
+              return '';
+            },
+            eliminarMovimiento: async (mov, cliente = null) => {
+              if (!usuarioTieneRolAdministrador(usuarioActual) || !mov?.id) return;
+              if (mov.tipo === 'actualizacion_precio_cc') { await deshacerActualizacionPrecioCuentaCliente(mov, cliente || clientes.find((c) => c.id === mov.detallesPago?.clienteId) || null); return; }
+              if (esRecargoMoraMovimiento(mov)) { await eliminarRecargoCliente(mov, cliente || clientes.find((c) => c.id === mov.detallesPago?.clienteId) || null); return; }
+              if (esMovimientoPagoProveedor(mov)) {
+                const pagoId = textoSeguroTrim(mov.pagoProveedorId || mov.detallesPago?.pagoProveedorId, '');
+                const pago = (pagosProveedores || []).find((x) => x.id === pagoId);
+                if (pago) { await eliminarPagoProveedor(pago); return; }
+              }
+              if (mov.tipo === 'venta' && (mov.detallesPago?.tipoComprobante || ['punto_venta', 'remito_r'].includes(mov.detallesPago?.origen) || (mov.detallesPago?.items || []).length)) { await eliminarComprobantePuntoVenta(mov); return; }
+              const deCobro = mov.tipo === 'cobro' && textoSeguroTrim(mov.detallesPago?.cliente, '');
+              const seguir = await confirmarSistema(`${textoSeguroTrim(mov.descripcion, 'Movimiento')} por ${formatearDinero(Math.abs(Number(mov.monto || 0)))}.${deCobro ? `\n\nLa deuda de ${deCobro} vuelve a sumar ese importe.` : ''}\n\nNo se puede deshacer.`, { tipo: 'danger', titulo: '¿Eliminar este movimiento?', textoAceptar: 'Eliminar' });
+              if (!seguir) return;
+              await ejecutarEliminacion(mov);
+              setModalActivo(null);
+            },
+            eliminarCliente: eliminarClienteDirectorio,
+            eliminarProducto,
+            eliminarPresupuesto,
+            estadoPresupuesto: estadoRealPresupuesto,
+            eliminarProveedor,
+            eliminarPago: (id) => eliminarPagoProveedor((pagosProveedores || []).find((x) => x.id === id) || null),
+            eliminarCompra: (id) => eliminarPedidoCompraGuardado((pedidosCompra || []).find((x) => x.id === id) || null),
             facturarIniciar: (cliente) => {
               abrirFacturacionVariosCliente(cliente);
               const letra = normalizarConfigArca(configuracion).condicionIva === 'monotributo' ? 'factura_c' : condicionRecibeFacturaA(claveCondicionFiscalCliente(cliente)) ? 'factura_a' : 'factura_b';
@@ -35313,6 +38896,7 @@ function obtenerCategoriaProducto(producto) {
           eventoInstalar={eventoInstalacionPwa}
         />
         {ventanaReciboCobro && <div className="sf-app-shell sf-m-fuera" aria-hidden="true">{ventanaReciboCobro}</div>}
+        {hojaPresupuesto && <div className="sf-app-shell sf-m-fuera" aria-hidden="true">{hojaPresupuesto}</div>}
       </div>
     );
   }
@@ -35325,1504 +38909,7 @@ function obtenerCategoriaProducto(producto) {
           {`Sin internet · ${isDBReady ? 'datos locales listos' : 'sin datos locales'}`}
         </div>
       )}
-      <style>{`
-        .sf-app-shell table thead th {
-          white-space: nowrap;
-          vertical-align: middle;
-          line-height: 1.15;
-        }
-        .sf-app-shell table thead {
-          min-height: 2.5rem;
-        }
-        .sf-app-shell table td,
-        .sf-app-shell table th {
-          vertical-align: middle;
-        }
-        .sf-modal-fullscreen {
-          height: min(calc(96*var(--sf-1vh,1vh)), calc(calc(100*var(--sf-1vh,1vh)) - 1.5rem));
-        }
-        .sf-modal-fullscreen .sf-modal-body {
-          min-height: 0;
-        }
-        .sf-app-shell label {
-          line-height: 1.2;
-        }
-        .sf-app-shell .card {
-          position: relative;
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 1rem;
-          box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
-        }
-        .sf-app-shell .btn {
-          min-height: 42px;
-          border: 1px solid transparent;
-          border-radius: .75rem;
-          padding: .65rem 1rem;
-          font-size: 14px;
-          line-height: 1.25rem;
-          cursor: pointer;
-          user-select: none;
-        }
-        .sf-app-shell .btn-sm {
-          min-height: 36px;
-          padding: .5rem .75rem;
-          font-size: 12px;
-        }
-        .sf-app-shell .btn-primary {
-          background: #4f46e5;
-          color: #fff;
-          border-color: #4f46e5;
-          box-shadow: 0 4px 10px rgba(79, 70, 229, .18);
-        }
-        .sf-app-shell .btn-primary:hover { background: #4338ca; border-color: #4338ca; }
-        .sf-app-shell .btn-secondary {
-          background: #fff;
-          color: #475569;
-          border-color: #dbe3ef;
-        }
-        .sf-app-shell .btn-secondary:hover { background: #f8fafc; border-color: #cbd5e1; }
-        .sf-app-shell .btn-ghost { background: transparent; color: #475569; }
-        .sf-app-shell .btn-danger { background: #dc2626; color: #fff; border-color: #dc2626; }
-        .sf-app-shell .btn-soft { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
-        .sf-app-shell .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
-        .sf-app-shell .label {
-          display: block;
-          color: #475569;
-          font-size: 12px;
-          font-weight: 900;
-          line-height: 1.1;
-          text-transform: uppercase;
-          letter-spacing: .08em;
-        }
-        .sf-app-shell .input {
-          width: 100%;
-          border: 1px solid #dbe3ef;
-          border-radius: .75rem;
-          background: #fff;
-          color: #0f172a;
-          padding: .65rem .75rem;
-          font-size: 14px;
-          font-weight: 700;
-          outline: none;
-        }
-        .sf-app-shell .input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, .18); }
-        .sf-punto-venta-items { height: clamp(220px, calc(38*var(--sf-1vh,1vh)), 430px); }
-        @media (max-width: 640px) { .sf-punto-venta-items { height: min(calc(40*var(--sf-1vh,1vh)), 340px); } }
-
-        /* Sistema visual empresarial */
-        .sf-enterprise-shell { --sf-navy:#071d41; --sf-navy-2:#102d5a; --sf-blue:#1769d5; --sf-green:#079669; --sf-border:#e3e9f2; --sf-bg:#f5f7fb; }
-        .sf-enterprise-shell { background:var(--sf-bg) !important; color:#17233c; }
-        .sf-enterprise-shell .sf-main { background:radial-gradient(circle at 88% 0%,rgba(47,120,213,.055),transparent 30rem),linear-gradient(180deg,#f7f9fc 0%,#f3f6fa 100%); }
-        .sf-enterprise-shell .sf-sidebar { background:linear-gradient(180deg,var(--sf-navy),#061633); color:#dbe7f7; }
-        .sf-enterprise-shell .sf-sidebar button { color:#cbd8eb; border:1px solid transparent; transition:background .18s ease,color .18s ease; }
-        .sf-enterprise-shell .sf-sidebar button:hover { background:rgba(255,255,255,.08); color:#fff; }
-        .sf-enterprise-shell .sf-sidebar button.sf-nav-active { background:linear-gradient(90deg,rgba(35,105,190,.72),rgba(35,105,190,.34)); color:#fff; box-shadow:inset 3px 0 #43c6a0; }
-        .sf-enterprise-shell .sf-topbar { background:rgba(255,255,255,.94); border-bottom:1px solid var(--sf-border); box-shadow:0 1px 10px rgba(15,34,67,.04); }
-        .sf-enterprise-shell .card { border-color:var(--sf-border); border-radius:1rem; box-shadow:0 2px 8px rgba(15,34,67,.045); }
-        .sf-enterprise-shell .card:hover { box-shadow:0 6px 18px rgba(15,34,67,.08); }
-        .sf-enterprise-shell table thead { background:#f7f9fc; }
-        .sf-enterprise-shell table thead th { color:#61708a; font-size:12px; letter-spacing:.055em; text-transform:uppercase; border-bottom:1px solid var(--sf-border); }
-        .sf-enterprise-shell table tbody tr { border-color:#edf1f6; }
-        .sf-enterprise-shell table tbody tr:hover { background:#f7fbff; }
-        .sf-enterprise-shell .btn-primary { background:var(--sf-green); border-color:var(--sf-green); box-shadow:0 4px 10px rgba(7,150,105,.16); }
-        .sf-enterprise-shell .btn-primary:hover { background:#07815c; border-color:#07815c; }
-        .sf-enterprise-shell .btn-secondary { border-color:#d6dfeb; color:#33445e; }
-        .sf-enterprise-shell .btn-soft { background:#edf4ff; border-color:#cfe0fb; color:#1459b8; }
-        .sf-enterprise-shell .sf-modal-overlay { background:rgba(4,17,39,.56); backdrop-filter:blur(5px); }
-        .sf-enterprise-shell .sf-modal-overlay { z-index:100 !important; }
-        .sf-enterprise-shell .sf-modal-panel { border:1px solid #e1e8f2; border-radius:1.15rem; box-shadow:0 24px 70px rgba(3,19,45,.28); }
-        .sf-enterprise-shell .sf-modal-panel > div:first-child { background:#fff; border-bottom-color:#edf1f6; padding:1rem 1.25rem; }
-        .sf-enterprise-shell .sf-modal-panel h2 { color:#17233c; font-weight:900; letter-spacing:-.02em; }
-        .sf-enterprise-shell input, .sf-enterprise-shell select, .sf-enterprise-shell textarea { border-color:#dbe3ee; }
-        .sf-enterprise-shell input:focus, .sf-enterprise-shell select:focus, .sf-enterprise-shell textarea:focus { border-color:#2f78d5; box-shadow:0 0 0 3px rgba(47,120,213,.13); }
-        .sf-enterprise-shell .sf-main { scrollbar-color:#c8d3e3 transparent; }
-        .sf-enterprise-shell button.bg-blue-600, .sf-enterprise-shell button.bg-emerald-600, .sf-enterprise-shell button.bg-green-600, .sf-enterprise-shell button.bg-indigo-600, .sf-enterprise-shell button.bg-purple-600, .sf-enterprise-shell button.bg-violet-600, .sf-enterprise-shell button.bg-teal-600, .sf-enterprise-shell button.bg-sky-600, .sf-enterprise-shell button.bg-orange-600, .sf-enterprise-shell button.bg-rose-600 { border-radius:.65rem; font-weight:900; box-shadow:0 2px 6px rgba(15,34,67,.08); }
-        .sf-enterprise-shell button.bg-blue-600, .sf-enterprise-shell button.bg-indigo-600 { background:#1769d5; }
-        .sf-enterprise-shell button.bg-blue-600:hover, .sf-enterprise-shell button.bg-indigo-600:hover { background:#1257b3; }
-        .sf-enterprise-shell button.bg-green-600, .sf-enterprise-shell button.bg-emerald-600 { background:#079669; }
-        .sf-enterprise-shell button.bg-green-600:hover, .sf-enterprise-shell button.bg-emerald-600:hover { background:#07815c; }
-        .sf-enterprise-shell button.bg-purple-600, .sf-enterprise-shell button.bg-violet-600 { background:#6546d9; }
-        .sf-enterprise-shell button.bg-purple-600:hover, .sf-enterprise-shell button.bg-violet-600:hover { background:#5638c3; }
-        .sf-enterprise-shell button.bg-red-600, .sf-enterprise-shell button.bg-rose-600 { background:#d64545; }
-        .sf-enterprise-shell .badge { border-radius:999px; font-weight:900; letter-spacing:.02em; }
-        .sf-enterprise-shell .table-container { border:1px solid var(--sf-border); border-radius:1rem; box-shadow:0 2px 8px rgba(15,34,67,.04); background:#fff; }
-        .sf-enterprise-shell .table-container table { background:#fff; }
-        .sf-enterprise-shell .sf-main h1 { color:#142441; letter-spacing:-.035em; }
-        .sf-enterprise-shell .sf-main h2 { color:#172844; letter-spacing:-.025em; }
-        .sf-enterprise-shell .sf-main h3 { color:#1d2e49; }
-        .sf-enterprise-shell .sf-main > section, .sf-enterprise-shell .sf-main > .card { border-color:var(--sf-border); }
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-xl,
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-2xl,
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-3xl { border-color:var(--sf-border); box-shadow:0 2px 8px rgba(15,34,67,.045); }
-        .sf-enterprise-shell .sf-main .bg-gray-50.border,
-        .sf-enterprise-shell .sf-main .bg-slate-50.border { border-color:#e2e9f2; }
-        .sf-enterprise-shell .sf-main .bg-slate-900 { background:#10284f; }
-        .sf-enterprise-shell .sf-main .bg-gray-900 { background:#152b50; }
-        .sf-enterprise-shell .sf-main .text-gray-900, .sf-enterprise-shell .sf-main .text-slate-900 { color:#172844; }
-        .sf-enterprise-shell .sf-main .text-gray-700, .sf-enterprise-shell .sf-main .text-slate-700 { color:#40516b; }
-        .sf-enterprise-shell .sf-main .text-gray-500, .sf-enterprise-shell .sf-main .text-slate-500 { color:#718098; }
-        .sf-enterprise-shell .sf-main button[class*="rounded-xl"], .sf-enterprise-shell .sf-main button[class*="rounded-lg"] { transition:transform .16s ease,box-shadow .16s ease,background .16s ease; }
-        .sf-enterprise-shell .sf-main button[class*="rounded-xl"]:hover, .sf-enterprise-shell .sf-main button[class*="rounded-lg"]:hover { box-shadow:0 3px 9px rgba(15,34,67,.09); }
-        .sf-enterprise-shell .sf-main .rounded-3xl { border-radius:1.15rem; }
-        .sf-enterprise-shell .sf-main .rounded-2xl { border-radius:1rem; }
-        .sf-enterprise-shell .sf-main .rounded-xl { border-radius:.75rem; }
-        .sf-enterprise-shell .sf-main label.block { color:#53637b; }
-        .sf-enterprise-shell .sf-main .uppercase { letter-spacing:.055em; }
-        .sf-enterprise-shell .sf-main .shadow-sm { box-shadow:0 2px 8px rgba(15,34,67,.05); }
-        .sf-enterprise-shell .sf-main .shadow-md, .sf-enterprise-shell .sf-main .shadow-lg { box-shadow:0 8px 22px rgba(15,34,67,.09); }
-        .sf-enterprise-shell .sf-stat-card { min-height:112px; border-color:#e0e8f2; box-shadow:0 3px 12px rgba(15,34,67,.055); }
-        .sf-enterprise-shell .sf-stat-card p:first-child { color:#687991; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.055em; }
-        .sf-enterprise-shell .sf-stat-card h3 { color:#142441; font-size:28px; letter-spacing:-.035em; }
-        .sf-enterprise-shell .sf-module-page > div:first-child { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.06); }
-        .sf-enterprise-shell .sf-module-sales > div:first-child, .sf-enterprise-shell .sf-module-inventory > div:first-child { background:linear-gradient(135deg,#fff 0%,#f7fbff 100%); border-left:4px solid #1769d5; padding-left:16px; }
-        .sf-enterprise-shell .sf-module-sales > div:first-child h2, .sf-enterprise-shell .sf-module-inventory > div:first-child h2 { font-size:20px; font-weight:900; }
-        .sf-enterprise-shell .sf-module-sales > div:nth-child(3), .sf-enterprise-shell .sf-module-inventory > div:nth-child(2) { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.045); }
-        .sf-enterprise-shell .sf-module-sales table tbody td, .sf-enterprise-shell .sf-module-inventory table tbody td { color:#3d4f68; }
-        .sf-enterprise-shell .sf-sales-hero { background:linear-gradient(135deg,#ffffff 0%,#f3fbf8 100%); border:1px solid #d8ece5; border-left:4px solid #079669; }
-        .sf-enterprise-shell .sf-sales-hero > div:first-child > div:first-child { background:#079669; box-shadow:0 8px 20px rgba(7,150,105,.2); }
-        .sf-enterprise-shell .sf-inventory-hero { background:linear-gradient(135deg,#fff 0%,#f3f8ff 100%); border:1px solid #d8e5f5; border-left:4px solid #1769d5; }
-        .sf-enterprise-shell .sf-inventory-hero > div:first-child > div:first-child { background:#1769d5; box-shadow:0 8px 20px rgba(23,105,213,.18); }
-        .sf-enterprise-shell .sf-clients-hero { background:linear-gradient(135deg,#fff 0%,#f8f5ff 100%); border-color:#e3daf9; border-left:4px solid #6546d9; }
-        .sf-enterprise-shell .sf-sales-filter { border-color:#dfe7f1; background:#fff; }
-        .sf-enterprise-shell .sf-sales-table { border-color:#dfe7f1; }
-        .sf-enterprise-shell .sf-sales-table thead { background:#f6f8fc; }
-        .sf-enterprise-shell .sf-sales-table tbody tr:hover { background:#f3fbf8; }
-        .sf-enterprise-shell .sf-sales-side { position:sticky; top:88px; }
-        @media (max-width:1279px) { .sf-enterprise-shell .sf-sales-side { position:static; } }
-        /* Encabezados operativos: permanecen visibles mientras se consulta el listado. */
-        .sf-enterprise-shell .sf-screen-header { position:sticky; top:0; z-index:35; }
-        .sf-enterprise-shell .sf-main > .sf-screen-header,
-        .sf-enterprise-shell .sf-main > div > .sf-screen-header { box-shadow:0 5px 18px rgba(15,34,67,.10); }
-        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { position:sticky; top:0; z-index:35; }
-        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { background-clip:padding-box; }
-        /* Densidad operativa: menos espacios vacíos y más registros visibles. */
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body { padding:.75rem; }
-        .sf-enterprise-shell .sf-client-account-history { max-height:calc(calc(100*var(--sf-1vh,1vh)) - 23rem); min-height:14rem; }
-        .sf-enterprise-shell .sf-client-account-row { padding-top:.6rem; padding-bottom:.6rem; gap:.55rem; }
-        .sf-enterprise-shell .sf-client-account-row .mt-2 { margin-top:.4rem; }
-        .sf-enterprise-shell .sf-client-account-row .p-3 { padding:.55rem .7rem; }
-        .sf-enterprise-shell .sf-client-account-row .py-2 { padding-top:.35rem; padding-bottom:.35rem; }
-        .sf-enterprise-shell .sf-client-account-row .py-1\.5 { padding-top:.3rem; padding-bottom:.3rem; }
-        .sf-enterprise-shell .sf-main .p-5 { padding:1rem; }
-        .sf-enterprise-shell .sf-main .p-4 { padding:.875rem; }
-        .sf-enterprise-shell .sf-main .gap-4 { gap:.875rem; }
-        .sf-enterprise-shell .sf-main .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top:1rem; }
-        .sf-enterprise-shell .sf-module-inventory table thead { background:#10284f !important; }
-        .sf-enterprise-shell .sf-module-inventory table thead th { color:#eaf2ff !important; border-color:rgba(255,255,255,.12) !important; }
-        .sf-enterprise-shell .sf-module-inventory table thead button { color:#fff; }
-        .sf-enterprise-shell .sf-module-inventory table thead button:hover { color:#a7f3d0; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-modal-body { display:flex; overflow:hidden; padding:.75rem; }
-        .sf-enterprise-shell .sf-client-account-layout { display:flex; flex:1; min-height:0; flex-direction:column; }
-        .sf-enterprise-shell .sf-client-account-history-card { display:flex; flex:1; min-height:0; flex-direction:column; }
-        .sf-enterprise-shell .sf-client-account-history { flex:1; min-height:0; max-height:none; }
-        .sf-enterprise-shell .sf-reports-page { min-height:0; }
-        .sf-enterprise-shell .sf-report-result { min-height:0; }
-        .sf-enterprise-shell .sf-report-list { flex:1; min-height:0; overflow:auto; }
-        .sf-enterprise-shell .sf-sales-list { flex:1; min-height:0; overflow:auto; }
-        .sf-enterprise-shell .sf-sales-list { min-width:0; overflow-x:hidden; }
-        .sf-enterprise-shell .sf-sales-data-table { width:100%; min-width:0; table-layout:fixed; }
-        .sf-enterprise-shell .sf-sales-data-table th,
-        .sf-enterprise-shell .sf-sales-data-table td { min-width:0; overflow:hidden; }
-        .sf-enterprise-shell .sf-sales-data-table td { overflow-wrap:anywhere; }
-        .sf-enterprise-shell .sf-sales-data-table td > div { min-width:0; }
-        .sf-enterprise-shell .sf-sales-data-table td button { flex:0 0 auto; }
-        .sf-enterprise-shell .sf-sales-data-table th:last-child,
-        .sf-enterprise-shell .sf-sales-data-table td:last-child { overflow:visible; }
-        @media (max-width:1500px) {
-          .sf-enterprise-shell .sf-sales-data-table td:last-child button { padding:.375rem !important; }
-        }
-        @media (max-width:1279px) {
-          .sf-enterprise-shell .sf-sales-data-table { font-size:12px; }
-          .sf-enterprise-shell .sf-sales-data-table th,
-          .sf-enterprise-shell .sf-sales-data-table td { padding-left:.55rem !important; padding-right:.55rem !important; }
-          .sf-enterprise-shell .sf-sales-data-table td:first-child { white-space:normal !important; line-height:1.25; }
-          .sf-enterprise-shell .sf-sales-data-table td:last-child > div { gap:.25rem; }
-          .sf-enterprise-shell .sf-sales-data-table td:last-child button { padding:.35rem !important; }
-        }
-        .sf-enterprise-shell .sf-module-sales > .sf-sales-workspace { align-items:stretch; }
-        .sf-enterprise-shell .sf-module-sales .sf-sales-column { height:100%; min-height:0; }
-        .sf-enterprise-shell .sf-module-inventory { height:100% !important; min-height:0 !important; }
-        .sf-enterprise-shell .sf-module-inventory .sf-inventory-table { overflow:auto; }
-        @media (min-width:1280px) { .sf-enterprise-shell .sf-module-inventory .sf-inventory-table { overflow-x:hidden; } }
-        .sf-enterprise-shell .sf-budget-list, .sf-enterprise-shell .sf-tracking-list { flex:1; min-height:0; overflow:auto; }
-        @media (min-width:768px) {
-          /* El panel principal nunca se desplaza: cada módulo entrega el scroll a su listado. */
-          .sf-enterprise-shell .sf-main { overflow:hidden !important; }
-          .sf-enterprise-shell .sf-main > .space-y-5,
-          .sf-enterprise-shell .sf-main > .space-y-6 {
-            height:100%; min-height:0; display:flex; flex-direction:column; gap:1rem;
-            overflow:hidden;
-          }
-          .sf-enterprise-shell .sf-main > .space-y-5 > :not([hidden]) ~ :not([hidden]),
-          .sf-enterprise-shell .sf-main > .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top:0; }
-          .sf-enterprise-shell .sf-main > .space-y-5 > :last-child,
-          .sf-enterprise-shell .sf-main > .space-y-6 > :last-child {
-            flex:1; min-height:0; overflow:hidden;
-          }
-          .sf-enterprise-shell .sf-main:has(.sf-module-sales),
-          .sf-enterprise-shell .sf-main:has(.sf-module-cash),
-          .sf-enterprise-shell .sf-main:has(.sf-module-clients),
-          .sf-enterprise-shell .sf-main:has(.sf-module-inventory),
-          .sf-enterprise-shell .sf-main:has(.sf-module-budgets),
-          .sf-enterprise-shell .sf-main:has(.sf-module-tracking),
-          .sf-enterprise-shell .sf-main:has(.sf-module-providers),
-          .sf-enterprise-shell .sf-main:has(.sf-module-stock-low),
-          .sf-enterprise-shell .sf-main:has(.sf-module-price-variation),
-          .sf-enterprise-shell .sf-main:has(.sf-reports-page) { overflow:hidden; }
-        }
-        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child { border-color:#dfe7f1; box-shadow:0 3px 12px rgba(15,34,67,.05); }
-        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child h2,
-        .sf-enterprise-shell .sf-main > div[class*="space-y-6"] > div:first-child h3 { font-weight:900; letter-spacing:-.025em; }
-        .sf-enterprise-shell .sf-main input[type="checkbox"] { accent-color:var(--sf-green); }
-        .sf-enterprise-shell .sf-main .divide-y > * { border-color:#edf1f6; }
-        .sf-enterprise-shell .sf-main .sticky.top-0 { background:#f7f9fc; }
-        .sf-enterprise-shell .sf-main .bg-emerald-50 { background:#effaf6; }
-        .sf-enterprise-shell .sf-main .bg-blue-50 { background:#eff6ff; }
-        .sf-enterprise-shell .sf-main .bg-purple-50 { background:#f5f2ff; }
-        .sf-enterprise-shell .sf-main .bg-amber-50 { background:#fff9eb; }
-        .sf-enterprise-shell .sf-main .bg-red-50 { background:#fff3f3; }
-        .sf-enterprise-shell .sf-main .border-emerald-200 { border-color:#b8ead8; }
-        .sf-enterprise-shell .sf-main .border-blue-200 { border-color:#c4dcfa; }
-        .sf-enterprise-shell .sf-main .border-purple-200 { border-color:#ddd1ff; }
-        .sf-enterprise-shell .sf-main .border-amber-200 { border-color:#f4ddb0; }
-        .sf-enterprise-shell .sf-main .border-red-200 { border-color:#f4caca; }
-        .sf-enterprise-shell .sf-modal-body table thead { background:#f7f9fc; color:#5c6d85; }
-        .sf-enterprise-shell .sf-modal-body .bg-slate-900 { background:#10284f; }
-        .sf-enterprise-shell .sf-modal-body button.bg-blue-600, .sf-enterprise-shell .sf-modal-body button.bg-indigo-600 { background:#1769d5; }
-        .sf-enterprise-shell .sf-modal-body button.bg-emerald-600, .sf-enterprise-shell .sf-modal-body button.bg-green-600 { background:#079669; }
-        .sf-enterprise-shell .sf-modal-body button.bg-purple-600, .sf-enterprise-shell .sf-modal-body button.bg-violet-600 { background:#6546d9; }
-        .sf-enterprise-shell .sf-modal-body button.bg-red-600 { background:#d64545; }
-
-        /* SeniorFlow Design System · base visual compartida */
-        .sf-enterprise-shell {
-          --sf-canvas:#f8fafc;
-          --sf-surface:#ffffff;
-          --sf-surface-muted:#f4f7f8;
-          --sf-border-subtle:#e3e9ea;
-          --sf-border-strong:#cfdadc;
-          --sf-text:#1f2937;
-          --sf-text-secondary:#64748b;
-          --sf-text-muted:#94a3b8;
-          --sf-primary:#0f8d87;
-          --sf-primary-hover:#0b756f;
-          --sf-primary-soft:#e7f7f5;
-          --sf-success:#15803d;
-          --sf-warning:#b45309;
-          --sf-danger:#dc2626;
-          --sf-info:#2563eb;
-          background:var(--sf-canvas);
-          color:var(--sf-text);
-        }
-        .sf-enterprise-shell .sf-main {
-          background:var(--sf-canvas);
-          color:var(--sf-text);
-        }
-        .sf-enterprise-shell .sf-sidebar {
-          background:var(--sf-surface);
-          color:var(--sf-text);
-          border-right:1px solid var(--sf-border-subtle);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sidebar > div:first-child {
-          border-bottom-color:var(--sf-border-subtle);
-        }
-        .sf-enterprise-shell .sf-sidebar button {
-          color:#475569;
-          border:1px solid transparent;
-          border-radius:6px;
-          font-weight:600;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sidebar button:hover {
-          background:#f1f7f7;
-          color:#0f766e;
-        }
-        .sf-enterprise-shell .sf-sidebar button.sf-nav-active {
-          background:var(--sf-primary-soft);
-          color:#0f766e;
-          border-color:#c7e9e5;
-          box-shadow:inset 2px 0 var(--sf-primary);
-        }
-        .sf-enterprise-shell .sf-sidebar .sf-sidebar-label {
-          color:#94a3b8;
-          font-size:12px;
-          font-weight:700;
-          letter-spacing:.08em;
-        }
-        .sf-enterprise-shell .sf-sidebar .sf-brand-mark {
-          background:var(--sf-primary);
-          border-radius:8px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sidebar .sf-brand-mark-white {
-          background:transparent;
-          border-radius:0;
-          filter:brightness(0) invert(1);
-        }
-        .sf-enterprise-shell .sf-topbar {
-          background:rgba(255,255,255,.98);
-          border-bottom:1px solid var(--sf-border-subtle);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-breadcrumb {
-          color:var(--sf-text-secondary);
-          font-size:14px;
-          font-weight:500;
-        }
-        .sf-enterprise-shell .sf-breadcrumb-current {
-          color:#334155;
-          font-weight:600;
-        }
-        .sf-enterprise-shell .sf-user-menu {
-          color:#334155;
-          font-size:14px;
-          font-weight:600;
-        }
-        .sf-enterprise-shell .sf-user-avatar {
-          background:#eef2f3;
-          color:#475569;
-          border:1px solid var(--sf-border-subtle);
-        }
-        .sf-enterprise-shell .card,
-        .sf-enterprise-shell .table-container,
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-xl,
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-2xl,
-        .sf-enterprise-shell .sf-main .bg-white.border.rounded-3xl {
-          border-color:var(--sf-border-subtle);
-          border-radius:8px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .card:hover { box-shadow:none; }
-        .sf-enterprise-shell .sf-main .rounded-3xl,
-        .sf-enterprise-shell .sf-main .rounded-2xl,
-        .sf-enterprise-shell .sf-main .rounded-xl { border-radius:8px; }
-        .sf-enterprise-shell .sf-main .font-black { font-weight:700; }
-        .sf-enterprise-shell .sf-main .font-extrabold { font-weight:700; }
-        .sf-enterprise-shell .sf-main h1 { font-size:28px; font-weight:700; letter-spacing:-.025em; }
-        .sf-enterprise-shell .sf-main h2 { font-weight:700; letter-spacing:-.018em; }
-        .sf-enterprise-shell .sf-main h3 { font-weight:650; }
-        .sf-enterprise-shell .sf-main .text-gray-500,
-        .sf-enterprise-shell .sf-main .text-slate-500 { color:var(--sf-text-secondary); }
-        .sf-enterprise-shell input,
-        .sf-enterprise-shell select,
-        .sf-enterprise-shell textarea {
-          border-color:var(--sf-border-strong);
-          border-radius:6px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell input:focus,
-        .sf-enterprise-shell select:focus,
-        .sf-enterprise-shell textarea:focus {
-          border-color:var(--sf-primary);
-          box-shadow:0 0 0 3px rgba(15,141,135,.12);
-        }
-        .sf-enterprise-shell table thead,
-        .sf-enterprise-shell .sf-module-inventory table thead {
-          background:#f8fafc;
-        }
-        .sf-enterprise-shell table thead th,
-        .sf-enterprise-shell .sf-module-inventory table thead th {
-          color:#64748b;
-          border-color:var(--sf-border-subtle);
-          font-size:12px;
-          font-weight:700;
-          letter-spacing:.035em;
-        }
-        .sf-enterprise-shell table tbody td { border-color:#edf1f2; }
-        .sf-enterprise-shell table tbody tr:hover { background:#f8fcfc; }
-        .sf-enterprise-shell .badge {
-          border-radius:4px;
-          font-weight:600;
-          letter-spacing:0;
-        }
-        .sf-enterprise-shell button.bg-blue-600,
-        .sf-enterprise-shell button.bg-indigo-600,
-        .sf-enterprise-shell button.bg-emerald-600,
-        .sf-enterprise-shell button.bg-green-600,
-        .sf-enterprise-shell button.bg-teal-600 {
-          background:var(--sf-primary);
-          border-radius:6px;
-          box-shadow:none;
-          font-weight:700;
-        }
-        .sf-enterprise-shell button.bg-blue-600:hover,
-        .sf-enterprise-shell button.bg-indigo-600:hover,
-        .sf-enterprise-shell button.bg-emerald-600:hover,
-        .sf-enterprise-shell button.bg-green-600:hover,
-        .sf-enterprise-shell button.bg-teal-600:hover { background:var(--sf-primary-hover); }
-        .sf-enterprise-shell .btn {
-          min-height:38px;
-          border-radius:6px;
-          box-shadow:none;
-          font-weight:600;
-        }
-        .sf-enterprise-shell .btn-primary { background:var(--sf-primary); border-color:var(--sf-primary); }
-        .sf-enterprise-shell .btn-primary:hover { background:var(--sf-primary-hover); border-color:var(--sf-primary-hover); }
-        .sf-enterprise-shell .sf-modal-panel {
-          border-color:var(--sf-border-subtle);
-          border-radius:10px;
-          box-shadow:0 18px 45px rgba(15,23,42,.18);
-        }
-        .sf-enterprise-shell .sf-modal-panel h2 { font-weight:700; }
-
-        /* Caja diaria · dashboard operativo */
-        .sf-enterprise-shell .sf-cash-header {
-          background:transparent;
-          border:0;
-          border-radius:0;
-          box-shadow:none;
-          padding:0 0 4px;
-        }
-        .sf-enterprise-shell .sf-cash-header .sf-cash-kicker {
-          color:#0f766e;
-          font-size:12px;
-          font-weight:700;
-          letter-spacing:.06em;
-          text-transform:uppercase;
-        }
-        .sf-enterprise-shell .sf-cash-header h1 { margin-top:2px; font-size:20px; }
-        .sf-enterprise-shell .sf-cash-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
-        .sf-enterprise-shell .sf-cash-kpis { gap:12px; }
-        .sf-enterprise-shell .sf-cash-kpi,
-        .sf-enterprise-shell .sf-cash-kpis .sf-stat-card {
-          min-height:94px;
-          border-radius:8px;
-          padding:16px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-cash-kpi:hover,
-        .sf-enterprise-shell .sf-cash-kpis .sf-stat-card:hover {
-          transform:none;
-          box-shadow:none;
-          border-color:#b8dcd9;
-        }
-        .sf-enterprise-shell .sf-cash-actions {
-          display:grid;
-          grid-template-columns:repeat(5,minmax(0,1fr));
-          gap:8px;
-          padding:0;
-        }
-        .sf-enterprise-shell .sf-cash-action {
-          min-height:38px;
-          padding:0 12px;
-          border-radius:6px;
-          box-shadow:none;
-          font-size:12px;
-          font-weight:600;
-          letter-spacing:0;
-          text-transform:none;
-        }
-        .sf-enterprise-shell .sf-cash-action.sf-cash-action-secondary {
-          background:#fff;
-          color:#334155;
-          border:1px solid var(--sf-border-strong);
-        }
-        .sf-enterprise-shell .sf-cash-action.sf-cash-action-danger { background:#dc2626; }
-        .sf-enterprise-shell .sf-cash-action.sf-cash-action-warning { background:#c2410c; }
-        .sf-enterprise-shell .sf-cash-panel {
-          border-radius:8px;
-          border-color:var(--sf-border-subtle);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-cash-list-header {
-          padding:14px 16px;
-          background:#fff;
-          border-bottom-color:var(--sf-border-subtle);
-        }
-        .sf-enterprise-shell .sf-cash-list-header h3 {
-          font-size:14px;
-          font-weight:700;
-          letter-spacing:0;
-          text-transform:none;
-        }
-        .sf-enterprise-shell .sf-cash-list-header input { min-height:32px; }
-        .sf-enterprise-shell .sf-cash-row {
-          padding:12px 16px;
-          gap:12px;
-        }
-        .sf-enterprise-shell .sf-cash-row:hover { background:#f8fcfc; }
-        .sf-enterprise-shell .sf-cash-row .sf-cash-amount { font-size:16px; font-weight:700; }
-        /* Ventas · panel comercial */
-        .sf-enterprise-shell .sf-sales-header {
-          background:transparent;
-          border:0;
-          border-radius:0;
-          box-shadow:none;
-          padding:0 0 4px;
-        }
-        .sf-enterprise-shell .sf-sales-header .sf-sales-kicker {
-          color:#0f766e;
-          font-size:12px;
-          font-weight:700;
-          letter-spacing:.06em;
-          text-transform:uppercase;
-        }
-        .sf-enterprise-shell .sf-sales-header h1 { margin-top:2px; font-size:20px; }
-        .sf-enterprise-shell .sf-sales-header p:last-child { color:var(--sf-text-secondary); font-size:14px; }
-        .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions { display:flex; gap:8px; flex-wrap:wrap; }
-        .sf-enterprise-shell .sf-sales-header .sf-sales-header-actions button {
-          min-height:38px;
-          border-radius:6px;
-          padding:0 12px;
-          font-size:12px;
-          font-weight:600;
-          letter-spacing:0;
-          text-transform:none;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sales-kpis { gap:12px; }
-        .sf-enterprise-shell .sf-sales-kpis .sf-stat-card {
-          min-height:94px;
-          border-radius:8px;
-          padding:16px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sales-filter,
-        .sf-enterprise-shell .sf-sales-table,
-        .sf-enterprise-shell .sf-sales-side > div {
-          border-color:var(--sf-border-subtle);
-          border-radius:8px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sales-filter { padding:14px 16px; }
-        .sf-enterprise-shell .sf-sales-filter h3 {
-          font-size:14px;
-          font-weight:700;
-          text-transform:none;
-          letter-spacing:0;
-        }
-        .sf-enterprise-shell .sf-sales-table > div:first-child {
-          padding:14px 16px;
-          background:#fff;
-          border-bottom-color:var(--sf-border-subtle);
-        }
-        .sf-enterprise-shell .sf-sales-table > div:first-child h3 { font-weight:700; }
-        .sf-enterprise-shell .sf-sales-side > div { padding:16px; }
-        .sf-enterprise-shell .sf-sales-side strong { font-weight:700; }
-
-        /* Rediseño integral · módulos restantes */
-        .sf-enterprise-shell .sf-sidebar {
-          background:linear-gradient(180deg,#071d41 0%,#061633 100%);
-          color:#dbe7f7;
-          border-right:1px solid rgba(148,163,184,.18);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-sidebar > div:first-child { border-bottom:1px solid rgba(226,232,240,.14); }
-        .sf-enterprise-shell .sf-sidebar .sf-brand-mark { background:transparent; border-radius:0; box-shadow:none; }
-        .sf-enterprise-shell .sf-sidebar button { color:#cbd8eb; border-color:transparent; border-radius:6px; }
-        .sf-enterprise-shell .sf-sidebar button:hover { background:rgba(255,255,255,.08); color:#fff; }
-        .sf-enterprise-shell .sf-sidebar button.sf-nav-active {
-          background:linear-gradient(90deg,rgba(35,105,190,.72),rgba(35,105,190,.34));
-          color:#fff;
-          box-shadow:inset 3px 0 #43c6a0;
-        }
-        .sf-enterprise-shell .sf-sidebar .text-slate-800 { color:#f8fafc; }
-        .sf-enterprise-shell .sf-sidebar .text-slate-400 { color:#9fb2cf; }
-        .sf-enterprise-shell .sf-sidebar .border-slate-800,
-        .sf-enterprise-shell .sf-sidebar .border-slate-700 { border-color:rgba(226,232,240,.14); }
-        .sf-enterprise-shell .sf-sidebar .bg-slate-800,
-        .sf-enterprise-shell .sf-sidebar .bg-slate-900 { background:rgba(255,255,255,.07); }
-        .sf-enterprise-shell .sf-topbar { background:rgba(255,255,255,.98); box-shadow:none; }
-        .sf-enterprise-shell .sf-main { background:#f7f9fc; }
-        .sf-enterprise-shell .sf-module-page > div:first-child:not(.sf-cash-header):not(.sf-sales-header),
-        .sf-enterprise-shell .sf-module-budgets > div:first-child,
-        .sf-enterprise-shell .sf-module-tracking > div:first-child,
-        .sf-enterprise-shell .sf-reports-page > div:first-child {
-          border-radius:8px;
-          border-color:var(--sf-border-subtle);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-module-page > div:first-child h2,
-        .sf-enterprise-shell .sf-module-budgets > div:first-child h2,
-        .sf-enterprise-shell .sf-module-tracking > div:first-child h2,
-        .sf-enterprise-shell .sf-reports-page > div:first-child h2 { font-weight:700; }
-        .sf-enterprise-shell .sf-module-providers > div,
-        .sf-enterprise-shell .sf-module-clients > div,
-        .sf-enterprise-shell .sf-module-budgets > div,
-        .sf-enterprise-shell .sf-module-tracking > div,
-        .sf-enterprise-shell .sf-reports-page > div {
-          border-radius:8px;
-          border-color:var(--sf-border-subtle);
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-module-providers table thead,
-        .sf-enterprise-shell .sf-module-clients table thead,
-        .sf-enterprise-shell .sf-module-budgets table thead,
-        .sf-enterprise-shell .sf-module-tracking table thead,
-        .sf-enterprise-shell .sf-reports-page table thead,
-        .sf-enterprise-shell .sf-module-inventory table thead {
-          background:#edf8f7 !important;
-        }
-        .sf-enterprise-shell .sf-module-providers table thead th,
-        .sf-enterprise-shell .sf-module-clients table thead th,
-        .sf-enterprise-shell .sf-module-budgets table thead th,
-        .sf-enterprise-shell .sf-module-tracking table thead th,
-        .sf-enterprise-shell .sf-reports-page table thead th,
-        .sf-enterprise-shell .sf-module-inventory table thead th {
-          color:#356461 !important;
-          border-color:#d7ece9 !important;
-          font-size:12px;
-        }
-        .sf-enterprise-shell .sf-module-inventory table thead button { color:#356461; }
-        .sf-enterprise-shell .sf-module-inventory table thead button:hover { color:#0f766e; }
-        .sf-enterprise-shell .sf-module-providers table tbody tr:hover,
-        .sf-enterprise-shell .sf-module-clients table tbody tr:hover,
-        .sf-enterprise-shell .sf-module-budgets table tbody tr:hover,
-        .sf-enterprise-shell .sf-module-tracking table tbody tr:hover,
-        .sf-enterprise-shell .sf-module-inventory table tbody tr:hover { background:#f7fbfb; }
-        .sf-enterprise-shell .sf-module-providers .overflow-auto,
-        .sf-enterprise-shell .sf-module-clients .overflow-auto,
-        .sf-enterprise-shell .sf-module-budgets .sf-budget-list,
-        .sf-enterprise-shell .sf-module-tracking .sf-tracking-list,
-        .sf-enterprise-shell .sf-reports-page .sf-report-list,
-        .sf-enterprise-shell .sf-module-inventory .sf-inventory-table {
-          scrollbar-width:thin;
-          scrollbar-color:#b9d6d2 transparent;
-        }
-        .sf-enterprise-shell .sf-modal-panel { max-height:min(calc(88*var(--sf-1vh,1vh)),860px); }
-        .sf-enterprise-shell .sf-modal-panel .sf-modal-body { scrollbar-width:thin; scrollbar-color:#bfd2d9 transparent; }
-        .sf-enterprise-shell .sf-modal-panel .sf-modal-body > .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top:.85rem; }
-        .sf-enterprise-shell .sf-module-stock-low .sf-stat-card,
-        .sf-enterprise-shell .sf-module-price-variation .sf-stat-card { min-height:88px; }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 {
-          background:#fff;
-          border:1px solid var(--sf-border-subtle);
-          border-radius:8px;
-          box-shadow:none;
-          padding:10px;
-        }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 > p { color:#64748b; }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 .bg-slate-800 { background:#f7f9fc; color:#52627a; }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 .bg-slate-700 { background:#eef7f6; color:#0f766e; }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 button { border-radius:6px; min-height:52px; }
-        .sf-enterprise-shell .sf-screen-header.bg-slate-900 button:hover { box-shadow:none; }
-        .sf-enterprise-shell .sf-modal-panel > div:first-child { padding:14px 18px; }
-        .sf-enterprise-shell .sf-modal-panel .sf-modal-body { padding:16px 18px; }
-        .sf-enterprise-shell .sf-modal-panel button[type="submit"] { min-height:38px; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-modal-panel form > .grid > label > span:first-child,
-        .sf-enterprise-shell .sf-modal-panel form > label > span:first-child {
-          color:#52627a;
-          font-size:12px;
-          font-weight:700;
-          letter-spacing:.055em;
-          text-transform:uppercase;
-        }
-        .sf-enterprise-shell .sf-modal-panel input,
-        .sf-enterprise-shell .sf-modal-panel select,
-        .sf-enterprise-shell .sf-modal-panel textarea { border-radius:6px; }
-        .sf-enterprise-shell .recibo-a4-sheet { border-color:#d9e6e5; border-radius:8px; box-shadow:none; }
-        .sf-enterprise-shell .recibo-a4-sheet .bg-slate-900 { background:#124b48; }
-        .sf-enterprise-shell .recibo-a4-sheet .border-slate-200 { border-color:#d9e6e5; }
-        /* Nueva venta / remito · workspace de operación */
-        .sf-enterprise-shell .sf-modal-panel:has(.sf-pv-workspace) { max-width:min(1420px,calc(calc(100*var(--sf-1vw,1vw)) - 1rem)); }
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-pv-workspace) {
-          display:flex;
-          overflow:hidden;
-          padding:0;
-          background:#f7f9fc;
-        }
-        .sf-enterprise-shell .sf-pv-workspace {
-          padding:16px;
-          gap:12px;
-          max-width:1420px;
-        }
-        .sf-enterprise-shell .sf-pv-display-toolbar {
-          min-height:52px;
-          width:fit-content;
-          border-radius:8px;
-          background:#12355d;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-pv-display-toolbar button {
-          min-height:32px;
-          border-radius:6px;
-          box-shadow:none;
-          font-size:12px;
-          letter-spacing:.025em;
-        }
-        .sf-enterprise-shell .sf-pv-context,
-        .sf-enterprise-shell .sf-pv-document { gap:10px; }
-        .sf-enterprise-shell .sf-pv-context .card,
-        .sf-enterprise-shell .sf-pv-document > div,
-        .sf-enterprise-shell .sf-pv-items,
-        .sf-enterprise-shell .sf-pv-summary > div {
-          border-color:#dbe7e6;
-          border-radius:8px;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-pv-context .card { padding:14px; }
-        .sf-enterprise-shell .sf-pv-context input,
-        .sf-enterprise-shell .sf-pv-context select,
-        .sf-enterprise-shell .sf-pv-document input,
-        .sf-enterprise-shell .sf-pv-document select {
-          min-height:34px;
-          border-radius:6px;
-          border-color:#cfdfdd;
-          box-shadow:none;
-        }
-        .sf-enterprise-shell .sf-pv-document {
-          padding:12px 14px;
-          background:#fff;
-          border:1px solid #dbe7e6;
-          border-radius:8px;
-        }
-        .sf-enterprise-shell .sf-pv-document label { color:#52627a; font-size:12px; letter-spacing:.055em; }
-        .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items {
-          height:auto;
-          min-height:180px;
-          padding:12px;
-          border-radius:8px;
-        }
-        .sf-enterprise-shell .sf-pv-items h3 { font-size:16px; font-weight:700; }
-        .sf-enterprise-shell .sf-pv-items-scroll { border-color:#dfe8e7; border-radius:6px; scrollbar-width:thin; scrollbar-color:#aaccc8 transparent; }
-        .sf-enterprise-shell .sf-pv-items-scroll table thead { background:#edf8f7; }
-        .sf-enterprise-shell .sf-pv-items-scroll table thead th { color:#48716e; border-color:#d7ece9; }
-        .sf-enterprise-shell .sf-pv-items-scroll table tbody tr:hover { background:#f8fcfc; }
-        .sf-enterprise-shell .sf-pv-items-scroll input,
-        .sf-enterprise-shell .sf-pv-items-scroll select { border-radius:4px; }
-        .sf-enterprise-shell .sf-pv-summary { gap:12px; }
-        .sf-enterprise-shell .sf-pv-summary > div { padding:12px; }
-        .sf-enterprise-shell .sf-pv-summary textarea { min-height:50px; max-height:60px; border-radius:6px; }
-        .sf-enterprise-shell .sf-pv-summary > div:last-child {
-          border-left:3px solid #0f8d87;
-          background:#f4fbfa;
-        }
-        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { color:#087c76; font-size:28px !important; font-weight:800; }
-        .sf-enterprise-shell .sf-pv-actions {
-          margin-top:0;
-          padding:12px 0 0;
-          border-color:#dbe7e6;
-        }
-        .sf-enterprise-shell .sf-pv-actions .btn { min-height:38px; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-pv-actions .btn-primary { min-width:190px; }
-        @media (max-width:767px) {
-          .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-pv-workspace) { overflow:auto; }
-          .sf-enterprise-shell .sf-pv-workspace { height:auto; min-height:100%; padding:10px; }
-          .sf-enterprise-shell .sf-pv-display-toolbar { width:100%; }
-          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:300px; flex:none; }
-          .sf-enterprise-shell .sf-pv-actions .btn-primary { min-width:0; }
-        }
-        /* Ajustes · centro de configuración unificado */
-        .sf-enterprise-shell .sf-settings-page { width:100%; max-width:1400px; margin:0 auto; }
-        .sf-enterprise-shell .sf-settings-page-header { padding:2px 0 4px; }
-        .sf-enterprise-shell .sf-settings-breadcrumb { color:#72829a; font-size:12px; font-weight:600; }
-        .sf-enterprise-shell .sf-settings-breadcrumb span { color:#a1afc1; padding:0 .42rem; }
-        .sf-enterprise-shell .sf-settings-page-header h1 { margin-top:6px; font-size:28px; font-weight:700; color:#17233c; }
-        .sf-enterprise-shell .sf-settings-page-header > p:last-child { color:#66778e; font-size:14px; margin-top:2px; }
-        .sf-enterprise-shell .sf-settings-nav {
-          position:relative;
-          top:auto;
-          z-index:auto;
-          background:#fff;
-          border-color:var(--sf-border-subtle);
-          border-radius:8px;
-          box-shadow:none;
-          padding:14px 16px;
-        }
-        .sf-enterprise-shell .sf-settings-nav > p { color:#52627a; padding:0 0 10px; font-size:12px; letter-spacing:.06em; }
-        .sf-enterprise-shell .sf-settings-nav > div { gap:8px; }
-        .sf-enterprise-shell .sf-settings-nav button {
-          min-height:72px;
-          background:#fff !important;
-          color:#506078 !important;
-          border:1px solid #e0e8ee !important;
-          border-radius:6px !important;
-          box-shadow:none !important;
-          font-size:12px;
-          letter-spacing:.025em;
-        }
-        .sf-enterprise-shell .sf-settings-nav button:hover { background:#f5faf9 !important; color:#0f766e !important; border-color:#b9dcd8 !important; }
-        .sf-enterprise-shell .sf-settings-nav button.bg-white,
-        .sf-enterprise-shell .sf-settings-nav button.bg-emerald-500,
-        .sf-enterprise-shell .sf-settings-nav button.bg-amber-500,
-        .sf-enterprise-shell .sf-settings-nav button.bg-violet-500,
-        .sf-enterprise-shell .sf-settings-nav button.bg-blue-500,
-        .sf-enterprise-shell .sf-settings-nav button.bg-slate-600,
-        .sf-enterprise-shell .sf-settings-nav button.bg-orange-500 {
-          background:#edf9f7 !important;
-          color:#087c76 !important;
-          border-color:#70c5bc !important;
-          box-shadow:inset 0 0 0 1px rgba(15,141,135,.05) !important;
-        }
-        .sf-enterprise-shell .sf-settings-content { max-width:none; margin:0; }
-        .sf-enterprise-shell .sf-settings-section {
-          border-color:var(--sf-border-subtle) !important;
-          border-radius:8px !important;
-          box-shadow:none !important;
-          background:#fff;
-        }
-        .sf-enterprise-shell .sf-settings-section-header {
-          background:#fff;
-          border-color:#e2eaef;
-          border-radius:6px;
-          padding:14px 16px;
-        }
-        .sf-enterprise-shell .sf-settings-section-header > div:first-child > p:first-child { color:#0f8d87; }
-        .sf-enterprise-shell .sf-settings-section-header button { min-height:34px; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-settings-content form > div.space-y-4 > div[class*="border"] {
-          border-color:#dce8e7 !important;
-          border-radius:8px !important;
-          background:#fff !important;
-        }
-        .sf-enterprise-shell .sf-settings-content form > div.space-y-4 > div[class*="border"] > div {
-          background:#fff !important;
-          border-color:#dce8e7 !important;
-        }
-        .sf-enterprise-shell .sf-settings-content input,
-        .sf-enterprise-shell .sf-settings-content select,
-        .sf-enterprise-shell .sf-settings-content textarea { border-radius:6px !important; border-color:#cfdfdd !important; }
-        .sf-enterprise-shell .sf-settings-content input:focus,
-        .sf-enterprise-shell .sf-settings-content select:focus,
-        .sf-enterprise-shell .sf-settings-content textarea:focus { border-color:#0f8d87 !important; box-shadow:0 0 0 3px rgba(15,141,135,.12) !important; }
-        .sf-enterprise-shell .sf-settings-access > button { padding:18px 20px; border-bottom:1px solid #e3eceb; }
-        .sf-enterprise-shell .sf-settings-access > button > div > div:first-child { background:#edf9f7; color:#087c76; box-shadow:none; }
-        .sf-enterprise-shell .sf-settings-access > button > div > div:first-child svg { color:#087c76; }
-        .sf-enterprise-shell .sf-settings-access > div { padding:18px 20px 20px; }
-        .sf-enterprise-shell .sf-settings-primary-action { background:#0f8d87 !important; min-height:36px; border-radius:6px !important; box-shadow:none !important; }
-        .sf-enterprise-shell .sf-settings-primary-action:hover { background:#08766f !important; }
-        .sf-enterprise-shell .sf-settings-access table thead { background:#f6faf9; }
-        .sf-enterprise-shell .sf-settings-access table thead th { color:#5a7080; border-color:#dfe9e8; }
-        .sf-enterprise-shell .sf-settings-access table tbody tr:hover { background:#f8fcfc; }
-        .sf-enterprise-shell .sf-settings-access code { background:#edf9f7 !important; color:#087c76 !important; }
-        /* Nuevo producto · workspace de inventario */
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-product-workspace) {
-          padding:0;
-          background:#f7f9fc;
-        }
-        .sf-enterprise-shell .sf-product-workspace {
-          max-width:1480px;
-          padding:16px;
-          padding-bottom:86px;
-          margin:0 auto;
-          color:#24364e;
-        }
-        .sf-enterprise-shell .sf-product-workspace > div { margin-top:14px; }
-        .sf-enterprise-shell .sf-product-workspace h3 { color:#253952; font-size:12px; font-weight:700; letter-spacing:.06em; margin-bottom:9px; }
-        .sf-enterprise-shell .sf-product-workspace label { color:#5d6e84; font-size:12px; letter-spacing:.045em; }
-        .sf-enterprise-shell .sf-product-workspace input,
-        .sf-enterprise-shell .sf-product-workspace select,
-        .sf-enterprise-shell .sf-product-workspace textarea { border-color:#d5e1e0; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-product-workspace input:focus,
-        .sf-enterprise-shell .sf-product-workspace select:focus,
-        .sf-enterprise-shell .sf-product-workspace textarea:focus { border-color:#0f8d87; box-shadow:0 0 0 3px rgba(15,141,135,.11); }
-        .sf-enterprise-shell .sf-product-images > .grid { gap:12px; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] {
-          min-height:98px;
-          padding:10px;
-          border-width:1px;
-          border-color:#cbdedc;
-          border-radius:8px;
-          background:#fff;
-        }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .min-h-\[126px\] { min-height:76px; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .h-24 { height:62px; }
-        .sf-enterprise-shell .sf-product-images button,
-        .sf-enterprise-shell .sf-product-images label.btn { min-height:30px; border-radius:5px; box-shadow:none; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:8px; display:flex; justify-content:flex-start; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 button { min-height:30px; padding:.35rem .7rem; border-radius:5px; }
-        .sf-enterprise-shell .sf-product-stock,
-        .sf-enterprise-shell .sf-product-general,
-        .sf-enterprise-shell .sf-product-pricing {
-          background:#fff;
-          border:1px solid #dce8e7;
-          border-radius:8px;
-          padding:12px 14px;
-        }
-        .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-        .sf-enterprise-shell .sf-product-stock .sm\:col-span-2 { grid-column:span 1 / span 1; }
-        .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:span 4 / span 4; }
-        .sf-enterprise-shell .sf-product-stock .space-y-2 { display:contents; }
-        .sf-enterprise-shell .sf-product-stock .grid.grid-cols-1.sm\:grid-cols-2 { display:contents; }
-        .sf-enterprise-shell .sf-product-stock input,
-        .sf-enterprise-shell .sf-product-stock select,
-        .sf-enterprise-shell .sf-product-general input,
-        .sf-enterprise-shell .sf-product-general textarea,
-        .sf-enterprise-shell .sf-product-pricing input,
-        .sf-enterprise-shell .sf-product-pricing select { min-height:34px; padding-top:.4rem; padding-bottom:.4rem; }
-        .sf-enterprise-shell .sf-product-stock label.inline-flex { padding:8px 10px; border-radius:6px; background:#f1f8f7; border-color:#cce7e3; color:#236b66; }
-        .sf-enterprise-shell .sf-product-general { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-        .sf-enterprise-shell .sf-product-general > h3,
-        .sf-enterprise-shell .sf-product-general > div:first-of-type,
-        .sf-enterprise-shell .sf-product-general > label { grid-column:1 / -1; }
-        .sf-enterprise-shell .sf-product-general textarea { min-height:46px; }
-        .sf-enterprise-shell .sf-product-pricing .grid { gap:10px; }
-        .sf-enterprise-shell .sf-product-providers { border-color:#cfe4e1; border-radius:8px; background:#fff; }
-        .sf-enterprise-shell .sf-product-providers > div:first-child { padding:10px 14px; border-bottom-color:#dcebe9; background:#f1faf8; }
-        .sf-enterprise-shell .sf-product-providers table thead { background:#f5faf9; }
-        .sf-enterprise-shell .sf-product-providers table thead th { color:#58716f; border-color:#dbeae8; font-size:12px; }
-        .sf-enterprise-shell .sf-product-providers table td { padding-top:.35rem; padding-bottom:.35rem; }
-        .sf-enterprise-shell .sf-product-providers table input,
-        .sf-enterprise-shell .sf-product-providers table select { min-height:30px; }
-        .sf-enterprise-shell .sf-product-final-price { background:#fff; border:1px solid #cfe4e1; border-radius:8px; padding:10px 14px; }
-        .sf-enterprise-shell .sf-product-final-price input { min-height:42px; border-color:#b9ded9; background:#f4fbfa; color:#087c76; font-size:20px; border-radius:6px; }
-        .sf-enterprise-shell .sf-product-actions {
-          position:sticky;
-          bottom:-1px;
-          z-index:10;
-          margin-top:14px !important;
-          padding:12px 0 0;
-          background:linear-gradient(180deg,rgba(247,249,252,0),#f7f9fc 24%,#f7f9fc);
-          border-color:#dce8e7;
-        }
-        .sf-enterprise-shell .sf-product-actions .btn { min-height:38px; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-product-actions .btn-primary { min-width:188px; }
-        /* Regla global: cabecera y acciones pueden permanecer fuera del área variable. */
-        .sf-enterprise-shell .sf-modal-footer { z-index:5; box-shadow:0 -5px 16px rgba(15,35,55,.05); }
-        /* Punto de venta: los ítems son el área prioritaria del workspace. */
-        .sf-enterprise-shell .sf-pv-workspace { gap:8px; padding:10px 14px; }
-        .sf-enterprise-shell .sf-pv-context { gap:10px !important; }
-        .sf-enterprise-shell .sf-pv-context .card { padding:10px !important; border-color:#e5e7eb !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-pv-payment-methods { display:flex; flex-wrap:wrap; gap:6px; }
-        .sf-enterprise-shell .sf-pv-payment-methods button { min-height:30px; padding:0 10px; border:1px solid #d1d5db; border-radius:6px; background:#f8fafc; color:#334155; font-size:12px; font-weight:700; }
-        .sf-enterprise-shell .sf-pv-payment-methods button.is-active { background:var(--sfw-accent); border-color:var(--sfw-accent); color:#fff; }
-        .sf-enterprise-shell .sf-pv-document { gap:8px !important; }
-        .sf-enterprise-shell .sf-punto-venta-items { border-color:#e5e7eb !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-pv-display-toolbar { min-height:42px; padding:5px 8px; }
-        .sf-enterprise-shell .sf-pv-display-toolbar button { min-height:28px; padding:.28rem .55rem; font-size:12px; }
-        .sf-enterprise-shell .sf-pv-context { gap:8px; }
-        .sf-enterprise-shell .sf-pv-context .card { padding:9px 12px; }
-        .sf-enterprise-shell .sf-pv-context .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:.45rem; }
-        .sf-enterprise-shell .sf-pv-context input,
-        .sf-enterprise-shell .sf-pv-context select { min-height:31px; padding-top:.3rem; padding-bottom:.3rem; }
-        .sf-enterprise-shell .sf-pv-context .min-h-\[24px\] { min-height:0; display:none; }
-        .sf-enterprise-shell .sf-pv-document { padding:8px 12px; gap:8px; }
-        .sf-enterprise-shell .sf-pv-document input,
-        .sf-enterprise-shell .sf-pv-document select { min-height:31px; padding-top:.3rem; padding-bottom:.3rem; }
-        .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items {
-          min-height:260px;
-          flex:1 1 260px;
-          padding:9px 12px;
-        }
-        .sf-enterprise-shell .sf-pv-items h3 { margin:0; font-size:14px; }
-        .sf-enterprise-shell .sf-pv-items-scroll table thead th { padding-top:.42rem; padding-bottom:.42rem; }
-        .sf-enterprise-shell .sf-pv-items-scroll table tbody tr { height:36px; }
-        .sf-enterprise-shell .sf-pv-items-scroll table td { padding-top:2px; padding-bottom:2px; }
-        .sf-enterprise-shell .sf-pv-items-scroll input,
-        .sf-enterprise-shell .sf-pv-items-scroll select { background:transparent; border-color:transparent; }
-        .sf-enterprise-shell .sf-pv-items-scroll input:hover,
-        .sf-enterprise-shell .sf-pv-items-scroll input:focus,
-        .sf-enterprise-shell .sf-pv-items-scroll select:hover,
-        .sf-enterprise-shell .sf-pv-items-scroll select:focus { background:#fff; border-color:#b9dcd8; box-shadow:none; }
-        .sf-pv-item-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; gap:8px; white-space:nowrap; }
-        .sf-modal-panel .sf-pv-item-actions button { display:inline-flex !important; flex:0 0 auto; min-height:34px !important; height:34px !important; padding:0 14px !important; border-radius:6px !important; font-size:14px !important; font-weight:600 !important; letter-spacing:0; text-transform:none; white-space:nowrap; color:#fff !important; box-shadow:0 2px 5px rgba(15,23,42,.14); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
-        .sf-modal-panel .sf-pv-item-actions button:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 5px 12px rgba(15,23,42,.16) !important; }
-        .sf-modal-panel .sf-pv-item-actions button:active:not(:disabled) { transform:translateY(0); }
-        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-product { width:104px !important; min-width:104px !important; border:1px solid #16a34a !important; background:#16a34a !important; }
-        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-product:hover { background:#15803d !important; }
-        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-service { width:120px !important; min-width:120px !important; border:1px solid #2563eb !important; background:#2563eb !important; }
-        .sf-modal-panel .sf-pv-item-actions .sf-pv-add-service:hover { background:#1d4ed8 !important; }
-        .sf-purchase-item-header { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:space-between !important; gap:8px 12px !important; width:100%; min-width:0; min-height:48px !important; height:auto !important; padding:8px 14px !important; box-sizing:border-box !important; overflow:visible !important; }
-        .sf-purchase-item-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .sf-purchase-actions-grid { display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:flex-end !important; gap:6px !important; width:auto !important; min-width:0 !important; max-width:100% !important; overflow:visible !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action { appearance:none !important; display:inline-flex !important; position:static !important; inset:auto !important; transform:none !important; margin:0 !important; box-sizing:border-box !important; width:auto !important; min-width:78px !important; flex:0 0 auto !important; height:34px !important; min-height:34px !important; padding:0 12px !important; align-items:center !important; justify-content:center !important; gap:6px !important; border-radius:7px !important; font-size:12px !important; line-height:1 !important; font-weight:800 !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap !important; overflow:hidden !important; }
-        .sf-enterprise-shell .sf-purchase-actions-grid > .sf-purchase-action-add { width:auto !important; min-width:78px !important; height:34px !important; min-height:34px !important; padding:0 12px !important; border:1px solid #16a34a !important; background:#16a34a !important; color:#fff !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action-manual { border:1px solid #2563eb !important; background:#2563eb !important; color:#fff !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action-clear { border:1px solid #dbe3ee !important; background:#fff !important; color:#475569 !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action-excel { border:1px solid #86efac !important; background:#f0fdf4 !important; color:#166534 !important; }
-        .sf-purchase-actions-grid > .sf-purchase-action:disabled { cursor:not-allowed !important; opacity:.45 !important; }
-        @media (max-width:680px) {
-          .sf-purchase-item-header { align-items:flex-start !important; min-height:0 !important; }
-          .sf-purchase-actions-grid { width:100% !important; justify-content:flex-start !important; }
-        }
-        .sf-enterprise-shell .sf-pv-item-header { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; width:100%; margin-bottom:8px; flex:0 0 auto; }
-        .sf-enterprise-shell .sf-pv-item-header h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        @media (max-width:680px) {
-          .sf-enterprise-shell .sf-pv-items > div:first-child { align-items:flex-start; flex-wrap:wrap; }
-          .sf-enterprise-shell .sf-pv-item-actions { width:100%; justify-content:flex-start; }
-          .sf-enterprise-shell .sf-pv-item-header { grid-template-columns:1fr; align-items:flex-start; }
-        }
-        .sf-enterprise-shell .sf-pv-summary { grid-template-columns:minmax(0,1fr)_170px; gap:8px; }
-        .sf-enterprise-shell .sf-pv-summary > div { padding:8px 10px; }
-        .sf-enterprise-shell .sf-pv-summary textarea { min-height:32px; max-height:42px; margin-top:4px; }
-        .sf-enterprise-shell .sf-pv-summary > div > p:last-child { margin-top:0; }
-        .sf-enterprise-shell .sf-pv-summary > div:last-child p:last-child { font-size:20px !important; }
-        .sf-enterprise-shell .sf-pv-actions { padding-top:8px; gap:8px; }
-        .sf-enterprise-shell .sf-pv-actions .btn { min-height:34px; }
-        /* Selector de inventario: sólo se desplaza la lista; búsqueda y acciones quedan visibles. */
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-inventory-selector) { display:flex; overflow:hidden; padding:12px; background:#f7f9fc; }
-        .sf-enterprise-shell .sf-inventory-selector { width:min(1320px,100%); margin:0 auto; }
-        .sf-enterprise-shell .sf-inventory-selector > .relative { flex:0 0 auto; }
-        .sf-enterprise-shell .sf-inventory-selector > .relative input { min-height:36px; border-color:#cfe0de; border-radius:6px; box-shadow:none; }
-        .sf-enterprise-shell .sf-inventory-selector-list { border-color:#dce8e7; border-radius:8px; scrollbar-width:thin; scrollbar-color:#aaccc8 transparent; }
-        .sf-enterprise-shell .sf-inventory-selector-row { min-height:52px; padding:7px 12px; }
-        .sf-enterprise-shell .sf-inventory-selector-row:hover { background:#f5fbfa !important; }
-        .sf-enterprise-shell .sf-inventory-selector-row.bg-indigo-50 { background:#eef9f7 !important; box-shadow:inset 3px 0 #0f8d87; }
-        .sf-enterprise-shell .sf-inventory-selector-row input[type="checkbox"] { accent-color:#0f8d87; }
-        .sf-enterprise-shell .sf-inventory-selector-row .h-10,
-        .sf-enterprise-shell .sf-inventory-selector-row .w-10 { height:36px; width:36px; }
-        .sf-enterprise-shell .sf-inventory-selector-row .text-base { font-size:14px; }
-        .sf-enterprise-shell .sf-inventory-selector-row > span:last-child { color:#087c76; font-size:14px; }
-        .sf-enterprise-shell .sf-inventory-selector-actions { flex:0 0 auto; min-height:48px; padding:8px 0 0; border-top:1px solid #dce8e7; }
-        .sf-enterprise-shell .sf-inventory-selector-actions button { min-height:34px; border-radius:6px; box-shadow:none; padding:.45rem .8rem; }
-        .sf-enterprise-shell .sf-inventory-selector-actions button.bg-indigo-600 { background:#0f8d87; }
-        .sf-enterprise-shell .sf-inventory-selector-actions button.bg-indigo-600:hover { background:#08766f; }
-        /* Cuentas corrientes: grilla financiera compacta, sin acciones ni datos repetidos. */
-        .sf-enterprise-shell .sf-clients-hero { background:linear-gradient(135deg,#fff 0%,#f4fbfa 100%); border-color:#d5ebe7; border-left:4px solid #0f8d87; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card { min-height:70px; padding:.65rem .85rem; border-radius:8px; box-shadow:none; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card h3 { font-size:20px; line-height:1.1; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card p:first-child { font-size:12px; }
-        .sf-enterprise-shell .sf-clients-kpis .sf-stat-card svg { width:20px; height:20px; }
-        .sf-enterprise-shell .sf-clients-table-panel { border-color:#dfe8ee; }
-        .sf-enterprise-shell .sf-clients-toolbar { background:#fbfcfd; }
-        .sf-enterprise-shell .sf-clients-list { scrollbar-width:thin; scrollbar-color:#b9d6d2 transparent; overflow-x:auto; overflow-y:auto; }
-        .sf-enterprise-shell .sf-clients-export-button { display:inline-flex !important; align-items:center; justify-content:center; flex:0 0 38px; width:38px !important; min-width:38px !important; height:38px !important; padding:0 !important; border:1px solid #0f8d87 !important; border-radius:6px !important; background:#0f8d87 !important; color:#fff !important; box-shadow:0 2px 5px rgba(15,141,135,.18); transition:background-color .15s ease,transform .15s ease,box-shadow .15s ease !important; }
-        .sf-enterprise-shell .sf-clients-export-button:hover:not(:disabled) { background:#08766f !important; transform:translateY(-1px); box-shadow:0 5px 12px rgba(15,141,135,.22) !important; }
-        .sf-enterprise-shell .sf-clients-export-button:active:not(:disabled) { transform:translateY(0); }
-        .sf-enterprise-shell .sf-clients-export-button svg { width:18px !important; height:18px !important; stroke-width:2 !important; }
-        .sf-enterprise-shell .sf-clients-table thead { background:#edf8f7 !important; }
-        .sf-enterprise-shell .sf-clients-table th { height:34px; padding:0 .8rem; border-bottom:1px solid #d7ece9; color:#356461; font-size:12px; font-weight:900; letter-spacing:.055em; text-transform:uppercase; white-space:nowrap; }
-        .sf-enterprise-shell .sf-clients-table td { height:52px; padding:.35rem .8rem; border-bottom:1px solid #edf1f4; vertical-align:middle; }
-        .sf-enterprise-shell .sf-clients-table tbody tr:hover { background:#f6fbfa; }
-        .sf-enterprise-shell .sf-client-avatar { display:grid; place-items:center; flex:0 0 auto; width:29px; height:29px; border-radius:50%; background:#e4f4f2; color:#087c76; font-size:12px; font-weight:900; }
-        .sf-enterprise-shell .sf-client-status { display:inline-flex; align-items:center; min-height:21px; padding:0 .46rem; border-radius:999px; font-size:12px; font-weight:900; letter-spacing:.035em; text-transform:uppercase; white-space:nowrap; }
-        .sf-enterprise-shell .sf-client-status-ok { color:#13805c; background:#e9f8ef; }
-        .sf-enterprise-shell .sf-client-recargo { display:inline-flex; align-items:center; min-height:20px; padding:0 .4rem; border-radius:999px; color:#a85a10; background:#fff4df; font-size:12px; font-weight:900; }
-        .sf-enterprise-shell .sf-client-icon-action { display:grid; place-items:center; width:31px; height:31px; border:1px solid #dce7ec; border-radius:6px; background:#fff; color:#49617a; font-weight:900; line-height:1; }
-        .sf-enterprise-shell .sf-client-icon-action:hover { color:#087c76; border-color:#a8d7d0; background:#f1fbfa; box-shadow:none; }
-        /* Sistema global de acciones: lineal, semántico y sin cajas permanentes. */
-        .sf-enterprise-shell .sf-icon-action,
-        .sf-enterprise-shell .sf-client-icon-action,
-        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child) {
-          display:inline-flex !important;
-          width:32px !important;
-          min-width:32px !important;
-          height:32px !important;
-          min-height:32px !important;
-          align-items:center !important;
-          justify-content:center !important;
-          padding:0 !important;
-          border:0 !important;
-          border-color:transparent !important;
-          border-radius:6px !important;
-          background:transparent !important;
-          box-shadow:none !important;
-          color:#1f2a44 !important;
-          line-height:1 !important;
-          transition:background-color .15s ease,color .15s ease,opacity .15s ease !important;
-        }
-        .sf-enterprise-shell .sf-icon-action svg,
-        .sf-enterprise-shell .sf-client-icon-action svg,
-        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child) svg { width:18px !important; height:18px !important; stroke-width:1.75 !important; }
-        .sf-enterprise-shell .sf-icon-action:hover:not(:disabled),
-        .sf-enterprise-shell .sf-client-icon-action:hover:not(:disabled),
-        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):hover:not(:disabled) {
-          background:#f1f5f9 !important;
-          box-shadow:none !important;
-        }
-        .sf-enterprise-shell .sf-icon-action:focus-visible,
-        .sf-enterprise-shell .sf-client-icon-action:focus-visible,
-        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):focus-visible {
-          outline:2px solid rgba(15,141,135,.42) !important;
-          outline-offset:1px;
-        }
-        .sf-enterprise-shell .sf-icon-action:disabled,
-        .sf-enterprise-shell .sf-client-icon-action:disabled,
-        .sf-enterprise-shell button[title]:not(.sf-has-text):has(> svg:only-child):disabled { color:#94a3b8 !important; opacity:1 !important; cursor:not-allowed !important; }
-        .sf-enterprise-shell .sf-icon-action-edit,
-        .sf-enterprise-shell button[title^="Editar"]:has(> svg:only-child) { color:#2563eb !important; }
-        .sf-enterprise-shell .sf-icon-action-edit:hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Editar"]:has(> svg:only-child):hover:not(:disabled) { background:#eff6ff !important; }
-        .sf-enterprise-shell .sf-icon-action-delete,
-        .sf-enterprise-shell button[title^="Eliminar"]:has(> svg:only-child),
-        .sf-enterprise-shell button[title^="Quitar"]:has(> svg:only-child) { color:#dc2626 !important; }
-        .sf-enterprise-shell .sf-icon-action-delete:hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Eliminar"]:has(> svg:only-child):hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Quitar"]:has(> svg:only-child):hover:not(:disabled) { background:#fef2f2 !important; }
-        .sf-enterprise-shell .sf-icon-action-copy,
-        .sf-enterprise-shell button[title^="Duplicar"]:has(> svg:only-child),
-        .sf-enterprise-shell button[title^="Copiar"]:has(> svg:only-child) { color:#7c3aed !important; }
-        .sf-enterprise-shell .sf-icon-action-copy:hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Duplicar"]:has(> svg:only-child):hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Copiar"]:has(> svg:only-child):hover:not(:disabled) { background:#f5f3ff !important; }
-        .sf-enterprise-shell .sf-icon-action-view,
-        .sf-enterprise-shell button[title^="Ver"]:has(> svg:only-child),
-        .sf-enterprise-shell button[title^="Buscar"]:has(> svg:only-child),
-        .sf-enterprise-shell button[title^="Filtrar"]:has(> svg:only-child) { color:#334155 !important; }
-        .sf-enterprise-shell .sf-icon-action-confirm,
-        .sf-enterprise-shell button[title^="Confirmar"]:has(> svg:only-child),
-        .sf-enterprise-shell button[title^="Enviar"]:has(> svg:only-child) { color:#16a34a !important; }
-        .sf-enterprise-shell .sf-icon-action-confirm:hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Confirmar"]:has(> svg:only-child):hover:not(:disabled),
-        .sf-enterprise-shell button[title^="Enviar"]:has(> svg:only-child):hover:not(:disabled) { background:#f0fdf4 !important; }
-        .sf-enterprise-shell .sf-icon-action-warning,
-        .sf-enterprise-shell button[title^="Advertir"]:has(> svg:only-child) { color:#d97706 !important; }
-        .sf-enterprise-shell .sf-icon-action-secondary { color:#7c3aed !important; }
-        .sf-enterprise-shell table td:has(button[title]:not(.sf-has-text):has(> svg:only-child)) > div.flex { gap:3px !important; }
-        .sf-enterprise-shell .sf-client-more { position:relative; }
-        .sf-enterprise-shell .sf-client-more > summary { list-style:none; cursor:pointer; font-size:20px; }
-        .sf-enterprise-shell .sf-client-more > summary::-webkit-details-marker { display:none; }
-        .sf-enterprise-shell .sf-client-more-menu { position:absolute; z-index:25; right:0; top:36px; display:none; width:190px; padding:5px; border:1px solid #dce7ec; border-radius:8px; background:#fff; box-shadow:0 12px 24px rgba(15,34,67,.14); }
-        .sf-enterprise-shell .sf-client-more[open] .sf-client-more-menu { display:block; }
-        .sf-enterprise-shell .sf-client-more-menu button { display:flex; align-items:center; width:100%; gap:.5rem; padding:.48rem .55rem; border-radius:5px; color:#40516b; font-size:12px; font-weight:800; text-align:left; }
-        .sf-enterprise-shell .sf-client-more-menu button:hover { background:#f1f7f7; box-shadow:none; }
-        .sf-enterprise-shell .sf-client-more-menu button:disabled { opacity:.45; cursor:not-allowed; }
-        .sf-enterprise-shell .sf-client-more-menu .sf-client-more-danger { color:#c53535; }
-        /* Paginación administrativa unificada: las listas grandes no usan scroll infinito. */
-        .sf-enterprise-shell .sf-pagination { background:#fff; }
-        .sf-enterprise-shell .sf-pagination button { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 .45rem; border:1px solid #e1e8ee; border-radius:5px; background:#fff; color:#52647b; font-size:12px; font-weight:800; line-height:1; box-shadow:none; }
-        .sf-enterprise-shell .sf-pagination button:hover:not(:disabled) { border-color:#99d1c9; background:#f1fbfa; color:#087c76; }
-        .sf-enterprise-shell .sf-pagination button:disabled { opacity:.4; cursor:not-allowed; }
-        .sf-enterprise-shell .sf-pagination .sf-pagination-active { border-color:#0f8d87; background:#0f8d87; color:#fff; }
-        .sf-enterprise-shell .sf-pagination .sf-pagination-active:hover { background:#08766f; color:#fff; }
-        /* Sidebar único: jerarquía compacta, grupos expandibles y ruta activa visible. */
-        .sf-enterprise-shell .sf-sidebar-nav { scrollbar-width:thin; scrollbar-color:rgba(203,216,235,.45) transparent; }
-        .sf-enterprise-shell .sf-sidebar-group { margin-bottom:3px; }
-        .sf-enterprise-shell .sf-sidebar-group-trigger,
-        .sf-enterprise-shell .sf-sidebar-entry { display:flex; align-items:center; width:100%; min-height:40px; gap:.7rem; padding:0 .7rem; border-radius:6px; color:#cbd8eb; font-size:12px; font-weight:800; text-align:left; }
-        .sf-enterprise-shell .sf-sidebar-group-trigger:hover,
-        .sf-enterprise-shell .sf-sidebar-entry:hover { background:rgba(255,255,255,.08); color:#fff; box-shadow:none; }
-        .sf-enterprise-shell .sf-sidebar-group-active { color:#fff; background:rgba(35,105,190,.34); }
-        .sf-enterprise-shell .sf-sidebar-children { display:grid; gap:1px; margin:.15rem 0 .35rem 1.05rem; padding-left:.7rem; border-left:1px solid rgba(203,216,235,.22); }
-        .sf-enterprise-shell .sf-sidebar-child { position:relative; display:flex; align-items:center; min-height:33px; padding:0 .65rem; border-radius:5px; color:#aebed6; font-size:12px; font-weight:700; text-align:left; }
-        .sf-enterprise-shell .sf-sidebar-child:hover { color:#fff; background:rgba(255,255,255,.07); box-shadow:none; }
-        .sf-enterprise-shell .sf-sidebar-child-active { color:#fff; background:rgba(67,198,160,.13); font-weight:900; }
-        .sf-enterprise-shell .sf-sidebar-child-active::before { position:absolute; left:-.76rem; width:2px; height:18px; border-radius:2px; background:#43c6a0; content:''; }
-        .sf-enterprise-shell .sf-sidebar-section { margin-top:.7rem; padding-top:.65rem; border-top:1px solid rgba(226,232,240,.14); }
-        .sf-enterprise-shell .sf-sidebar-section > p { margin:0 0 .22rem; padding:0 .7rem; color:#8095b5; font-size:12px; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
-        .sf-enterprise-shell .sf-sidebar-count { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; border-radius:999px; background:#e84b4b; padding:0 .3rem; color:#fff; font-size:12px; font-weight:900; }
-        /* Arquitectura global de ventanas: los workspaces ocupan la altura útil y sólo su body puede desplazarse. */
-        .sf-enterprise-shell .sf-modal-overlay { isolation:isolate; }
-        .sf-enterprise-shell .sf-modal-panel { max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 2rem); min-height:0; }
-        /* Avisos y confirmaciones: un único patrón para todo SeniorFlow. */
-        .sf-enterprise-shell .sf-modal-panel.sf-system-dialog { width:min(480px,calc(calc(100*var(--sf-1vw,1vw)) - 2rem)); border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.08); }
-        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header { min-height:108px; padding:20px 18px 20px 34px; border-bottom:1px solid #e5e7eb; }
-        .sf-enterprise-shell .sf-system-dialog .sf-modal-header h2 { color:#182642; font-size:16px; font-weight:800; }
-        .sf-enterprise-shell .sf-system-dialog .sf-modal-header-icon { background:#eef5ff; color:#2563eb; }
-        .sf-enterprise-shell .sf-system-dialog-warning .sf-modal-header-icon { background:#fff6df; color:#c96a00; }
-        .sf-enterprise-shell .sf-system-dialog-error .sf-modal-header-icon { background:#fff0f0; color:#dc2626; }
-        .sf-enterprise-shell .sf-system-dialog-success .sf-modal-header-icon { background:#e8f8f2; color:#07856e; }
-        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header > button { width:34px; height:34px; padding:0; border-radius:6px; color:#94a3b8; }
-        .sf-enterprise-shell .sf-system-dialog > .sf-modal-header > button:hover { background:#f1f5f9; color:#475569; }
-        .sf-enterprise-shell .sf-system-dialog > .sf-modal-body { padding:26px 34px 0; overflow:visible; }
-        .sf-enterprise-shell .sf-system-dialog-content { min-height:92px; }
-        .sf-enterprise-shell .sf-system-dialog-actions { margin:24px -34px 0; padding:20px 34px 26px; border-top:1px solid #e5e7eb; }
-        .sf-enterprise-shell .sf-system-dialog-accept { min-width:104px; border:1px solid #087b73; background:#0b827a; box-shadow:0 4px 10px rgba(11,130,122,.16); }
-        .sf-enterprise-shell .sf-system-dialog-accept:hover { background:#076e68; }
-        .sf-enterprise-shell .sf-system-dialog-cancel { min-width:94px; }
-        @media (max-width:520px) {
-          .sf-enterprise-shell .sf-system-dialog > .sf-modal-header { min-height:auto; padding:16px 16px; }
-          .sf-enterprise-shell .sf-system-dialog > .sf-modal-body { padding:20px 20px 0; }
-          .sf-enterprise-shell .sf-system-dialog-actions { margin:20px -20px 0; padding:16px 20px 20px; }
-        }
-        .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen { width:calc(calc(100*var(--sf-1vw,1vw)) - 1rem); height:calc(calc(100*var(--sf-1vh,1dvh)) - 1rem); max-width:none; max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 1rem); min-height:0; }
-        .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen > .sf-modal-body { display:flex; flex:1 1 auto; min-width:0; min-height:0; overflow:auto; }
-        .sf-enterprise-shell .sf-modal-panel > .sf-modal-body { min-width:0; min-height:0; }
-        .sf-enterprise-shell .sf-modal-panel > .sf-modal-footer { flex:0 0 auto; }
-        .sf-enterprise-shell .sf-modal-header h2 { min-width:0; line-height:1.2; overflow-wrap:anywhere; }
-        .sf-enterprise-shell .sf-modal-body button:not([aria-label]),
-        .sf-enterprise-shell .sf-modal-footer button:not([aria-label]) { min-width:0; max-width:100%; height:auto; min-height:2rem; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
-        .sf-enterprise-shell .sf-modal-body button:not([aria-label]) > span,
-        .sf-enterprise-shell .sf-modal-footer button:not([aria-label]) > span { min-width:0; overflow-wrap:anywhere; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { border:3px solid #f59e0b; box-shadow:0 24px 70px rgba(146,64,14,.34); }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { background:#fef3c7 !important; border-bottom-color:#f59e0b !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header h2 { color:#92400e !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-header { background:#eff6ff !important; border-bottom-color:#bfdbfe !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-header { background:#ecfdf5 !important; border-bottom-color:#a7f3d0 !important; }
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace { width:100%; max-width:none; min-height:100%; margin:0; padding:14px clamp(14px,calc(2*var(--sf-1vw,1vw)),34px) 76px; }
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace > div { max-width:none; }
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-client-account-layout,
-        .sf-enterprise-shell .sf-modal-fullscreen .sf-pv-workspace { width:100%; max-width:none; }
-        /* Extracto de cuenta: una fila compacta por movimiento y detalle sólo al expandir. */
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout { gap:10px; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child { border:1px solid #dce8e7; border-radius:8px; background:#fff; padding:12px 14px; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid { display:flex; gap:0; margin-top:10px; border-top:1px solid #e5eeed; border-bottom:1px solid #e5eeed; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid > div { flex:1; border:0; border-radius:0; background:transparent; padding:7px 12px; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.grid > div + div { border-left:1px solid #e5eeed; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex { margin-top:10px; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions { display:flex !important; flex-wrap:wrap !important; align-items:center !important; column-gap:8px !important; row-gap:8px !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > button { flex:0 0 auto !important; min-width:max-content !important; width:max-content !important; display:inline-flex !important; margin:0 !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-update-price-action { margin-left:12px !important; position:relative !important; z-index:1 !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex > button { min-height:31px; padding:.38rem .6rem; border-radius:5px; border-color:#d8e4e6; background:#fff; color:#52647b; box-shadow:none; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .mt-3.flex > button:nth-child(5) { border-color:#0f8d87; background:#0f8d87; color:#fff; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action { min-width:max-content !important; width:max-content !important; min-height:31px !important; padding:.38rem .75rem !important; border:1px solid #dc2626 !important; border-radius:5px !important; background:#dc2626 !important; color:#fff !important; opacity:1 !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action:hover:not(:disabled) { background:#b91c1c !important; border-color:#b91c1c !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-layout > div:first-child > .sf-client-account-actions > .sf-client-update-price-action:disabled { background:#fecaca !important; border-color:#fca5a5 !important; color:#991b1b !important; opacity:1 !important; cursor:not-allowed !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-follow-up-action { border-color:#4338ca !important; background:#4f46e5 !important; color:#fff !important; box-shadow:0 1px 2px rgba(49,46,129,.24) !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-follow-up-action:hover { border-color:#3730a3 !important; background:#3730a3 !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action { border-color:#075985 !important; background:#0369a1 !important; color:#fff !important; box-shadow:0 1px 2px rgba(7,89,133,.24) !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action:hover:not(:disabled) { border-color:#0c4a6e !important; background:#075985 !important; }
-        .sf-enterprise-shell .sf-client-account-modal .sf-client-account-actions > .sf-client-invoice-action:disabled { border-color:#cbd5e1 !important; background:#e2e8f0 !important; color:#64748b !important; opacity:1 !important; cursor:not-allowed !important; }
-        .sf-enterprise-shell .sf-client-receipt-open-button { display:inline-flex !important; flex:0 0 auto !important; align-items:center !important; justify-content:center !important; min-width:76px !important; width:auto !important; height:30px !important; padding:0 9px !important; white-space:nowrap !important; line-height:1 !important; }
-        .sf-enterprise-shell .sf-receipt-preview-actions { flex:0 0 auto; min-width:max-content; }
-        .sf-enterprise-shell .sf-receipt-preview-pdf-button { display:inline-flex !important; flex:0 0 auto !important; align-items:center !important; justify-content:center !important; min-width:118px !important; width:auto !important; height:40px !important; padding:0 12px !important; white-space:nowrap !important; line-height:1 !important; }
-        .sf-enterprise-shell .sf-client-account-history-card { border-radius:8px; border-color:#dfe8ee; }
-        .sf-enterprise-shell .sf-client-account-history { overflow-x:hidden !important; overflow-y:auto !important; }
-        @media (min-width:1024px) {
-          .sf-enterprise-shell .sf-clients-toolbar { display:grid !important; grid-template-columns:minmax(320px,1fr) max-content; align-items:center; }
-          .sf-enterprise-shell .sf-clients-toolbar > .w-full { width:100% !important; max-width:none !important; }
-          .sf-enterprise-shell .sf-clients-toolbar-actions { margin-left:0 !important; flex-wrap:nowrap !important; justify-content:flex-end; }
-          .sf-enterprise-shell .sf-clients-toolbar-actions button { white-space:nowrap; }
-        }
-        .sf-enterprise-shell .sf-client-account-row { min-height:52px; padding:7px 12px; border-bottom:1px solid #edf1f4; gap:8px; }
-        .sf-enterprise-shell .sf-client-account-row:hover { background:#f7fbfb; }
-        .sf-enterprise-shell .sf-account-expand { display:inline-grid; width:24px; height:24px; place-items:center; border:1px solid #dce7ec; border-radius:5px; background:#fff; color:#547088; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > :nth-child(n+3),
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > :nth-child(n+3) { display:none; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .min-w-0.flex-1 > p { margin-top:0; font-size:12px; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:first-child { display:none; }
-        .sf-enterprise-shell .sf-client-account-row:not(.is-expanded) > .shrink-0 > p:nth-child(2) { font-variant-numeric:tabular-nums; font-size:14px; }
-        .sf-enterprise-shell .sf-client-account-row.is-expanded { background:#fbfdfd; padding-top:12px; padding-bottom:12px; }
-        /* Lenguaje visual Windows 11: una jerarquía tranquila, superficies neutras y un solo acento. */
-        .sf-enterprise-shell { --sf-win-accent:var(--sfw-accent); --sf-win-accent-hover:var(--sfw-accent-hover); --sf-win-surface:#ffffff; --sf-win-canvas:#f5f6f8; --sf-win-border:#d1d5db; font-family:Manrope,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-weight:500; }
-        .sf-enterprise-shell .font-black { font-weight:600 !important; }
-        .sf-enterprise-shell .font-bold { font-weight:500 !important; }
-        .sf-enterprise-shell h1, .sf-enterprise-shell h2, .sf-enterprise-shell h3, .sf-enterprise-shell .sf-modal-header h2 { font-weight:600 !important; }
-        .sf-enterprise-shell button, .sf-enterprise-shell .btn { font-weight:600; }
-        .sf-enterprise-shell .sf-modal-overlay { background:rgba(29,35,46,.42) !important; backdrop-filter:blur(10px) saturate(1.04); }
-        .sf-enterprise-shell .sf-modal-panel { border:1px solid rgba(255,255,255,.72); border-radius:10px; box-shadow:0 24px 64px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.12); }
-        .sf-enterprise-shell .sf-modal-panel > .sf-modal-header { min-height:56px; padding:0 14px 0 18px; border-bottom:1px solid #e5e7eb; background:rgba(255,255,255,.96) !important; }
-        .sf-enterprise-shell .sf-modal-header h2 { font-size:14px; font-weight:600; letter-spacing:0; }
-        .sf-enterprise-shell .sf-modal-header > button { display:grid; width:32px; height:32px; place-items:center; padding:0; border-radius:5px; color:#526070; }
-        .sf-enterprise-shell .sf-modal-header > button:hover { background:#c42b1c; color:#fff; }
-        .sf-enterprise-shell .sf-modal-body { background:var(--sf-win-canvas); }
-        .sf-enterprise-shell .sf-modal-panel input:not([type="checkbox"]):not([type="radio"]),
-        .sf-enterprise-shell .sf-modal-panel select,
-        .sf-enterprise-shell .sf-modal-panel textarea { border-color:#cfd4dc !important; border-radius:5px !important; background:#fff; box-shadow:inset 0 0 0 1px rgba(15,23,42,.015); }
-        .sf-enterprise-shell .sf-modal-panel input:not([type="checkbox"]):not([type="radio"]):focus,
-        .sf-enterprise-shell .sf-modal-panel select:focus,
-        .sf-enterprise-shell .sf-modal-panel textarea:focus { border-color:var(--sf-win-accent) !important; box-shadow:0 0 0 2px rgba(var(--sfw-accent-rgb), .18) !important; }
-        .sf-enterprise-shell .sf-modal-panel button.bg-blue-600,
-        .sf-enterprise-shell .sf-modal-panel button.bg-indigo-600 { background:var(--sf-win-accent) !important; border-radius:5px !important; box-shadow:none !important; }
-        .sf-enterprise-shell .sf-modal-panel button.bg-blue-600:hover,
-        .sf-enterprise-shell .sf-modal-panel button.bg-indigo-600:hover { background:var(--sf-win-accent-hover) !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { border:1px solid #d1d5db; border-left:4px solid #d97706; box-shadow:0 24px 64px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.12); }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { background:#fff !important; border-bottom-color:#e5e7eb !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header h2 { color:#1f2937 !important; }
-        .sf-enterprise-shell .sf-product-workspace { gap:0; padding-top:12px; background:#f5f6f8; }
-        .sf-enterprise-shell .sf-product-workspace > div { margin-top:10px; }
-        .sf-enterprise-shell .sf-product-workspace > div:first-child { border-color:#f3c77d !important; background:#fff8e8 !important; border-radius:7px; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:78px; border-color:#d6dbe2; border-radius:7px; background:#fff; }
-        .sf-enterprise-shell .sf-product-stock,
-        .sf-enterprise-shell .sf-product-general,
-        .sf-enterprise-shell .sf-product-pricing,
-        .sf-enterprise-shell .sf-product-providers,
-        .sf-enterprise-shell .sf-product-final-price { border-color:#d8dde5; border-radius:7px; box-shadow:none; }
-        .sf-enterprise-shell .sf-product-providers > div:first-child { background:#f8fafc; border-bottom-color:#d8dde5; }
-        /* Producto: modal compacto. Conserva todos los controles, pero les da una jerarquía de trabajo clara. */
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { width:min(1240px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:1240px !important; max-height:calc(92*var(--sf-1vh,1dvh)) !important; border:1px solid #e5e7eb !important; border-radius:12px !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-header,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-header,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-header { min-height:58px !important; padding:0 20px !important; background:#fff !important; border-bottom-color:#e5e7eb !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal .sf-modal-header h2,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal .sf-modal-header h2,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal .sf-modal-header h2 { color:#1f2937 !important; font-size:20px !important; font-weight:700 !important; }
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-body,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-body,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-body { padding:0 !important; background:#f3f3f3 !important; overflow-y:auto !important; }
-        .sf-enterprise-shell .sf-product-workspace { display:flex !important; flex-direction:column; max-width:none !important; margin:0 !important; padding:14px 16px 12px !important; background:#f3f3f3 !important; }
-        .sf-enterprise-shell .sf-product-workspace > div { margin-top:10px !important; }
-        .sf-enterprise-shell .sf-product-notice { order:0; min-height:38px; padding:8px 11px !important; background:#fff8e8 !important; border-color:#f1c97d !important; }
-        .sf-enterprise-shell .sf-product-notice svg { width:17px; height:17px; }
-        .sf-enterprise-shell .sf-product-notice p:first-child { font-size:12px !important; }
-        .sf-enterprise-shell .sf-product-notice p:last-child { font-size:12px !important; }
-        .sf-enterprise-shell .sf-product-general { order:1; grid-template-columns:minmax(0,1.45fr) minmax(220px,.65fr) minmax(220px,.65fr) !important; gap:9px !important; padding:12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-general > h3 { color:#334155 !important; font-size:12px !important; margin-bottom:0 !important; }
-        .sf-enterprise-shell .sf-product-general textarea { min-height:40px !important; }
-        .sf-enterprise-shell .sf-product-stock { order:2; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-stock h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
-        .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1.15fr 1.35fr .7fr .7fr !important; gap:9px !important; }
-        .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:1 / -1 !important; }
-        .sf-enterprise-shell .sf-product-stock label.inline-flex { padding:6px 8px !important; background:#f8fafc !important; border-color:#dbe3ec !important; color:#334155 !important; }
-        .sf-enterprise-shell .sf-product-images { order:3; padding:10px 12px 11px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-images h3 { margin-bottom:7px !important; font-size:12px !important; color:#334155 !important; }
-        .sf-enterprise-shell .sf-product-images > .grid { grid-template-columns:1.45fr .9fr !important; gap:10px !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:82px !important; padding:8px !important; background:#fafafa !important; border-color:#d8dee6 !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] .min-h-\[126px\] { min-height:62px !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:6px !important; }
-        .sf-enterprise-shell .sf-product-pricing { order:4; padding:10px 12px !important; background:#fff !important; border:1px solid #e1e5ea !important; border-radius:8px !important; }
-        .sf-enterprise-shell .sf-product-pricing h3 { margin-bottom:8px !important; font-size:12px !important; color:#334155 !important; }
-        .sf-enterprise-shell .sf-product-cost-hint { order:5; min-height:0 !important; padding:0 4px; }
-        .sf-enterprise-shell .sf-product-providers { order:6; background:#fff !important; border-color:#dce3ea !important; }
-        .sf-enterprise-shell .sf-product-providers > div:first-child { min-height:48px; padding:8px 11px !important; background:#f8fafc !important; }
-        .sf-enterprise-shell .sf-product-average-cost { order:7; padding:8px 11px !important; background:#f8fafc !important; border-color:#dbe3ec !important; }
-        .sf-enterprise-shell .sf-product-final-price { order:8; padding:10px 12px !important; background:#fff !important; border-color:#b9d7ee !important; }
-        .sf-enterprise-shell .sf-product-final-price input { min-height:38px !important; font-size:20px !important; background:#f5f9ff !important; border-color:#9fc8ef !important; color:#075aa5 !important; }
-        .sf-enterprise-shell .sf-product-final-price > .mt-2 { margin-top:7px !important; padding:6px 8px !important; }
-        .sf-enterprise-shell .sf-product-actions { order:9; position:sticky; bottom:-12px; z-index:12; margin:10px -16px -12px !important; padding:10px 16px !important; background:rgba(255,255,255,.97) !important; border-top:1px solid #dbe3ec !important; box-shadow:0 -7px 16px rgba(15,23,42,.08); }
-        .sf-enterprise-shell .sf-product-actions .btn { min-height:38px !important; border-radius:6px !important; }
-        /* Ajuste final de densidad y contraste del formulario de producto. */
-        .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal > .sf-modal-body,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal > .sf-modal-body,
-        .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal > .sf-modal-body,
-        .sf-enterprise-shell .sf-product-workspace { background:#e9edf1 !important; }
-        .sf-enterprise-shell .sf-product-general,
-        .sf-enterprise-shell .sf-product-stock,
-        .sf-enterprise-shell .sf-product-images,
-        .sf-enterprise-shell .sf-product-pricing,
-        .sf-enterprise-shell .sf-product-providers,
-        .sf-enterprise-shell .sf-product-final-price { background:#f8fafc !important; border-color:#bec8d3 !important; }
-        .sf-enterprise-shell .sf-product-general { grid-template-columns:repeat(3,minmax(0,1fr)) !important; align-items:end; }
-        .sf-enterprise-shell .sf-product-general > h3,
-        .sf-enterprise-shell .sf-product-general > div:first-of-type { grid-column:1 / -1 !important; }
-        .sf-enterprise-shell .sf-product-general .sf-product-details-field { grid-column:1 / 2; min-width:0; }
-        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy { display:contents !important; }
-        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div { min-width:0; }
-        .sf-enterprise-shell .sf-product-general .sf-product-details-field,
-        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div { display:flex !important; flex-direction:column !important; align-self:stretch !important; min-width:0; }
-        .sf-enterprise-shell .sf-product-general .sf-product-details-field textarea,
-        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy input { height:36px !important; min-height:36px !important; }
-        .sf-enterprise-shell .sf-product-general .sf-product-taxonomy > div > .flex { flex:1 1 auto; align-items:stretch; }
-        .sf-enterprise-shell .sf-product-general .sf-product-details-field textarea { min-height:36px !important; height:36px !important; padding-top:.45rem !important; padding-bottom:.45rem !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:68px !important; height:68px; }
-        .sf-enterprise-shell .sf-product-images > .grid > div:nth-child(2) > div:first-child label > span.block { display:none !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { border-color:#bfcad5 !important; background:#f4f6f8 !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 { margin-top:5px !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 button,
-        .sf-enterprise-shell .sf-product-images > .grid > div > .mt-3 label { min-height:28px !important; }
-        .sf-enterprise-shell .sf-product-upload-plus { width:36px !important; height:36px !important; min-height:36px !important; margin:5px auto 0 !important; display:inline-flex !important; align-items:center; justify-content:center; border:1px solid #aebbc8; border-radius:7px; background:#fff; color:#52677d; cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
-        .sf-enterprise-shell .sf-product-upload-plus:hover { background:#eaf3fb; border-color:#6e9dcc; color:#075aa5; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] { min-height:112px !important; height:auto !important; overflow:visible !important; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center { width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center > div:first-child,
-        .sf-enterprise-shell .sf-product-images > .grid > div > div[class*="min-h"] > .text-center > p { display:none !important; }
-        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] { min-height:58px !important; height:58px !important; }
-        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] .h-24 { height:36px !important; }
-        .sf-enterprise-shell .sf-product-images .min-h-\[126px\] > span { margin-top:2px !important; }
-        .sf-enterprise-shell .sf-product-general input,
-        .sf-enterprise-shell .sf-product-general textarea,
-        .sf-enterprise-shell .sf-product-stock input,
-        .sf-enterprise-shell .sf-product-stock select { border-color:#b9c4cf !important; }
-        @media (max-width:900px) { .sf-enterprise-shell .sf-product-general .sf-product-details-field, .sf-enterprise-shell .sf-product-general .sf-product-taxonomy { grid-column:1 / -1; display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
-        @media (max-width:900px) {
-          .sf-enterprise-shell .sf-product-general { grid-template-columns:1fr 1fr !important; }
-          .sf-enterprise-shell .sf-product-images > .grid { grid-template-columns:1fr !important; }
-          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr 1fr !important; }
-        }
-        @media (max-width:640px) {
-          .sf-enterprise-shell .sf-modal-panel.sf-product-new-modal,
-          .sf-enterprise-shell .sf-modal-panel.sf-product-edit-modal,
-          .sf-enterprise-shell .sf-modal-panel.sf-product-duplicate-modal { width:calc(100*var(--sf-1vw,1vw)) !important; max-height:calc(100*var(--sf-1vh,1dvh)) !important; border-radius:0 !important; }
-          .sf-enterprise-shell .sf-product-workspace { padding:10px !important; }
-          .sf-enterprise-shell .sf-product-general,
-          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr !important; }
-          .sf-enterprise-shell .sf-product-actions { margin-right:-10px !important; margin-left:-10px !important; padding-right:10px !important; padding-left:10px !important; }
-        }
-        .sf-enterprise-shell .sf-purchase-modal .sf-modal-body { padding:12px; background:#f5f6f8; }
-        .sf-enterprise-shell .sf-purchase-workspace { height:min(calc(82*var(--sf-1vh,1dvh)),820px); }
-        .sf-enterprise-shell .sf-purchase-workspace:has(.sf-purchase-empty) { height:auto; min-height:0; }
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50,
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50\/70,
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/60 { background:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal [class*="border-emerald"] { border-color:#d8dde5 !important; }
-        .sf-enterprise-shell .sf-purchase-modal [class*="text-emerald-8"] { color:#334155 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-header { min-height:46px !important; background:#f8fafc; border-bottom-color:#d8dde5; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { padding:38px 16px; color:#64748b; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:var(--sf-win-accent) !important; border-color:var(--sf-win-accent) !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-manual { background:#fff !important; border-color:#9abfe8 !important; color:#075aa5 !important; }
-        /* Compra directa: variante Fluent Windows 11. Sólo presentación; no modifica flujos ni cálculos. */
-        .sf-enterprise-shell .sf-modal-panel.sf-purchase-modal { width:min(880px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:880px !important; border:1px solid #e6e6e6 !important; border-radius:12px !important; box-shadow:0 8px 32px rgba(0,0,0,.12) !important; font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif !important; }
-        .sf-enterprise-shell .sf-purchase-modal > .sf-modal-header { min-height:72px !important; padding:0 22px 0 24px !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { color:#1f1f1f !important; font-size:28px !important; font-weight:700 !important; }
-        .sf-enterprise-shell .sf-purchase-modal > .sf-modal-body { padding:20px 24px 18px !important; background:#f3f3f3 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace { gap:16px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 { padding:16px !important; border:1px solid #e6e6e6 !important; border-radius:8px !important; background:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal label { color:#605e5c !important; font-size:12px !important; font-weight:600 !important; letter-spacing:.5px !important; }
-        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]), .sf-enterprise-shell .sf-purchase-modal select { min-height:36px !important; height:36px !important; border-color:#d1d1d1 !important; border-radius:6px !important; color:#1f1f1f !important; font-size:14px !important; box-shadow:none !important; }
-        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):hover, .sf-enterprise-shell .sf-purchase-modal select:hover { border-color:#8a8886 !important; }
-        .sf-enterprise-shell .sf-purchase-modal input:not([type="checkbox"]):focus, .sf-enterprise-shell .sf-purchase-modal select:focus { border-color:var(--sfw-accent) !important; box-shadow:0 0 0 1px var(--sfw-accent) !important; }
-        .sf-enterprise-shell .sf-purchase-modal input[type="checkbox"] { width:18px !important; height:18px !important; accent-color:var(--sfw-accent); }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-header { min-height:48px !important; padding:10px 16px !important; background:#fff !important; border-bottom:1px solid #edebe9 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-item-title { color:#1f1f1f !important; font-size:14px !important; font-weight:700 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action { height:32px !important; min-height:32px !important; border:1px solid #d1d1d1 !important; border-radius:6px !important; background:#f3f3f3 !important; color:#1f1f1f !important; font-size:14px !important; font-weight:600 !important; box-shadow:none !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add { background:var(--sfw-accent) !important; border-color:var(--sfw-accent) !important; color:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-actions-grid > .sf-purchase-action-add:hover { background:var(--sfw-accent-hover) !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { display:grid !important; min-height:220px !important; place-items:center !important; border:1.5px dashed #c8c6c4 !important; border-radius:8px !important; background:#fafafa !important; color:#605e5c !important; font-size:14px !important; font-weight:500 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid { border:0 !important; border-top:1px solid #edebe9 !important; border-radius:0 !important; background:#fff !important; padding:16px 0 0 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button { min-height:36px !important; border-radius:6px !important; background:var(--sfw-accent) !important; box-shadow:none !important; font-size:14px !important; font-weight:600 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid button:hover:not(:disabled) { background:var(--sfw-accent-hover) !important; }
-        /* Ajuste de densidad: la tabla es el área central del modal, nunca una franja comprimida. */
-        .sf-enterprise-shell .sf-modal-panel.sf-purchase-modal { width:min(1160px,calc(calc(100*var(--sf-1vw,1vw)) - 32px)) !important; max-width:1160px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-modal-header h2 { font-size:28px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace,
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace:has(.sf-purchase-empty) { height:auto !important; min-height:0 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-panel { flex:0 0 auto !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll { height:min(360px,calc(36*var(--sf-1vh,1dvh))) !important; max-height:min(360px,calc(36*var(--sf-1vh,1dvh))) !important; min-height:0 !important; flex:0 0 auto !important; overflow-y:auto !important; scrollbar-gutter:stable; overscroll-behavior:contain; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll::-webkit-scrollbar { width:12px; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-items-scroll::-webkit-scrollbar-thumb { background:#94a3b8; border:2px solid #e5e7eb; border-radius:8px; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2,
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/60,
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-100\/70,
-        .sf-enterprise-shell .sf-purchase-modal .bg-emerald-50 { background:#f9fafb !important; border-color:#e5e7eb !important; }
-        .sf-enterprise-shell .sf-purchase-modal .flex-1.min-h-0.overflow-y-auto { min-height:280px !important; overflow-x:auto !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-empty { min-height:0 !important; height:min(390px,calc(40*var(--sf-1vh,1dvh))) !important; margin:0 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .hidden.lg\\:grid,
-        .sf-enterprise-shell .sf-purchase-modal .divide-y > div > .grid { grid-template-columns:var(--sf-pu-cols, 64px minmax(170px,1.4fr) 92px 58px 54px 100px 58px 70px 140px 32px) !important; min-width:868px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .hidden.lg\\:grid { background:#f3f4f6 !important; color:#374151 !important; font-size:12px !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid { background:#fff !important; }
-        .sf-enterprise-shell .sf-purchase-modal .shrink-0.grid > div:first-child { min-width:310px; }
-        /* Compra directa: opciones compactas, sin tarjetas menta ni secciones duplicadas. */
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-workspace > .space-y-2 > .bg-emerald-50 { background:#f9fafb !important; border-color:#e5e7eb !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:9px 2px 2px; border-top:1px solid #e5e7eb; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options > label { display:inline-flex; align-items:center; gap:7px; color:#374151 !important; font-size:12px !important; font-weight:600 !important; letter-spacing:0 !important; white-space:nowrap; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options input[type="checkbox"] { width:16px !important; height:16px !important; margin:0 !important; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode { display:grid !important; grid-template-columns:auto minmax(180px,1fr); align-items:center; min-width:320px; margin-left:auto; white-space:normal; }
-        .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode span { color:#605e5c; }
-        @media (max-width:900px) { .sf-enterprise-shell .sf-purchase-modal .sf-purchase-options .sf-purchase-price-mode { width:100%; margin-left:0; } }
-        @media (max-width:767px) {
-          .sf-enterprise-shell .sf-modal-overlay { padding:0; }
-          .sf-enterprise-shell .sf-modal-panel.sf-modal-fullscreen { width:calc(100*var(--sf-1vw,1vw)); height:calc(100*var(--sf-1vh,1dvh)); max-height:calc(100*var(--sf-1vh,1dvh)); border-radius:0; }
-          .sf-enterprise-shell .sf-modal-fullscreen .sf-product-workspace { padding:10px 10px 74px; }
-        }
-        @media (max-width:767px) {
-          .sf-enterprise-shell .sf-module-clients { overflow:auto; }
-          .sf-enterprise-shell .sf-clients-list { overflow-x:auto; }
-          .sf-enterprise-shell .sf-clients-kpis .sf-stat-card { min-height:66px; }
-        }
-        @media (max-height:800px) and (min-width:768px) {
-          .sf-enterprise-shell .sf-pv-workspace { padding-top:7px; padding-bottom:7px; gap:6px; }
-          .sf-enterprise-shell .sf-pv-context .card { padding:7px 10px; }
-          .sf-enterprise-shell .sf-pv-context .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top:.3rem; }
-          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:220px; }
-          .sf-enterprise-shell .sf-pv-summary > div { padding:6px 9px; }
-        }
-        @media (max-width:900px) {
-          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:1 / -1; }
-          .sf-enterprise-shell .sf-product-general { grid-template-columns:1fr; }
-        }
-        @media (max-width:640px) {
-          .sf-enterprise-shell .sf-product-workspace { padding:10px; padding-bottom:76px; }
-          .sf-enterprise-shell .sf-product-stock > .grid { grid-template-columns:1fr; }
-          .sf-enterprise-shell .sf-product-stock .sm\:col-span-2,
-          .sf-enterprise-shell .sf-product-stock .sm\:col-span-3 { grid-column:auto; }
-          .sf-enterprise-shell .sf-product-actions .btn-primary { min-width:0; }
-          .sf-enterprise-shell .sf-pv-summary { grid-template-columns:1fr; }
-          .sf-enterprise-shell .sf-punto-venta-items.sf-pv-items { min-height:300px; }
-          .sf-enterprise-shell .sf-modal-fullscreen .sf-modal-body:has(.sf-inventory-selector) { overflow:auto; padding:8px; }
-          .sf-enterprise-shell .sf-inventory-selector { min-height:520px; }
-        }
-        @media (max-width:1023px) {
-          .sf-enterprise-shell .sf-cash-actions { grid-template-columns:repeat(3,minmax(0,1fr)); }
-        }
-        @media (max-width:767px) {
-          .sf-enterprise-shell .sf-cash-actions { display:none; }
-        }
-        @media (max-width:767px) {
-          .sf-enterprise-shell .sf-sidebar { display:none; }
-          .sf-enterprise-shell .sf-mobile-nav { display:flex; }
-          .sf-enterprise-shell .sf-main { margin-left:0; max-height:none; overflow:visible; padding-bottom:5rem; }
-        }
-        @media (min-width:768px) {
-          .sf-enterprise-shell { height:calc(100*var(--sf-1vh,1vh)); min-height:calc(100*var(--sf-1vh,1vh)); overflow:hidden; padding-bottom:0 !important; }
-          .sf-enterprise-shell .sf-topbar { height:70px; min-height:70px; }
-          .sf-enterprise-shell .sf-main { margin-left:var(--sf-menu-ancho,248px); width:calc(100% - var(--sf-menu-ancho,248px)); height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); min-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); max-height:calc(calc(100*var(--sf-1vh,1vh)) - 70px); box-sizing:border-box; }
-          .sf-enterprise-shell .sf-topbar { margin-left:var(--sf-menu-ancho,248px); }
-          .sf-enterprise-shell .sf-mobile-nav { display:none; }
-        }
-        @media (min-width:768px) and (max-height:820px) {
-          .sf-enterprise-shell { height:calc(100*var(--sf-1vh,1dvh)); min-height:calc(100*var(--sf-1vh,1dvh)); }
-          .sf-enterprise-shell .sf-sidebar > div:first-child { height:58px !important; }
-          .sf-enterprise-shell .sf-topbar { height:58px !important; min-height:58px !important; }
-          .sf-enterprise-shell .sf-topbar > div:first-child { min-height:58px !important; padding-top:0 !important; padding-bottom:0 !important; }
-          .sf-enterprise-shell .sf-main { height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; min-height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; max-height:calc(calc(100*var(--sf-1vh,1dvh)) - 58px) !important; padding-top:12px !important; padding-bottom:12px !important; }
-          .sf-enterprise-shell .sf-main > .space-y-5,
-          .sf-enterprise-shell .sf-main > .space-y-6 { gap:.75rem !important; }
-          .sf-enterprise-shell .sf-screen-header { padding-top:.75rem !important; padding-bottom:.75rem !important; }
-        }
-      `}</style>
+      <style>{CSS_SISTEMA}</style>
       
       {/* NAVEGACIÓN EMPRESARIAL */}
 <aside className="sf-sidebar fixed left-0 top-0 bottom-0 z-[55] hidden w-[248px] flex-col print:hidden md:flex">
@@ -37244,233 +39331,26 @@ function obtenerCategoriaProducto(producto) {
 
         {/* --- VISTA: PUNTO DE VENTA --- */}
         {puedeVerVentas && vista === 'ventas' && (
-          <div className="sf-module-page sf-module-sales h-full min-h-0 flex flex-col gap-3 overflow-hidden animate-in fade-in duration-300 print:hidden">
-            <div className="sf-sales-workspace flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-3 overflow-hidden">
-              <div className="sf-sales-column flex min-h-0 flex-col gap-3 min-w-0">
-            {(() => {
-              const hoySistema = new Date();
-              const hoyISO = fechaISOLocal(hoySistema);
-              const haceUnaSemana = new Date(hoySistema);
-              haceUnaSemana.setDate(hoySistema.getDate() - 6);
-              const rangosRapidosVentas = [
-                { id: 'hoy', etiqueta: 'Hoy', desde: hoyISO, hasta: hoyISO },
-                { id: '7dias', etiqueta: '7 días', desde: fechaISOLocal(haceUnaSemana), hasta: hoyISO },
-                { id: 'mes', etiqueta: 'Este mes', desde: fechaISOLocal(new Date(hoySistema.getFullYear(), hoySistema.getMonth(), 1)), hasta: hoyISO },
-                { id: 'todo', etiqueta: 'Todo', desde: '', hasta: '' }
-              ];
-              return (
-                <div className="sf-sales-filter shrink-0 flex flex-col lg:flex-row lg:items-center gap-3">
-                  <div className="sf-sales-range" role="group" aria-label="Período">
-                    {rangosRapidosVentas.map((rango) => {
-                      const activo = fechaDesdeVentas === rango.desde && fechaHastaVentas === rango.hasta;
-                      return (
-                        <button
-                          key={rango.id}
-                          type="button"
-                          aria-pressed={activo}
-                          onClick={() => { setFechaDesdeVentas(rango.desde); setFechaHastaVentas(rango.hasta); }}
-                          className={`sf-sales-range-btn ${activo ? 'sf-sales-range-btn-active' : ''}`}
-                        >
-                          {rango.etiqueta}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="sf-sales-dates">
-                    <label className="sf-sales-date-field">
-                      <span>Desde</span>
-                      <input type="date" value={fechaDesdeVentas} onChange={(e) => setFechaDesdeVentas(e.target.value)} className="sf-sales-date-input" />
-                    </label>
-                    <label className="sf-sales-date-field">
-                      <span>Hasta</span>
-                      <input type="date" value={fechaHastaVentas} onChange={(e) => setFechaHastaVentas(e.target.value)} className="sf-sales-date-input" />
-                    </label>
-                  </div>
-                  <div className="sf-sales-filter-actions">
-                    <button type="button" onClick={() => setModalActivo('devoluciones')} className="btn btn-secondary inline-flex items-center gap-2"><Undo2 size={15} /> Devoluciones</button>
-                    <button type="button" onClick={abrirRemitoRManual} className="btn btn-secondary inline-flex items-center gap-2"><FileText size={15} /> Remito R</button>
-                    <button type="button" onClick={() => abrirPuntoVenta()} className="btn btn-primary inline-flex items-center gap-2"><Plus size={16} /> Nueva venta</button>
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="sf-sales-table flex flex-1 min-h-0 flex-col bg-white overflow-hidden">
-              <div className="sf-sales-table-head flex items-center justify-between gap-3">
-                <h3>Comprobantes del período</h3>
-                <span className="badge badge-info">{movimientosPuntoVentaPeriodo.length} {movimientosPuntoVentaPeriodo.length === 1 ? 'registro' : 'registros'}</span>
-              </div>
-              {movimientosPuntoVentaPeriodo.length === 0 ? (
-                <div className="p-12 text-center text-gray-400 flex flex-col items-center bg-gray-50/30">
-                  <ClipboardList size={36} className="mb-3 opacity-30 text-gray-500" />
-                  <p className="font-bold text-base text-gray-500">No hay comprobantes en el período seleccionado.</p>
-                </div>
-              ) : (
-                <div className="sf-sales-list overflow-y-auto">
-                  <table className="sf-sales-data-table w-full text-left text-sm text-gray-700">
-                    <thead className="sticky top-0 z-10 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th className="px-3 py-2">Fecha</th>
-                        <th className="px-3 py-2">Comprobante</th>
-                        <th className="px-3 py-2 sf-sales-col-flex">Cliente</th>
-                        {puedeVerVendedores && <th className="px-3 py-2">Vendedor</th>}
-                        <th className="px-3 py-2">Pago</th>
-                        <th className="px-3 py-2 text-right">Total</th>
-                        <th className="px-3 py-2 text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {ventasPaginadas.items.map((mov) => {
-                        const detalles = mov?.detallesPago || {};
-                        const tipoComp = OPCIONES_COMPROBANTE_VENTA.find((op) => op.value === detalles?.tipoComprobante)?.label || 'Comprobante';
-                        const esNotaCredito = detalles?.tipoComprobante === 'nota_credito';
-                        const esRemitoR = detalles?.origen === 'remito_r' || detalles?.tipoComprobante === 'remito_r';
-                        const claveMetodo = claveMetodoVentaResumen(mov.metodoPago);
-                        return (
-                          <tr id={`venta-${mov.id}`} key={`pv-mov-${mov.id}`} className="sf-sales-row">
-                            <td className="px-3 py-2 whitespace-nowrap">{formatearFecha(mov.fecha)} <span className="sf-sales-muted" title={formatearHora(mov.fecha)}>{new Date(mov.fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span></td>
-                            <td className="px-3 py-2 whitespace-nowrap"><span className="font-semibold text-gray-900">{tipoComp}</span> <span className="sf-sales-muted">{textoSeguroTrim(detalles?.numeroComprobante, 'Sin número')}</span></td>
-                            <td className="px-3 py-2 sf-sales-col-flex"><span className="sf-sales-truncate" title={textoSeguroTrim(detalles?.cliente, '-')}>{textoSeguroTrim(detalles?.cliente, '-')}</span></td>
-                            {puedeVerVendedores && <td className="px-3 py-2 whitespace-nowrap">
-                              {detalles?.vendedorId
-                                ? <span title={`Comisión ${formatearCantidad(detalles?.comisionPorcentaje)}% · ${formatearDinero(Number(detalles?.comisionMonto || 0))}`}>{textoSeguroTrim(detalles?.vendedorNombre, 'Vendedor')} <span className="sf-sales-muted">{formatearCantidad(detalles?.comisionPorcentaje)}%</span></span>
-                                : <span className="sf-sales-muted" title="Sin vendedor asignado">—</span>}
-                            </td>}
-                            <td className="px-3 py-2 whitespace-nowrap">
-                              <span className={`sf-pay-chip sf-pay--${claveMetodo}`} title={obtenerEtiquetaMetodoPago(mov.metodoPago)}>
-                                <i className="sf-pay-dot" aria-hidden="true" />
-                                {obtenerEtiquetaMetodoPago(mov.metodoPago).replace(/^cuenta corriente$/i, 'Cta. cte.')}
-                              </span>
-                            </td>
-                            <td className={`sf-dato px-3 py-2 text-right font-semibold whitespace-nowrap ${esNotaCredito ? 'text-red-600' : 'text-gray-900'}`}>{esNotaCredito ? '-' : ''}{formatearDinero(Number(mov.monto || 0))}</td>
-                            <td className="px-3 py-2 text-right whitespace-nowrap">
-                              <div className="sf-sales-actions">
-                                <button
-                                  type="button"
-                                  onClick={() => abrirPreviewVentaDocumento(mov)}
-                                  className="sf-icon-btn"
-                                  title="Previsualizar comprobante"
-                                  aria-label="Previsualizar comprobante"
-                                >
-                                  <Printer size={15} />
-                                </button>
-                                {!esRemitoR && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirRemitoRDesdeComprobanteVenta(mov)}
-                                    className="sf-icon-btn"
-                                    title="Generar Remito R con fotos"
-                                    aria-label="Generar Remito R con fotos"
-                                  >
-                                    <FileText size={15} />
-                                  </button>
-                                )}
-                                {!esRemitoR && !esNotaCredito && (
-                                  detalles?.arca?.cae && ['factura_a', 'factura_b', 'factura_c'].includes(detalles?.tipoComprobante) ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setNotaArcaOrigen(mov)}
-                                      className="sf-icon-btn"
-                                      title="Nota de crédito / débito"
-                                      aria-label="Nota de crédito o débito"
-                                    >
-                                      <Undo2 size={15} />
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirDevolucionDesdeComprobanteVenta(mov)}
-                                      className="sf-icon-btn"
-                                      title="Registrar devolución"
-                                      aria-label="Registrar devolución"
-                                    >
-                                      <Undo2 size={15} />
-                                    </button>
-                                  )
-                                )}
-                                {puedeVerVendedores && !esNotaCredito && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirAsignacionVendedorVenta(mov)}
-                                    className={`sf-icon-btn ${detalles?.vendedorId ? 'sf-icon-btn-on' : ''}`}
-                                    title={detalles?.vendedorId ? 'Editar vendedor y comisión' : 'Asignar vendedor y comisión'}
-                                    aria-label={detalles?.vendedorId ? 'Editar vendedor y comisión' : 'Asignar vendedor y comisión'}
-                                  >
-                                    <UserPlus size={15} />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => editarComprobantePuntoVenta(mov)}
-                                  className="sf-icon-btn"
-                                  title="Editar comprobante"
-                                  aria-label="Editar comprobante"
-                                >
-                                  <Edit2 size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => eliminarComprobantePuntoVenta(mov)}
-                                  className="sf-icon-btn sf-icon-btn-danger"
-                                  title="Eliminar comprobante"
-                                  aria-label="Eliminar comprobante"
-                                >
-                                  <Trash2 size={15} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {movimientosPuntoVentaPeriodo.length > 0 && <SFPagination
-                pagina={ventasPaginadas.pagina}
-                porPagina={paginacionListados.ventas.porPagina}
-                total={ventasPaginadas.total}
-                entidad="comprobantes"
-                onPaginaChange={(pagina) => setPaginacionListados((prev) => ({ ...prev, ventas: { ...prev.ventas, pagina } }))}
-                onPorPaginaChange={(porPagina) => setPaginacionListados((prev) => ({ ...prev, ventas: { pagina: 1, porPagina } }))}
-              />}
-            </div>
-              </div>
-              <aside className="sf-sales-side space-y-3">
-                <div className="sf-sales-summary">
-                  <h3>Resumen del período</h3>
-                  <div className="sf-sales-summary-total">
-                    <span>Total vendido</span>
-                    <strong>{formatearDinero(totalPuntoVentaPeriodo)}</strong>
-                  </div>
-                  <p className="sf-sales-summary-label">Por forma de pago</p>
-                  {desglosePuntoVentaPorMetodo.length === 0 ? (
-                    <p className="sf-sales-summary-empty">Sin ventas en el período.</p>
-                  ) : (
-                    <ul className="sf-sales-methods">
-                      {desglosePuntoVentaPorMetodo.map((fila) => {
-                        const proporcion = totalPuntoVentaPeriodo > 0 ? Math.min(100, Math.max(0, (fila.total / totalPuntoVentaPeriodo) * 100)) : 0;
-                        return (
-                          <li key={`pago-${fila.clave}`} className={`sf-pay--${fila.clave}`}>
-                            <div className="sf-sales-method-line">
-                              <i className="sf-pay-dot" aria-hidden="true" />
-                              <span className="sf-sales-method-name">{fila.etiqueta}<small>{fila.cantidad} {fila.cantidad === 1 ? 'comprobante' : 'comprobantes'}</small></span>
-                              <strong>{formatearDinero(fila.total)}</strong>
-                            </div>
-                            <div className="sf-sales-method-bar" aria-hidden="true"><span style={{ width: `${proporcion}%` }} /></div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  <div className="sf-sales-summary-foot">
-                    <div><span>Cobrado</span><strong>{formatearDinero(totalPuntoVentaPagado)}</strong></div>
-                    <div><span>A cuenta corriente</span><strong>{formatearDinero(totalPuntoVentaCuentaCorriente)}</strong></div>
-                  </div>
-                </div>
-              </aside>
-            </div>
-          </div>
+          <PanelVentas
+            ventas={movimientosPuntoVenta}
+            facturasCuenta={renglonesFacturasCaja}
+            facturaDeRemito={facturaDeRemito}
+            desde={fechaDesdeVentas}
+            hasta={fechaHastaVentas}
+            onPeriodo={(desde, hasta) => { setFechaDesdeVentas(desde); setFechaHastaVentas(hasta); }}
+            paginacion={paginacionListados.ventas}
+            onPaginacion={(cambios) => setPaginacionListados((prev) => ({ ...prev, ventas: { ...prev.ventas, ...cambios } }))}
+            foco={ventaEnFoco}
+            puedeVendedores={puedeVerVendedores}
+            puedeEliminar={usuarioTieneRolAdministrador(usuarioActual)}
+            acciones={{
+              nueva: () => abrirPuntoVenta(), devoluciones: () => setModalActivo('devoluciones'), remitoR: abrirRemitoRManual, exportar: exportarVentas,
+              ver: (mov) => abrirPreviewVentaDocumento(mov), verFactura: (factura) => abrirPreviewVentaDocumento(construirMovimientoDesdeFacturaEmitida(factura)),
+              descargar: (mov) => ejecutarConCarga('Generando PDF…', () => descargarPdfVentaDocumentoDesdePreview(mov)), generarRemitoR: abrirRemitoRDesdeComprobanteVenta,
+              nota: setNotaArcaOrigen, devolver: (mov) => abrirDevolucionDesdeComprobanteVenta(mov), vendedor: abrirAsignacionVendedorVenta,
+              editar: (mov) => editarComprobantePuntoVenta(mov), eliminar: eliminarComprobantePuntoVenta, anularFactura: emitirNotaCreditoFactura
+            }}
+          />
         )}
 
         {puedeVerVendedores && vista === 'vendedores' && (
@@ -38095,7 +39975,7 @@ function obtenerCategoriaProducto(producto) {
                                   <p className="text-xl font-black text-emerald-700">{costoProveedorTexto}</p>
                                   {fila.costoPesos > 0 && (
                                     <p className="text-[10px] font-bold text-slate-500">
-                                      En pesos · {fila.ivaProducto === 'sin_iva' ? 'sin IVA' : 'IVA incluido'} · cotización actual
+                                      En pesos · {['sin_iva', 'exento'].includes(fila.ivaProducto) ? 'sin IVA' : 'IVA incluido'} · cotización actual
                                     </p>
                                   )}
                                   <p className="text-[10px] font-bold text-slate-500">
@@ -39287,7 +41167,7 @@ function obtenerCategoriaProducto(producto) {
                                       ) : (
                                         <div>
                                           <ul>{(mov.items || []).map((item, i) => <li key={i}><span>{formatearCantidad(item.cantidad)} {textoSeguroTrim(item.unidad, 'unid')} · {textoSeguroTrim(item.descripcion, 'Ítem')}</span><b>{formatearDinero(item.subtotal || 0)}</b></li>)}
-                                            {[['IVA 21%', mov.iva21], ['IVA 10,5%', mov.iva105], ['Ingresos Brutos', mov.ingresosBrutos], ['Flete', mov.flete], ['Ajuste', mov.ajusteMonto]].filter(([, n]) => Math.abs(Number(n || 0)) > 0.009).map(([nombre, n]) => <li key={nombre}><span>{nombre}</span><b>{formatearDinero(n)}</b></li>)}</ul>
+                                            {[['IVA 21%', mov.iva21], ['IVA 10,5%', mov.iva105], ...IMPUESTOS_COMPRA.map(([campo, nombre]) => [nombre, mov[campo]]), ['Flete', mov.flete], ['Ajuste', mov.ajusteMonto]].filter(([, n]) => Math.abs(Number(n || 0)) > 0.009).map(([nombre, n]) => <li key={nombre}><span>{nombre}</span><b>{formatearDinero(n)}</b></li>)}</ul>
                                           <p>Pedida el {formatearFecha(mov.fechaPedido)}{mov.fechaRecepcion ? `, recibida el ${formatearFecha(mov.fechaRecepcion)}` : ''}.{(mov.pagosAplicados || []).length ? ` Pagos: ${mov.pagosAplicados.map((pago) => `${formatearFecha(pago.fecha)} ${formatearDinero(pago.monto || 0)}`).join(' · ')}.` : ''}</p>
                                         </div>
                                       )}
@@ -40184,189 +42064,28 @@ function obtenerCategoriaProducto(producto) {
         )}
 
         {/* --- VISTA: PRESUPUESTOS (Solo Admin) --- */}
-        {puedeVerPresupuestos && vista === 'presupuestos' && (
-          <div className="sf-module-budgets sf-trk sf-bud h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
-            <div className="sf-trk-bar sf-screen-header shrink-0">
-              <div className="sf-trk-title"><span className="sf-trk-ico"><ClipboardList size={16} /></span><h2>Presupuestos / Cotizaciones</h2></div>
-              <div className="sf-bud-tools">
-                <div className="sf-rep-tabs">
-                  <button type="button" onClick={() => setPresupuestosSubvista('listado')} className={presupuestosSubvista === 'listado' ? 'bg-white' : ''}>Listado</button>
-                  <button type="button" onClick={() => setPresupuestosSubvista('pendientes_entrega')} className={presupuestosSubvista === 'pendientes_entrega' ? 'bg-white' : ''}>Entrega parcial ({presupuestosPendientesEntrega.length})</button>
-                </div>
-                <div className="sf-trk-search">
-                  <Search size={15} />
-                  <input
-                    type="text"
-                    value={busquedaPresupuestos}
-                    onChange={(e) => setBusquedaPresupuestos(e.target.value)}
-                    placeholder="Buscar por número, cliente, producto o nota"
-                  />
-                  {busquedaPresupuestos.trim() && <button type="button" className="sf-trk-clear" onClick={() => setBusquedaPresupuestos('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}
-                </div>
-                <button type="button" className="sf-bud-new" onClick={() => { setFormPresupuesto(crearFormularioPresupuestoVacio()); setModalActivo('nuevo_presupuesto'); }}><FilePlus2 size={15} /> Nuevo presupuesto</button>
-              </div>
-            </div>
-
-            {presupuestosSubvista === 'pendientes_entrega' ? (
-              <div className="sf-trk-panel flex flex-1 min-h-0 flex-col overflow-hidden">
-                <div className="sf-trk-panel-head shrink-0">
-                  <h3>Pendientes de entrega</h3>
-                  <span>{presupuestosPendientesEntrega.length}</span>
-                  <em className="sf-bud-hint">Presupuestos con cantidades entregadas parcialmente</em>
-                </div>
-                {presupuestosPendientesEntrega.length === 0 ? (
-                  <div className="sf-trk-empty"><CheckCircle size={26} /><p>No hay entregas parciales.</p></div>
-                ) : (
-                  <div className="sf-budget-list sf-trk-scroll flex-1 min-h-0 overflow-auto">
-                    <table className="sf-trk-table">
-                      <thead>
-                        <tr>
-                          <th>N°</th><th>Cliente</th><th>Fecha</th><th className="sf-r">Unidades pend.</th><th>Detalle pendiente</th><th className="sf-r"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {presupuestosPendientesEntrega.map(({ presupuesto, entrega }) => (
-                          <tr
-                            key={`pendiente-entrega-${presupuesto.id}`}
-                            className="sf-trk-row"
-                          >
-                            <td className="sf-nowrap sf-muted">{obtenerNumeroPresupuestoTexto(presupuesto)}</td>
-                            <td className="sf-trk-main"><span title={presupuesto.clienteNombre}>{presupuesto.clienteNombre}</span></td>
-                            <td className="sf-nowrap">{formatearFecha(presupuesto.fecha)}</td>
-                            <td className="sf-r sf-trk-amount">{formatearCantidad(entrega.totalPendiente)}</td>
-                            <td>
-                              <div className="sf-bud-chips">
-                                {entrega.pendientes.slice(0, 3).map((item) => (
-                                  <span key={`pend-chip-${presupuesto.id}-${item.id}`} className="sf-bud-chip" title={item.descripcion}>
-                                    {item.descripcion}: {formatearCantidad(item.pendienteEntrega)} {item.unidad || 'unid'}
-                                  </span>
-                                ))}
-                                {entrega.pendientes.length > 3 && <span className="sf-bud-more">+{entrega.pendientes.length - 3}</span>}
-                              </div>
-                            </td>
-                            <td className="sf-r sf-bud-actions">
-<div className="sf-row-actions">
-                              <span hidden className="sf-solo-menu"><button type="button" onClick={() => { setPresupuestoSeleccionado(presupuesto); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}>Ver opciones</button><button type="button" onClick={() => abrirPedidoCompraDesdePresupuesto(presupuesto)}>Convertir en pedido</button><button type="button" onClick={() => abrirRemitoRDesdePresupuesto(presupuesto, presupuesto?.estado === 'pendiente_entrega')}>Generar Remito R</button></span>
-                              <button type="button" className="sf-icon-btn" onClick={() => setPendienteEntregaPreview({ presupuesto, entrega })} title="Ver faltante"><Eye size={15} /></button>
-                              <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfEntregaParcialPresupuesto(presupuesto, entrega))} title="Descargar PDF de entrega parcial"><Download size={15} /></button>
-                              <button
-                                type="button"
-                                className="sf-icon-btn"
-                                title="Ir a cuenta del cliente"
-                                onClick={() => {
-                                  const clienteRelacionado = (presupuesto?.clienteId
-                                    ? clientes.find((c) => c.id === presupuesto.clienteId)
-                                    : null) || clientes.find((c) => (
-                                    normalizarTextoBusqueda(c?.nombre || '') === normalizarTextoBusqueda(presupuesto?.clienteNombre || '')
-                                  ));
-                                  if (!clienteRelacionado) {
-                                    notificarSistema('No encontramos el cliente relacionado para abrir su cuenta corriente.', {
-                                      tipo: 'warning',
-                                      titulo: 'Cliente no disponible'
-                                    });
-                                    return;
-                                  }
-                                  abrirDetalleCliente(clienteRelacionado);
-                                }}
-                              ><Users size={15} /></button>
-                              <button type="button" className="sf-bud-primary-sm" onClick={() => abrirRemitoRDesdePresupuesto(presupuesto, true)}>Terminar entrega</button>
-                            </div>
-</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className="sf-trk-kpis sf-bud-kpis shrink-0">
-                  {[
-                    { clave: 'todos', etiqueta: 'Todos' },
-                    { clave: 'borrador', etiqueta: 'Borradores' },
-                    { clave: 'enviado', etiqueta: 'Enviados' },
-                    { clave: 'aprobado', etiqueta: 'Aprobados' },
-                    { clave: 'rechazado', etiqueta: 'Rechazados' }
-                  ].map((tarjeta) => (
-                    <button key={`bud-kpi-${tarjeta.clave}`} type="button" aria-pressed={filtroEstadoPresupuestos === tarjeta.clave} onClick={() => setFiltroEstadoPresupuestos(tarjeta.clave)} className={`sf-trk-kpi ${filtroEstadoPresupuestos === tarjeta.clave ? 'is-active' : ''}`}>
-                      <span>{tarjeta.etiqueta}</span>
-                      <strong>{formatearDinero(resumenEstadosPresupuestos[tarjeta.clave].importe)}</strong>
-                      <em>{resumenEstadosPresupuestos[tarjeta.clave].cantidad} presupuesto(s)</em>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="sf-trk-panel flex flex-1 min-h-0 flex-col overflow-hidden">
-                  <div className="sf-trk-panel-head shrink-0">
-                    <h3>Listado de presupuestos</h3>
-                    <span>{presupuestosVisualizados.length}</span>
-                  </div>
-                  {presupuestos.length === 0 ? (
-                    <div className="sf-trk-empty"><ClipboardList size={26} /><p>No hay presupuestos.</p></div>
-                  ) : presupuestosVisualizados.length === 0 ? (
-                    <div className="sf-trk-empty"><Search size={26} /><p>No se encontraron presupuestos con ese criterio.</p></div>
-                  ) : (
-                    <div className="sf-budget-list sf-trk-scroll flex-1 min-h-0 overflow-auto">
-                      <table className="sf-trk-table">
-                        <thead>
-                          <tr>
-                            <th>N°</th><th>Cliente</th><th>Fecha</th><th className="sf-r">Ítems</th><th>Estado</th><th className="sf-r">Total</th>{esAdminActual && <th className="sf-r">Ganancia</th>}<th className="sf-r"></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {presupuestosVisualizados.map((p) => {
-                            const claseEstado = claseEstadoPresupuesto(p.estado);
-                            const resumenGanancia = resumenGananciaPresupuestosMap[p.id] || { ganancia: 0, margen: 0 };
-                            const visible = Boolean(presupuestosGananciaVisible[p.id]);
-                            return (
-                              <tr
-                                key={p.id}
-                                className="sf-trk-row"
-                                onClick={() => { setPresupuestoSeleccionado(p); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}
-                              >
-                                <td className="sf-nowrap sf-muted">{obtenerNumeroPresupuestoTexto(p)}</td>
-                                <td className="sf-trk-main"><span title={p.clienteNombre}>{p.clienteNombre}</span></td>
-                                <td className="sf-nowrap">{formatearFecha(p.fecha)}</td>
-                                <td className="sf-r sf-muted">{Array.isArray(p.items) ? p.items.length : 0}</td>
-                                <td><span className={`sf-bud-state is-${claseEstado}`}>{etiquetaEstadoPresupuesto(p.estado)}</span></td>
-                                <td className="sf-r sf-trk-amount">{formatearDinero(p.total)}</td>
-                                {esAdminActual && (
-                                  <td className="sf-r sf-nowrap">
-<div className="sf-row-actions">
-                                    <span className={`sf-bud-profit ${resumenGanancia.ganancia < 0 ? 'is-neg' : ''}`}>
-                                      {visible ? `${formatearDinero(resumenGanancia.ganancia)} (${resumenGanancia.margen.toFixed(1)}%)` : '••••'}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className="sf-icon-btn"
-                                      onClick={(e) => { e.stopPropagation(); setPresupuestosGananciaVisible((prev) => ({ ...prev, [p.id]: !prev[p.id] })); }}
-                                      title={visible ? 'Ocultar ganancia' : 'Mostrar ganancia'}
-                                    >
-                                      {visible ? <EyeOff size={15} /> : <Eye size={15} />}
-                                    </button>
-                                  </div>
-</td>
-                                )}
-                                <td className="sf-r sf-bud-actions" onClick={(e) => e.stopPropagation()}>
-<div className="sf-row-actions">
-                                  <span hidden className="sf-solo-menu"><button type="button" onClick={() => { setPresupuestoSeleccionado(p); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); setModalActivo('opciones_presupuesto'); }}>Ver opciones</button><button type="button" onClick={() => abrirPedidoCompraDesdePresupuesto(p)}>Convertir en pedido</button><button type="button" onClick={() => abrirRemitoRDesdePresupuesto(p, p?.estado === 'pendiente_entrega')}>Generar Remito R</button></span>
-                              <button type="button" className="sf-icon-btn" onClick={() => abrirEdicionPresupuesto(p)} title="Editar presupuesto"><Edit2 size={15} /></button>
-                                  <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => abrirPdfPresupuesto(p))} title="Ver PDF"><Printer size={15} /></button>
-                                  <button type="button" className="sf-icon-btn sf-icon-btn-danger" onClick={() => eliminarPresupuesto(p.id)} title="Eliminar presupuesto"><Trash2 size={15} /></button>
-                                </div>
-</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+        {(puedeVerPresupuestos || puedeUsarCombos) && vista === 'presupuestos' && !(comboEditorActivo && puedeUsarCombos && (presupuestosSubvista === 'combos' || !puedeVerPresupuestos)) && (
+          <PanelPresupuestos
+            pestana={presupuestosSubvista}
+            onPestana={setPresupuestosSubvista}
+            presupuestos={presupuestos}
+            combos={combos}
+            entregas={presupuestosPendientesEntrega}
+            ventas={ventaPorPresupuesto}
+            ganancias={resumenGananciaPresupuestosMap}
+            gananciasCombo={resumenGananciaCombosMap}
+            puedePresupuestos={puedeVerPresupuestos}
+            puedeCombos={puedeUsarCombos}
+            puedeVender={puedeVerVentas}
+            esAdmin={esAdminActual}
+            acciones={{
+              estado: estadoRealPresupuesto, numero: obtenerNumeroPresupuestoTexto, exportar: exportarPresupuestos,
+              nuevo: () => nuevoPresupuestoCon(), ver: verPresupuesto, editar: abrirEdicionPresupuesto, duplicar: duplicarPresupuesto, pdf: abrirPdfPresupuesto, whatsapp: enviarWhatsAppPresupuesto,
+              vender: (p) => abrirVentaDesdePresupuesto(p), verVenta: (mov) => abrirPreviewVentaDocumento(mov), remitoR: (p) => abrirRemitoRDesdePresupuesto(p, p?.estado === 'pendiente_entrega'), cambiarEstado: cambiarEstadoPresupuesto, eliminar: eliminarPresupuesto,
+              nuevoCombo: iniciarNuevoCombo, editarCombo: abrirComboGuardadoEnEditor, duplicarCombo, pdfCombo: (combo) => ejecutarConCarga('Generando PDF…', () => abrirComboGuardadoParaPdf(combo)), comboAPresupuesto, venderCombo: abrirVentaDesdeCombo, eliminarCombo,
+              terminarEntrega: (p) => abrirRemitoRDesdePresupuesto(p, true), verFaltante: (presupuesto, entrega) => setPendienteEntregaPreview({ presupuesto, entrega }), pdfFaltante: (p, entrega) => ejecutarConCarga('Generando PDF…', () => descargarPdfEntregaParcialPresupuesto(p, entrega)), cuentaCliente: cuentaClientePresupuesto
+            }}
+          />
         )}
 
         {/* --- VISTA: FLYER STUDIO --- */}
@@ -40386,24 +42105,13 @@ function obtenerCategoriaProducto(producto) {
 
         
 
-        {/* --- VISTA: COMBOS (Admin + Cajero con permiso) --- */}
-        {vista === 'combos' && puedeUsarCombos && (
+        {/* --- EDITOR DE COMBOS (pestaña de Presupuestos) --- */}
+        {vista === 'presupuestos' && puedeUsarCombos && comboEditorActivo && (presupuestosSubvista === 'combos' || !puedeVerPresupuestos) && (
           <div className="sf-module-combos sf-trk sf-bud sf-cmb h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
             <div className="sf-trk-bar sf-screen-header shrink-0">
-              <div className="sf-trk-title"><span className="sf-trk-ico"><FileText size={16} /></span><h2>Presupuesto Combo{comboEditorActivo ? (comboEditandoId ? ' · Editando' : ' · Nuevo') : ''}</h2></div>
-              {!comboEditorActivo ? (
-                <div className="sf-bud-tools">
-                  <div className="sf-trk-search">
-                    <Search size={15} />
-                    <input type="text" placeholder="Buscar combo por título" value={busquedaCombosGuardados} onChange={(e) => setBusquedaCombosGuardados(e.target.value)} />
-                    {busquedaCombosGuardados.trim() && <button type="button" className="sf-trk-clear" onClick={() => setBusquedaCombosGuardados('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}
-                  </div>
-                  <button type="button" className="sf-bud-new" onClick={iniciarNuevoCombo}><FilePlus2 size={15} /> Crear combo</button>
-                </div>
-              ) : null}
+              <div className="sf-trk-title"><span className="sf-trk-ico"><FileText size={16} /></span><h2>{comboEditandoId ? 'Editar combo' : 'Nuevo combo'}</h2></div>
             </div>
 
-            {comboEditorActivo ? (
               <form className="sf-bq sf-cmb-page flex-1 min-h-0 overflow-auto" onSubmit={(e) => { e.preventDefault(); guardarCombo(); }}>
                 <div className="sf-bq-top sf-cmb-top">
                   <div className="sf-bq-field">
@@ -40435,9 +42143,9 @@ function obtenerCategoriaProducto(producto) {
                     ) : productosComboSeleccionados.map((p) => (
                       <div key={p.id} className="sf-bq-row sf-cmb-cols">
                         <span className="sf-cmb-thumb">{p.imagen ? <img src={p.imagen} alt="" /> : <ImageIcon size={14} />}</span>
-                        <span className="sf-cmb-name"><strong title={p.descripcion}>{p.descripcion}</strong>{p.detalles && <em title={p.detalles}>{p.detalles}</em>}</span>
-                        <input className="sf-r" type="text" inputMode="decimal" value={comboCantidades[p.id] ?? p.cantidadCombo} onChange={(e) => actualizarCantidadCombo(p.id, e.target.value.replace(',', '.'))} aria-label="Cantidad" />
-                        <input className="sf-r" type="text" inputMode="decimal" value={comboPrecios[p.id] ?? p.precioCombo} onChange={(e) => actualizarPrecioCombo(p.id, e.target.value.replace(',', '.'))} aria-label="Precio unitario" />
+                        <span className="sf-cmb-name"><strong title={p.descripcion}>{p.descripcion}</strong>{p.sinProducto && <em>Ya no está en el inventario</em>}{p.detalles && <em title={p.detalles}>{p.detalles}</em>}</span>
+                        <NumeroPuntoVenta className="sf-r" valor={comboCantidades[p.id] ?? p.cantidadCombo} unidad={p.unidad} onCambio={(v) => actualizarCantidadCombo(p.id, v)} aria-label="Cantidad" />
+                        <NumeroPuntoVenta className="sf-r" valor={comboPrecios[p.id] ?? p.precioCombo} onCambio={(v) => actualizarPrecioCombo(p.id, v)} aria-label="Precio unitario" />
                         <strong className="sf-bq-c-total">{formatearDinero((parseNumeroPresupuesto(comboPrecios[p.id] ?? p.precioCombo)) * (parseNumeroBasico(comboCantidades[p.id] ?? p.cantidadCombo) || 1))}</strong>
                         <button type="button" className="sf-icon-btn sf-icon-btn-danger" onClick={() => toggleProductoCombo(p.id)} title="Quitar del combo"><Trash2 size={15} /></button>
                       </div>
@@ -40465,65 +42173,6 @@ function obtenerCategoriaProducto(producto) {
                   <button type="submit" className="sf-bud-new" disabled={guardandoCombo}><Save size={15} /> {guardandoCombo ? 'Guardando…' : (comboEditandoId ? 'Actualizar combo' : 'Guardar combo')}</button>
                 </div>
               </form>
-            ) : (
-              <div className="sf-trk-panel flex flex-1 min-h-0 flex-col overflow-hidden">
-                <div className="sf-trk-panel-head shrink-0">
-                  <h3>Combos guardados</h3>
-                  <span>{combosVisualizados.length}</span>
-                  <em className="sf-bud-hint">Abrí, modificá y reutilizá tus combos</em>
-                </div>
-                {combosVisualizados.length === 0 ? (
-                  <div className="sf-trk-empty"><FileText size={26} /><p>{combos.length ? 'No hay coincidencias para esa búsqueda.' : 'Aún no hay combos guardados.'}</p></div>
-                ) : (
-                  <div className="sf-trk-scroll flex-1 min-h-0 overflow-auto">
-                    <table className="sf-trk-table">
-                      <thead>
-                        <tr>
-                          <th>Título</th><th>Actualizado</th><th className="sf-r">Ítems</th><th>Precio en PDF</th><th className="sf-r">Total</th>{esAdminActual && <th className="sf-r">Ganancia</th>}<th className="sf-r"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {combosVisualizados.map((combo) => {
-                          const resumenGanancia = resumenGananciaCombosMap[combo.id] || { ganancia: 0, margen: 0 };
-                          const visible = Boolean(combosGananciaVisible[combo.id]);
-                          return (
-                            <tr key={combo.id} className="sf-trk-row" onClick={() => abrirComboGuardadoEnEditor(combo)}>
-                              <td className="sf-trk-main"><span title={combo.titulo}>{combo.titulo || 'Combo Especial'}</span></td>
-                              <td className="sf-nowrap sf-muted">{formatearFecha(combo.fechaActualizacion || combo.fechaCreacion || Date.now())}</td>
-                              <td className="sf-r sf-muted">{Array.isArray(combo.items) ? combo.items.length : 0}</td>
-                              <td onClick={(e) => e.stopPropagation()}>
-                                <button type="button" onClick={() => mostrarDetalleModoPrecioCombo(combo)} className={`sf-bud-state sf-bud-state-btn ${combo.mostrarPrecioPorItem !== false ? 'is-enviado' : 'is-borrador'}`} title="Ver detalle del modo de precio">
-                                  {combo.mostrarPrecioPorItem !== false ? 'Por ítem' : 'Solo total'}
-                                </button>
-                              </td>
-                              <td className="sf-r sf-trk-amount">{formatearDinero(Number(combo.total || 0) || (Array.isArray(combo.items) ? combo.items.reduce((acc, item) => acc + ((parseNumeroPresupuesto(item?.precio) || 0) * (parseNumeroPresupuesto(item?.cantidad) || 1)), 0) : 0))}</td>
-                              {esAdminActual && (
-                                <td className="sf-r sf-nowrap" onClick={(e) => e.stopPropagation()}>
-<div className="sf-row-actions">
-                                  <span className={`sf-bud-profit ${resumenGanancia.ganancia < 0 ? 'is-neg' : ''}`}>{visible ? `${formatearDinero(resumenGanancia.ganancia)} (${resumenGanancia.margen.toFixed(1)}%)` : '••••'}</span>
-                                  <button type="button" className="sf-icon-btn" onClick={() => setCombosGananciaVisible((prev) => ({ ...prev, [combo.id]: !prev[combo.id] }))} title={visible ? 'Ocultar ganancia' : 'Mostrar ganancia'}>{visible ? <EyeOff size={15} /> : <Eye size={15} />}</button>
-                                  <button type="button" className="sf-icon-btn" onClick={() => mostrarDetalleGananciaCombo(combo)} title="Ver detalle de la ganancia"><AlertCircle size={15} /></button>
-                                </div>
-</td>
-                              )}
-                              <td className="sf-r sf-bud-actions" onClick={(e) => e.stopPropagation()}>
-<div className="sf-row-actions">
-                                <span hidden className="sf-solo-menu"><button type="button" onClick={() => abrirVentaDesdeCombo(combo)}>Convertir en venta</button></span>
-                                <button type="button" className="sf-icon-btn" onClick={() => abrirComboGuardadoEnEditor(combo)} title="Editar combo"><Edit2 size={15} /></button>
-                                <button type="button" className="sf-icon-btn" onClick={() => duplicarCombo(combo)} title="Duplicar combo"><Copy size={15} /></button>
-                                <button type="button" className="sf-icon-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => abrirComboGuardadoParaPdf(combo))} title="Ver PDF"><Printer size={15} /></button>
-                                <button type="button" className="sf-icon-btn sf-icon-btn-danger" onClick={() => eliminarCombo(combo.id)} title="Eliminar combo"><Trash2 size={15} /></button>
-                              </div>
-</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
 
@@ -41698,16 +43347,19 @@ function obtenerCategoriaProducto(producto) {
                 <div className="space-y-5">
                   <div className="sf-rep-intro">
                     <h2 className="text-lg font-black text-orange-900">Balance de IVA e impuestos</h2>
-                    <p className="text-xs font-bold text-orange-700 mt-1">Facturas A/B de ventas y compras dentro del período seleccionado. El IVA crédito solo cuenta pedidos de compra marcados como recibidos y con número de comprobante cargado.</p>
+                    <p className="text-xs font-bold text-orange-700 mt-1">Ventas con factura A o B y compras recibidas con factura dentro del período. El IVA de compras es crédito solo con factura A y número cargado.</p>
                   </div>
-                  {(datosReporte.impuestos.comprasExcluidas > 0 || datosReporte.impuestos.ventasSinAlicuotaGuardada > 0) && (
+                  {(datosReporte.impuestos.comprasExcluidas > 0 || datosReporte.impuestos.comprasSinCredito > 0 || datosReporte.impuestos.ventasSinAlicuotaGuardada > 0) && (
                     <div className="sf-rep-alerta">
                       <AlertCircle size={18} className="shrink-0" />
                       <div>
                         <p className="font-black">Hay comprobantes que quedaron fuera de este cálculo.</p>
                         <ul>
                           {datosReporte.impuestos.comprasExcluidas > 0 && (
-                            <li>{datosReporte.impuestos.comprasExcluidas} pedido(s) de compra con {formatearDinero(datosReporte.impuestos.comprasExcluidasMonto)} de IVA no se computaron porque todavía no están en estado "Recibido" o les falta el número de comprobante{datosReporte.impuestos.comprasSinFechaComprobante > 0 ? ` (${datosReporte.impuestos.comprasSinFechaComprobante} además sin fecha de comprobante)` : ''}. Completalos en Proveedores › Pedidos de compra.</li>
+                            <li>{datosReporte.impuestos.comprasExcluidas} compra(s) con {formatearDinero(datosReporte.impuestos.comprasExcluidasMonto)} de IVA no se cuentan: no están recibidas o les falta el número de comprobante. Se completa desde Pedidos, corrigiendo la compra.</li>
+                          )}
+                          {datosReporte.impuestos.comprasSinCredito > 0 && (
+                            <li>{datosReporte.impuestos.comprasSinCredito} compra(s) con {formatearDinero(datosReporte.impuestos.comprasSinCreditoMonto)} de IVA están cargadas con remito o sin comprobante. Si tenés la factura A, corregí el tipo y el número para sumarlas.</li>
                           )}
                           {datosReporte.impuestos.ventasSinAlicuotaGuardada > 0 && (
                             <li>{datosReporte.impuestos.ventasSinAlicuotaGuardada} ítem(s) vendidos no tienen la alícuota guardada en el comprobante: se usó la que el producto tiene hoy, que pudo cambiar después de la venta.</li>
@@ -41723,16 +43375,39 @@ function obtenerCategoriaProducto(producto) {
                     <WidgetCard titulo="IVA compras 10,5%" monto={datosReporte.impuestos.compras105} icono={Truck} colorClase="text-emerald-600" onClick={() => mostrarDetalleIndicadorReporte('ivaCompras105')} />
                   </div>
                   <div className="sf-rep-card sf-rep-ivabox">
-                    <h3>Balance de IVA por alícuota</h3>
+                    <h3>Balance de IVA</h3>
                     <table>
-                      <thead><tr><th>Alícuota</th><th className="sf-r">IVA débito (ventas)</th><th className="sf-r">IVA crédito (compras)</th><th className="sf-r">Saldo</th></tr></thead>
+                      <thead><tr><th>Alícuota</th><th className="sf-r">Ventas (débito)</th><th className="sf-r">Compras (crédito)</th><th className="sf-r">Saldo</th></tr></thead>
                       <tbody>
                         <tr><td>21 %</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.ventas21)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.compras21)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.ventas21 - datosReporte.impuestos.compras21)}</td></tr>
                         <tr><td>10,5 %</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.ventas105)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.compras105)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.ventas105 - datosReporte.impuestos.compras105)}</td></tr>
+                        <tr><td>Percepción de IVA (a cuenta)</td><td className="sf-r">—</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.percepcionIva)}</td><td className="sf-r">{formatearDinero(0 - datosReporte.impuestos.percepcionIva)}</td></tr>
                       </tbody>
-                      <tfoot><tr><td>Saldo IVA estimado</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.totalVentas)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.totalCompras)}</td><td className={`sf-r ${datosReporte.impuestos.totalVentas - datosReporte.impuestos.totalCompras > 0 ? 'sf-bad' : 'sf-ok'}`}>{formatearDinero(datosReporte.impuestos.totalVentas - datosReporte.impuestos.totalCompras)}</td></tr></tfoot>
+                      <tfoot><tr><td>{datosReporte.impuestos.saldoIva >= 0 ? 'IVA a pagar estimado' : 'IVA a favor estimado'}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.totalVentas)}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.totalCompras + datosReporte.impuestos.percepcionIva)}</td><td className={`sf-r ${datosReporte.impuestos.saldoIva > 0 ? 'sf-bad' : 'sf-ok'}`}>{formatearDinero(Math.abs(datosReporte.impuestos.saldoIva))}</td></tr></tfoot>
                     </table>
-                    <p className="sf-rep-note">Saldo positivo: IVA a pagar. Saldo negativo: saldo a favor. Las notas de crédito de Factura A/B restan IVA débito.</p>
+                    <p className="sf-rep-note">Las notas de crédito restan. Es una estimación para control interno: la liquidación la confirma tu contador.</p>
+                  </div>
+                  <div className="sf-rep-card sf-rep-ivabox">
+                    <h3>Exento y otros impuestos</h3>
+                    <table>
+                      <thead><tr><th>Concepto</th><th className="sf-r">Importe</th></tr></thead>
+                      <tbody>
+                        <tr><td>Ventas exentas</td><td className="sf-r">{formatearDinero(datosReporte.impuestos.ventasExentas)}</td></tr>
+                        {[['comprasExentas', 'Compras exentas'], ...IMPUESTOS_COMPRA].map(([campo, nombre]) => <tr key={campo}><td>{Math.abs(datosReporte.impuestos[campo]) > 0.009 ? <button type="button" className="sf-w-enlace" onClick={() => mostrarDetalleIndicadorReporte(`compra_${campo}`)}>{nombre}</button> : nombre}</td><td className="sf-r">{formatearDinero(datosReporte.impuestos[campo])}</td></tr>)}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="sf-rep-card sf-rep-ivabox">
+                    <div className="sf-rep-libro-cab"><h3>Libro de compras</h3><button type="button" className="sf-w-btn" disabled={!datosReporte.impuestos.libroCompras.length} onClick={exportarLibroCompras}><Download size={16} /> Excel</button></div>
+                    {!datosReporte.impuestos.libroCompras.length ? <p className="sf-rep-note">No hay facturas de compra recibidas y con número en este período.</p> : (
+                      <div className="sf-rep-libro">
+                        <table>
+                          <thead><tr><th>Fecha</th><th>Comprobante</th><th>Proveedor</th>{COLUMNAS_LIBRO_COMPRAS.map(([campo, nombre]) => <th key={campo} className="sf-r">{nombre}</th>)}</tr></thead>
+                          <tbody>{datosReporte.impuestos.libroCompras.map((x) => <tr key={x.id}><td>{formatearFecha(x.fecha)}</td><td>{x.comprobante}</td><td>{x.proveedor}</td>{COLUMNAS_LIBRO_COMPRAS.map(([campo]) => <td key={campo} className="sf-r">{Math.abs(x[campo]) > 0.009 ? formatearDinero(x[campo]) : '—'}</td>)}</tr>)}</tbody>
+                          <tfoot><tr><td colSpan={3}>Total</td>{COLUMNAS_LIBRO_COMPRAS.map(([campo]) => <td key={campo} className="sf-r">{formatearDinero(datosReporte.impuestos.libroCompras.reduce((acc, x) => acc + x[campo], 0))}</td>)}</tr></tfoot>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -43766,7 +45441,7 @@ function obtenerCategoriaProducto(producto) {
                                     ? <>Código {ejemplo.codigo} de la lista → tu producto <b>{ejemplo.producto.descripcion}</b> · IVA de la ficha: {ivaFicha || 'sin cargar, se usa 21%'}</>
                                     : 'Ningún código de la lista coincide con tus productos. Ejemplo con el primer precio y 21% de IVA.'}</dt></div>
                                   <div><dt>Precio de lista</dt><dd>{formatoMonto(lista)}</dd></div>
-                                  {cfg.ivaIncluido && <div><dt>{alicuota === 'sin_iva' ? 'Producto sin IVA' : `IVA ${alicuota.replace('.', ',')}% (÷ ${String(1 + factorIvaLista(alicuota)).replace('.', ',')})`}</dt><dd>− {formatoMonto(lista - sinIva)}</dd></div>}
+                                  {cfg.ivaIncluido && <div><dt>{!factorIvaLista(alicuota) ? 'Producto sin IVA' : `IVA ${alicuota.replace('.', ',')}% (÷ ${String(1 + factorIvaLista(alicuota)).replace('.', ',')})`}</dt><dd>− {formatoMonto(lista - sinIva)}</dd></div>}
                                   {conProveedor && <div><dt>Descuento {textoDescuento(descuentos) || '(ninguno)'}</dt><dd>− {formatoMonto(sinIva - conDescuento)}</dd></div>}
                                   {neto - conDescuento > 0.004 && <div><dt>Gastos y flete {String(contado?.gastos).replace('.', ',')}% (del proveedor)</dt><dd>+ {formatoMonto(neto - conDescuento)}</dd></div>}
                                   <div className="is-total"><dt>Costo neto sin IVA</dt><dd>{formatoMonto(neto)}</dd></div>
@@ -44200,174 +45875,76 @@ function obtenerCategoriaProducto(producto) {
       {/* Modal Imprimir Combo */}
       {modalActivo === 'imprimir_combo' && comboAImprimir && (
         <div className="print-modal-root fixed inset-0 bg-gray-100 z-50 overflow-y-auto flex justify-center py-10 print:p-0 print:bg-white custom-scrollbar">
+          <div className="sf-pr-opciones print:hidden">
+            <label><input type="checkbox" checked={comboAImprimir.mostrarPrecioPorItem !== false} onChange={(e) => setComboAImprimir((prev) => ({ ...prev, mostrarPrecioPorItem: e.target.checked }))} />Precio de cada producto</label>
+            <label><input type="checkbox" checked={comboAImprimir.mostrarLogoMarca !== false} onChange={(e) => setComboAImprimir((prev) => ({ ...prev, mostrarLogoMarca: e.target.checked }))} />Logo de marca</label>
+          </div>
           <div className="fixed top-4 right-4 flex gap-2 print:hidden z-50">
             <button onClick={imprimirReporte} className="bg-orange-600 hover:bg-orange-700 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Printer size={20}/> Imprimir</button>
             <button onClick={descargarPdfVistaImpresion} disabled={descargandoPdfVistaImpresion} className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Download size={20}/>{descargandoPdfVistaImpresion ? 'Generando...' : 'Descargar PDF'}</button>
             <button onClick={() => { setModalActivo(null); setComboAImprimir(null); }} className="bg-white text-gray-800 border border-gray-300 hover:bg-gray-100 p-3 rounded-full shadow-lg"><X size={24}/></button>
           </div>
 
+          <style>{PDF_COMBO_CSS}</style>
           <div className="print-modal-pages w-full max-w-[210mm] space-y-6 print:space-y-0">
-            {(paginasComboImpresion.length ? paginasComboImpresion : [{ items: [], esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }]).map((pagina) => (
-              <div key={`combo-${pagina.pagina}`} className="print-a4-sheet box-border bg-white w-full max-w-[210mm] min-h-[297mm] shadow-2xl print:shadow-none p-6 sm:p-8 text-black font-sans">
-                {pagina.esPrimera ? (
-                  <>
-                    <EncabezadoDocumentoPdf
-                      logo={obtenerLogoEmpresaPresupuesto()}
-                      nombre={obtenerNombreEmpresaPresupuesto()}
-                      contacto={contactoNegocioCabeceraPresupuesto}
-                      tipo="Presupuesto"
-                      numero="Combo"
-                      lineas={[`Fecha: ${new Date(comboAImprimir.fecha || Date.now()).toLocaleDateString('es-AR')}`, `Pág. ${pagina.pagina} de ${pagina.totalPaginas}`]}
-                    />
+            {paginasComboImpresion.map((pagina) => {
+              const todos = comboAImprimir.items || [];
+              const titulo = textoSeguroTrim(comboAImprimir.titulo, 'Combo Especial');
+              const notas = textoSeguroTrim(comboAImprimir.aclaraciones, '');
+              const conFotos = todos.some((item) => item?.imagen);
+              const conPrecios = comboAImprimir.mostrarPrecioPorItem !== false;
+              const cantidadDe = (item) => parseNumeroPresupuesto(item.cantidad) || 1;
+              const unidadDe = (item) => abreviarUnidadPdf(obtenerUnidadItem(item) || item?.unidad || 'unid');
+              // Con una sola unidad, cantidad y precio unitario no agregan nada.
+              const cuenta = (item) => (cantidadDe(item) === 1 ? '' : `${formatearCantidad(cantidadDe(item))} ${String(unidadDe(item) || '').toLowerCase()}${conPrecios ? ` × ${formatearDinero(parseNumeroPresupuesto(item.precio))}` : ''}`);
+              const marcaDe = (item) => (comboAImprimir.mostrarLogoMarca !== false ? obtenerLogoMarcaItem(item) : '');
+              const unico = todos.length === 1 ? todos[0] : null;
+              return (
+                <div key={`combo-${pagina.pagina}`} className="print-a4-sheet pdfc box-border bg-white w-full max-w-[210mm] min-h-[297mm] shadow-2xl print:shadow-none p-6 sm:p-8 font-sans">
+                  {pagina.esPrimera ? (
+                    <>
+                      <EncabezadoDocumentoPdf logo={obtenerLogoEmpresaPresupuesto()} nombre={obtenerNombreEmpresaPresupuesto()} contacto={contactoNegocioCabeceraPresupuesto} tipo="Presupuesto" numero={formatearFecha(comboAImprimir.fecha || new Date())} lineas={pagina.totalPaginas > 1 ? [`Página 1 de ${pagina.totalPaginas}`] : []} />
+                      <div className="pdfc-titulo"><h1>{titulo}</h1>{!unico && todos.length > 0 && <p>Incluye {todos.length} productos</p>}</div>
+                    </>
+                  ) : <div className="pdfc-sigue"><b>{titulo}</b><span>Página {pagina.pagina} de {pagina.totalPaginas}</span></div>}
 
-                    <div className="mb-3 bg-white border border-gray-300 rounded-xl px-3 py-2.5">
-                      <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Título del combo</p>
-                      <p className="text-lg font-black text-gray-900 leading-tight">{(comboAImprimir.titulo || 'Combo Especial').toUpperCase()}</p>
-                    </div>
-                    {(comboAImprimir.aclaraciones || '').trim() && (
-                      <div className="mb-3 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5">
-                        <p className="text-[10px] font-black text-red-700 uppercase tracking-wider">Aclaraciones</p>
-                        <p className="text-sm font-bold text-red-700 leading-relaxed whitespace-pre-wrap">{(comboAImprimir.aclaraciones || '').trim()}</p>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="mb-2 text-right">
-                    <p className="text-[10px] font-bold text-gray-500 uppercase">Pág.: {pagina.pagina}/{pagina.totalPaginas}</p>
-                  </div>
-                )}
-
-                {pagina.items.length === 1 && (comboAImprimir.items || []).length === 1 ? (
-                  <div className="border border-gray-200 rounded-2xl p-4 sm:p-5 bg-white print-no-break">
-                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-5 items-start">
-                      <div className="sm:col-span-3">
-                        <div className="w-full h-[340px] sm:h-[430px] print:h-[126mm] border border-gray-200 rounded-2xl bg-gray-50 overflow-hidden flex items-center justify-center relative">
-                          {pagina.items[0]?.imagen ? (
-                            <img src={pagina.items[0].imagen} alt={pagina.items[0]?.descripcion || 'Producto'} className="w-full h-full object-contain p-3" />
-                          ) : (
-                            <div className="text-gray-300 flex items-center justify-center w-full h-full"><ImageIcon size={60} /></div>
-                          )}
-                          {comboAImprimir.mostrarLogoMarca !== false && obtenerLogoMarcaItem(pagina.items[0]) && (
-                            <div className="absolute top-3 left-3 w-16 h-16 flex items-center justify-center pointer-events-none">
-                              <img src={obtenerLogoMarcaItem(pagina.items[0])} alt="Logo marca" className="w-full h-full object-contain" />
-                            </div>
-                          )}
+                  {unico ? (
+                    <div className="pdfc-unico">
+                      {unico.imagen && <div className="pdfc-foto"><img src={unico.imagen} alt={unico.descripcion || 'Producto'} /></div>}
+                      <div className="pdfc-cab">
+                        <div className="pdfc-texto">
+                          {normalizarTextoBusqueda(unico.descripcion) !== normalizarTextoBusqueda(titulo) && <p className="pdfc-nombre">{unico.descripcion || '-'}</p>}
+                          {unico.detalles && <p className="pdfc-detalle">{unico.detalles}</p>}
+                          {cuenta(unico) && <p className="pdfc-cuenta">{cuenta(unico)}</p>}
                         </div>
-                      </div>
-                      <div className="sm:col-span-2 border border-indigo-100 bg-indigo-50/30 rounded-2xl p-4">
-                        <p className="text-[10px] font-black text-indigo-700 uppercase tracking-wider">Producto</p>
-                        <p className="mt-2 text-xl font-black text-gray-900 leading-tight break-words">{pagina.items[0]?.descripcion || '-'}</p>
-                        {pagina.items[0]?.detalles && (
-                          <p className="mt-3 text-sm font-semibold text-gray-500 leading-relaxed whitespace-pre-wrap break-words">{pagina.items[0].detalles}</p>
-                        )}
-                        <p className="mt-3 text-xs font-black text-indigo-700 uppercase tracking-wider">
-                          Cantidad: {parseNumeroPresupuesto(pagina.items[0]?.cantidad) || 1} {abreviarUnidadPdf(obtenerUnidadItem(pagina.items[0]))}
-                        </p>
-                        {comboAImprimir.mostrarPrecioPorItem !== false && (
-                          <div className="mt-6 border-t border-indigo-100 pt-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-wider">Precio unitario</p>
-                            <p className="text-3xl font-black text-indigo-700 tracking-tight">{formatearDinero(parseNumeroPresupuesto(pagina.items[0]?.precio))}</p>
-                            <p className="text-[11px] font-black text-indigo-800 mt-1">Subtotal: {formatearDinero((parseNumeroPresupuesto(pagina.items[0]?.precio) || 0) * (parseNumeroPresupuesto(pagina.items[0]?.cantidad) || 1))}</p>
-                          </div>
-                        )}
+                        {marcaDe(unico) && <img src={marcaDe(unico)} alt="" className="pdfc-marca" />}
                       </div>
                     </div>
-                  </div>
-                ) : (
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="pdf-thead uppercase text-[10px] tracking-wider">
-                        <th className="text-left py-2 px-3 w-[25%]">Imagen</th>
-                        <th className="text-left py-2 px-3">Descripción</th>
-                        <th className="text-center py-2 px-3 w-[11%]">Cant.</th>
-                        {comboAImprimir.mostrarPrecioPorItem !== false && (
-                          <>
-                            <th className="text-right py-2 px-3 w-[18%]">Precio Unit.</th>
-                            <th className="text-right py-2 px-3 w-[18%]">Subtotal</th>
-                          </>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagina.items.map((item, index) => {
-                        const logoMarcaItem = comboAImprimir.mostrarLogoMarca !== false ? obtenerLogoMarcaItem(item) : '';
-                        const mostrarLogoMarcaEnImagen = Boolean(logoMarcaItem && (comboAImprimir.items || []).length > 1);
-                        const cantidadItem = parseNumeroPresupuesto(item.cantidad) || 1;
-                        const unidadAbreviadaItem = abreviarUnidadPdf(
-                          obtenerUnidadItem(item) ||
-                          item?.unidad ||
-                          item?.unidadMedida ||
-                          item?.unidad_abreviada ||
-                          'unid'
-                        );
-                        return (
-                          <tr key={`${item.id || index}-${pagina.pagina}`} className="border-b border-gray-200 print-no-break">
-                            <td className="py-2 px-3 align-top">
-                              <div className="relative w-20 h-20">
-                                <div className="w-20 h-20 border border-gray-200 rounded-xl bg-white overflow-hidden flex items-center justify-center">
-                                  {item.imagen ? (
-                                    <img src={item.imagen} alt={item.descripcion || 'Producto'} className="w-full h-full object-contain" />
-                                  ) : (
-                                    <div className="text-gray-300 flex items-center justify-center w-full h-full"><ImageIcon size={26} /></div>
-                                  )}
-                                </div>
-                                {mostrarLogoMarcaEnImagen && (
-                                  <div className="absolute top-1 left-1 w-7 h-7 flex items-center justify-center pointer-events-none">
-                                    <img src={logoMarcaItem} alt="Logo marca" className="w-full h-full object-contain" />
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 align-top">
-                              <p className="font-bold text-gray-900 text-sm leading-snug">{recortarTexto(item.descripcion || '-', 90)}</p>
-                              {item.detalles && (
-                                <p className="text-[11px] font-semibold text-gray-500 leading-snug mt-1">{recortarTexto(item.detalles, 100)}</p>
-                              )}
-                            </td>
-                            <td className="py-2 px-3 align-top text-center">
-                              <p className="text-sm font-black text-indigo-700">{cantidadItem}</p>
-                              <p className="mt-0.5 text-[9px] font-black text-gray-500 uppercase leading-none">{unidadAbreviadaItem}</p>
-                            </td>
-                            {comboAImprimir.mostrarPrecioPorItem !== false && (
-                              <>
-                                <td className="py-2 px-3 align-top text-right">
-                                  <p className="text-base font-black text-indigo-700">{formatearDinero(parseNumeroPresupuesto(item.precio))}</p>
-                                </td>
-                                <td className="py-2 px-3 align-top text-right">
-                                  <p className="text-base font-black text-indigo-800">{formatearDinero((parseNumeroPresupuesto(item.precio) || 0) * (parseNumeroPresupuesto(item.cantidad) || 1))}</p>
-                                </td>
-                              </>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
+                  ) : (
+                    <div className="pdfc-lista">{pagina.items.map((item, index) => (
+                      <div key={`${item.id || index}-${pagina.pagina}`} className="pdfc-fila print-no-break">
+                        {conFotos && <div className="pdfc-foto">{item.imagen && <img src={item.imagen} alt={item.descripcion || 'Producto'} />}</div>}
+                        <div className="pdfc-texto">
+                          <p className="pdfc-nombre">{item.descripcion || '-'}</p>
+                          {item.detalles && <p className="pdfc-detalle">{item.detalles}</p>}
+                          {cuenta(item) && <p className="pdfc-cuenta">{cuenta(item)}</p>}
+                        </div>
+                        {marcaDe(item) && <img src={marcaDe(item)} alt="" className="pdfc-marca" />}
+                        {conPrecios && <div className="pdfc-importe">{formatearDinero((parseNumeroPresupuesto(item.precio) || 0) * cantidadDe(item))}</div>}
+                      </div>
+                    ))}</div>
+                  )}
 
-                {!pagina.esFinal ? (
-                  <div className="mt-3 text-right">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Continúa en la siguiente página</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="mt-4 flex justify-end">
-                      <div className="w-full max-w-[340px] bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-right">
-                        <p className="text-[11px] font-black text-indigo-700 uppercase tracking-wider">Total Final del Combo</p>
-                        <p className="text-3xl font-black text-indigo-800 tracking-tight">{formatearDinero(parseNumeroPresupuesto(comboAImprimir.total))}</p>
-                      </div>
+                  {pagina.esFinal && (
+                    <div className="pdfc-cierre print-no-break">
+                      {notas && <div className="pdfc-notas"><h2>Aclaraciones</h2><p>{notas}</p></div>}
+                      <div className="pdfc-total"><span>{unico ? 'Precio' : 'Total del combo'}</span><strong>{formatearDinero(parseNumeroPresupuesto(comboAImprimir.total))}</strong></div>
                     </div>
-
-                    <div className="mt-4 border-t border-gray-300 pt-2 text-center">
-                      <p className="text-[10px] text-gray-400 mt-1">Emitido por: {usuarioActual.nombre}</p>
-                      {contactoNegocioPdf.length > 0 && (
-                        <p className="text-[10px] text-gray-400 mt-0.5">{contactoNegocioPdf.join(' • ')}</p>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
+                  )}
+                  <div className="pdfc-pie"><span>{pagina.esFinal ? `Atendido por ${textoSeguroTrim(usuarioActual?.nombre, 'nosotros')}` : 'Sigue en la página siguiente'}</span></div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -44656,7 +46233,7 @@ function obtenerCategoriaProducto(producto) {
         <Modal
           titulo={pedidoOrigenRecepcion ? 'Cargar compra desde pedido' : (compraDirectaActiva ? (pedidoCompraEditandoId ? 'Corregir compra' : 'Cargar compra directa') : (pedidoCompraEditandoId ? 'Editar pedido' : 'Nuevo pedido de compra'))}
           onClose={() => { setCompraDirectaActiva(false); setSelectorInventarioPedidoCompraAbierto(false); setLibroImportacionCompra(null); setAnticiposVincularCompra([]); setPedidoOrigenRecepcion(null); setGananciaNuevosMapaConfirmado(null); setVistaPreviaGananciaNuevos(null); setGananciaNuevosParaTodos(''); setCompraDirectaSinIva(false); setModalActivo(null); }}
-          customWidth="max-w-7xl"
+          customWidth={compraDirectaActiva ? 'max-w-[1480px]' : 'max-w-7xl'}
           modalVariant="sf-purchase-modal"
           footer={compraDirectaActiva ? null : (
             <PieVentanaSF>
@@ -44898,7 +46475,7 @@ function obtenerCategoriaProducto(producto) {
                     {compraDirectaActiva && <button type="button" onClick={agregarItemTemporalPedidoCompra} className="sf-purchase-action border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" title="Flete, seguro u otro cargo sin crear stock">
                       + Gasto
                     </button>}
-                    <button type="button" onClick={() => { setItemsPedidoCompra([]); setPedidoCompraIva21(''); setPedidoCompraIva105(''); setPedidoCompraIngresosBrutos(''); setPedidoCompraFlete(''); setPedidoCompraAjusteMonto(''); setGananciaNuevosMapaConfirmado(null); }} disabled={!itemsPedidoCompra.length} className="sf-purchase-action sf-purchase-action-clear">
+                    <button type="button" onClick={() => { setItemsPedidoCompra([]); setPedidoCompraIva21(''); setPedidoCompraIva105(''); setImpuestosCompra({}); setPedidoCompraFlete(''); setPedidoCompraAjusteMonto(''); setGananciaNuevosMapaConfirmado(null); }} disabled={!itemsPedidoCompra.length} className="sf-purchase-action sf-purchase-action-clear">
                       Limpiar
                     </button>
                   </div>
@@ -44914,7 +46491,7 @@ function obtenerCategoriaProducto(producto) {
                   // (minmax, decimales), así que se fija acá como valor plano.
                   // La referencia "Pedida" no es una columna aparte: se ve como
                   // tooltip y resaltado ámbar sobre "Recibida" cuando difiere.
-                  const colsGridTemplate = '64px minmax(170px,1.4fr) 92px 58px 108px 100px 58px 70px 140px 32px';
+                  const colsGridTemplate = '84px minmax(170px,1.4fr) 100px 66px 100px 116px 66px 96px 130px 32px';
                   return (
                   <div className="sf-purchase-items-scroll flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-slate-50/70" style={{ '--sf-pu-cols': colsGridTemplate }}>
                     <div className="sf-pu-thead hidden lg:grid sticky top-0 z-10 gap-1 items-center px-2 py-1.5 bg-slate-900 text-white text-[9px] font-black uppercase tracking-wider">
@@ -44983,10 +46560,11 @@ function obtenerCategoriaProducto(producto) {
                               </div>
                               <div>
                                 <label className="lg:hidden block text-[8px] font-black text-slate-500 uppercase tracking-wider mb-0.5">{pedidoOrigenRecepcion ? 'Recibida' : 'Cant.'}</label>
-                                <input
-                                  value={item.cantidad ?? ''}
-                                  inputMode="decimal"
-                                  onChange={(e) => actualizarCantidadPedidoCompra(item.id, e.target.value)}
+                                <NumeroPuntoVenta
+                                  valor={item.cantidad ?? ''}
+                                  unidad={item.unidad}
+                                  aria-label="Cantidad"
+                                  onCambio={(v) => actualizarCantidadPedidoCompra(item.id, v)}
                                   className={`w-full h-8 px-2 border rounded-lg text-center text-[11px] font-black outline-none focus:ring-2 focus:ring-emerald-500 ${tieneDiferenciaCantidad ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white'}`}
                                   title={tieneDiferenciaCantidad ? `Difiere de lo pedido (${formatearCantidad(cantidadPedidaRef)})` : undefined}
                                 />
@@ -45013,22 +46591,22 @@ function obtenerCategoriaProducto(producto) {
                               </div>
                               <div>
                                 <label className="lg:hidden block text-[8px] font-black text-slate-500 uppercase tracking-wider mb-0.5">Costo remito</label>
-                                <input
-                                  value={item.costoFacturaBruto ?? item.costoPesos ?? ''}
-                                  inputMode="decimal"
-                                  type="text"
-                                  onChange={(e) => actualizarCampoItemPedidoCompra(item.id, 'costoPesos', e.target.value.replace(',', '.'))}
+                                <NumeroPuntoVenta
+                                  valor={item.costoFacturaBruto ?? item.costoPesos ?? ''}
+                                  aria-label="Costo"
+                                  onCambio={(v) => actualizarCampoItemPedidoCompra(item.id, 'costoPesos', v)}
                                   className="w-full h-8 px-2 border border-slate-200 rounded-lg bg-white text-right text-[11px] font-bold outline-none focus:ring-2 focus:ring-emerald-500"
                                   placeholder="0.00"
                                 />
                               </div>
                               <div>
                                 <label className="lg:hidden block text-[8px] font-black text-slate-500 uppercase tracking-wider mb-0.5">Desc. %</label>
-                                <input
-                                  value={item.descuento ?? ''}
-                                  inputMode="decimal"
-                                  type="text"
-                                  onChange={(e) => actualizarCampoItemPedidoCompra(item.id, 'descuento', e.target.value.replace(',', '.'))}
+                                <NumeroPuntoVenta
+                                  valor={item.descuento ?? ''}
+                                  unidad="kg"
+                                  maximo={100}
+                                  aria-label="Descuento"
+                                  onCambio={(v) => actualizarCampoItemPedidoCompra(item.id, 'descuento', v)}
                                   className="w-full h-8 px-2 border border-slate-200 rounded-lg bg-white text-right text-[11px] font-bold outline-none focus:ring-2 focus:ring-emerald-500"
                                   placeholder="0"
                                 />
@@ -45036,7 +46614,7 @@ function obtenerCategoriaProducto(producto) {
                               <div>
                                 <label className="lg:hidden block text-[8px] font-black text-slate-500 uppercase tracking-wider mb-0.5">IVA</label>
                                 <SelectSF value={item.iva || ''} onChange={(e) => aplicarIvaItemPedidoCompra(item.id, e.target.value)} title={modoIvaCompra === 'mas_iva' ? 'El Costo es neto: el IVA elegido se suma en el subtotal.' : 'El Costo lleva el IVA incluido: el IVA elegido se resta para el costo neto del producto.'} className="w-full h-8 px-1 border border-slate-200 rounded-lg bg-white text-[10px] font-bold">
-                                  <option value="">No</option><option value="21">21%</option><option value="10.5">10,5%</option>
+                                  <option value="">No</option><option value="21">21%</option><option value="10.5">10,5%</option><option value="exento">Exento</option>
                                 </SelectSF>
                               </div>
                               <div className="h-8 bg-white border border-emerald-100 rounded-lg px-2 flex items-center justify-end overflow-hidden">
@@ -45054,27 +46632,39 @@ function obtenerCategoriaProducto(producto) {
                   );
                 })()}
               </div>
-              {compraDirectaActiva && (
-                <div className="shrink-0 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_260px_auto] gap-2 items-end rounded-xl border border-emerald-200 bg-emerald-50 p-2.5">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Monto total de la compra</p>
-                    <div className="mt-2 grid grid-cols-2 lg:grid-cols-4 gap-2">
-                      <label className="text-[9px] font-black uppercase tracking-wide text-emerald-800"><span className="flex items-center justify-between gap-1">IVA 21%{pedidoCompraIva21 !== '' && <button type="button" onClick={() => setPedidoCompraIva21('')} title="Volver al cálculo automático según los ítems" className="normal-case text-[9px] font-black text-amber-700 hover:underline">manual · auto ↺</button>}</span><input value={pedidoCompraIva21 === '' ? Number(calcularIvaAutomaticoPedidoCompra(itemsPedidoCompra, '21')).toFixed(2) : pedidoCompraIva21} inputMode="decimal" onChange={(e) => setPedidoCompraIva21(e.target.value)} title="Se calcula automáticamente con los ítems; si lo corregís a mano queda fijo hasta que toques «auto»." className={`mt-0.5 w-full rounded-md border bg-white px-2 py-1 text-[11px] font-bold text-right text-slate-700 ${pedidoCompraIva21 !== '' ? 'border-amber-300' : 'border-slate-200'}`} /></label>
-                      <label className="text-[9px] font-black uppercase tracking-wide text-emerald-800"><span className="flex items-center justify-between gap-1">IVA 10,5%{pedidoCompraIva105 !== '' && <button type="button" onClick={() => setPedidoCompraIva105('')} title="Volver al cálculo automático según los ítems" className="normal-case text-[9px] font-black text-amber-700 hover:underline">manual · auto ↺</button>}</span><input value={pedidoCompraIva105 === '' ? Number(calcularIvaAutomaticoPedidoCompra(itemsPedidoCompra, '10.5')).toFixed(2) : pedidoCompraIva105} inputMode="decimal" onChange={(e) => setPedidoCompraIva105(e.target.value)} title="Se calcula automáticamente con los ítems; si lo corregís a mano queda fijo hasta que toques «auto»." className={`mt-0.5 w-full rounded-md border bg-white px-2 py-1 text-[11px] font-bold text-right text-slate-700 ${pedidoCompraIva105 !== '' ? 'border-amber-300' : 'border-slate-200'}`} /></label>
-                      <label className="text-[9px] font-black uppercase tracking-wide text-emerald-800">Ingresos Brutos<input value={pedidoCompraIngresosBrutos} inputMode="decimal" onChange={(e) => setPedidoCompraIngresosBrutos(e.target.value)} placeholder="0,00" className="mt-0.5 w-full rounded-md border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold text-right text-slate-700" /></label>
-                      <label className="text-[9px] font-black uppercase tracking-wide text-emerald-800">Flete<input value={pedidoCompraFlete} inputMode="decimal" onChange={(e) => setPedidoCompraFlete(e.target.value)} placeholder="0,00" className="mt-0.5 w-full rounded-md border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold text-right text-slate-700" /></label>
+              {compraDirectaActiva && (() => {
+                const filas = construirFilasPedidoCompra(itemsPedidoCompra || []);
+                const neto = filas.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+                const exento = filas.reduce((acc, item) => (esIvaExento(item.iva) ? acc + Number(item.subtotal || 0) : acc), 0);
+                const iva = obtenerIvaCompraDirecta(itemsPedidoCompra, '21') + obtenerIvaCompraDirecta(itemsPedidoCompra, '10.5');
+                const impuestos = sumarImpuestosCompra(impuestosCompra);
+                const flete = Math.max(0, parseNumeroConSigno(pedidoCompraFlete));
+                const ajuste = parseNumeroConSigno(pedidoCompraAjusteMonto);
+                const campoIva = (nombre, tasa, manual, poner) => (
+                  <label className="sf-pc-campo"><span>{nombre}{manual !== '' && <button type="button" title="Volver al cálculo según los productos" onClick={(e) => { e.preventDefault(); poner(''); }}>Recalcular</button>}</span><NumeroPuntoVenta valor={manual === '' ? Number(calcularIvaAutomaticoPedidoCompra(itemsPedidoCompra, tasa)).toFixed(2) : manual} onCambio={poner} /></label>
+                );
+                return (
+                  <div className="sf-pc-pie">
+                    <div className="sf-pc-campos">
+                      {campoIva('IVA 21%', '21', pedidoCompraIva21, setPedidoCompraIva21)}
+                      {campoIva('IVA 10,5%', '10.5', pedidoCompraIva105, setPedidoCompraIva105)}
+                      <label className="sf-pc-campo" title="Suma de los productos marcados como exentos. Ya está dentro del subtotal."><span>Importe exento</span><input type="text" readOnly tabIndex={-1} value={textoNumeroVenta(exento, 2)} /></label>
+                      {IMPUESTOS_COMPRA.map(([campo, nombre]) => <label key={campo} className="sf-pc-campo"><span>{nombre}</span><NumeroPuntoVenta placeholder="0,00" valor={impuestosCompra[campo] ?? ''} onCambio={(v) => ponerImpuestoCompra(campo, v)} /></label>)}
+                      <label className="sf-pc-campo"><span>Flete</span><NumeroPuntoVenta placeholder="0,00" valor={pedidoCompraFlete} onCambio={setPedidoCompraFlete} /></label>
+                    </div>
+                    <div className="sf-pc-total">
+                      <dl>
+                        <div><dt>Subtotal sin IVA</dt><dd>{formatearDinero(neto)}</dd></div>
+                        <div><dt>IVA</dt><dd>{formatearDinero(iva)}</dd></div>
+                        <div><dt>Otros impuestos y flete</dt><dd>{formatearDinero(impuestos + flete)}</dd></div>
+                        {Math.abs(ajuste) > 0.009 && <div><dt>Ajuste</dt><dd>{formatearDinero(ajuste)}</dd></div>}
+                      </dl>
+                      <p><span>Total</span><strong>{formatearDinero(Math.max(0, neto + iva + impuestos + flete + ajuste))}</strong></p>
+                      <button type="button" className="sf-bud-new" onClick={() => guardarPedidoCompra()} disabled={!itemsPedidoCompra.length || guardandoPedidoCompra}>{guardandoPedidoCompra ? 'Guardando…' : (pedidoCompraEditandoId && !pedidoOrigenRecepcion ? 'Guardar cambios' : 'Registrar compra')}</button>
                     </div>
                   </div>
-                  <input
-                    value={formatearDinero(construirFilasPedidoCompra(itemsPedidoCompra || []).reduce((acc, item) => acc + Number(item.subtotal || 0), 0) + obtenerIvaCompraDirecta(itemsPedidoCompra, '21') + obtenerIvaCompraDirecta(itemsPedidoCompra, '10.5') + parseNumeroConSigno(pedidoCompraIngresosBrutos) + Math.max(0, parseNumeroConSigno(pedidoCompraFlete)) + parseNumeroConSigno(pedidoCompraAjusteMonto))}
-                    readOnly
-                    className="w-full h-10 min-h-10 px-3 py-0 rounded-lg border border-emerald-300 bg-white text-sm font-black text-right text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button type="button" onClick={() => guardarPedidoCompra()} disabled={!itemsPedidoCompra.length || guardandoPedidoCompra} className="w-full sm:w-auto sm:min-w-[140px] h-10 min-h-10 px-4 py-0 bg-slate-800 hover:bg-black disabled:bg-slate-300 text-white font-black rounded-lg text-[10px] uppercase tracking-wider">
-                    {guardandoPedidoCompra ? 'Guardando…' : (pedidoCompraEditandoId && !pedidoOrigenRecepcion ? 'Guardar cambios' : 'Registrar')}
-                  </button>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </Modal>
@@ -45465,7 +47055,7 @@ function obtenerCategoriaProducto(producto) {
               <div className="col-span-1">
                 <label className="block text-[10px] font-bold text-gray-500 mb-1 uppercase tracking-wider">IVA</label>
                 <SelectSF value={formProducto.iva} onChange={(e) => { const val = e.target.value; setFormProducto((prev) => recalcularFormularioProducto({ ...prev, iva: val }, campoPrecioProductoPreferido)); }} className="w-full px-2 py-2 bg-white border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-600 outline-none text-xs font-bold uppercase">
-                  <option value="sin_iva">Sin IVA</option><option value="10.5">10.5%</option><option value="21">21%</option>
+                  <option value="sin_iva">Sin IVA</option><option value="exento">Exento</option><option value="10.5">10,5%</option><option value="21">21%</option>
                 </SelectSF>
               </div>
               <div className="col-span-1">
@@ -46131,110 +47721,27 @@ function obtenerCategoriaProducto(producto) {
       )}
 
       {/* MODAL: OPCIONES DE PRESUPUESTO (AL HACER CLIC EN LA LISTA) */}
-      {modalActivo === 'opciones_presupuesto' && presupuestoSeleccionado && (
-        <Modal titulo="Opciones de Presupuesto" onClose={() => { setModalActivo(null); setPresupuestoSeleccionado(null); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); }} customWidth="max-w-sm">
-           <div className="text-center mb-6 bg-slate-50 border border-slate-100 rounded-2xl py-4 px-3">
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider mb-1">Cliente / Empresa</p>
-              <p className="text-lg font-black text-slate-900 leading-tight">{presupuestoSeleccionado.clienteNombre}</p>
-              <p className="text-2xl font-black text-teal-600 mt-1">{formatearDinero(presupuestoSeleccionado.total)}</p>
-           </div>
-
-           <div className="space-y-4">
-              <div>
-                <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider mb-2">Cambiar estado</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => cambiarEstadoPresupuesto(presupuestoSeleccionado.id, 'aprobado')} className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-black text-[11px] uppercase tracking-wider transition-colors"><CheckCircle size={14}/> Aprobado</button>
-                  <button onClick={() => cambiarEstadoPresupuesto(presupuestoSeleccionado.id, 'rechazado')} className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 font-black text-[11px] uppercase tracking-wider transition-colors"><XCircle size={14}/> Rechazado</button>
-                  <button onClick={() => cambiarEstadoPresupuesto(presupuestoSeleccionado.id, 'enviado')} className="col-span-2 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-black text-[11px] uppercase tracking-wider transition-colors">Marcar como enviado</button>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 space-y-1.5">
-                {esAdminActual && <button
-                  onClick={() => abrirAnalizadorCostosPresupuesto(presupuestoSeleccionado)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-slate-100 text-slate-600"><BarChart2 size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Analizar costos</span>
-                </button>}
-                <button
-                  onClick={() => abrirVentaDesdePresupuesto(presupuestoSeleccionado)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-teal-50 text-teal-600"><Wallet size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Convertir en venta</span>
-                </button>
-                <button
-                  onClick={() => abrirPedidoCompraDesdePresupuesto(presupuestoSeleccionado)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-teal-50 text-teal-600"><FileSpreadsheet size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Convertir en pedido</span>
-                </button>
-                <button
-                  onClick={() => abrirRemitoRDesdePresupuesto(presupuestoSeleccionado, false)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-amber-50 text-amber-600"><FileText size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Generar remito R</span>
-                </button>
-                <button
-                  onClick={() => ejecutarConCarga('Preparando la descarga…', () => descargarPedidosProveedorPresupuesto(presupuestoSeleccionado))}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-indigo-50 text-indigo-600"><Download size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Pedidos por proveedor</span>
-                </button>
-                <button
-                  onClick={() => enviarWhatsAppPresupuesto(presupuestoSeleccionado)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 transition-colors text-left"
-                >
-                  <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-emerald-50 text-emerald-600"><Send size={16}/></span>
-                  <span className="font-black text-[11px] uppercase tracking-wider text-slate-700">Enviar por WhatsApp</span>
-                </button>
-                <label className="w-full flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
-                  <input type="checkbox" checked={incluirImagenesPdf} onChange={(e) => setIncluirImagenesPdf(e.target.checked)} className="w-4 h-4 text-slate-700 rounded border-slate-300 focus:ring-slate-500" />
-                  <span className="text-[11px] font-black text-slate-600 uppercase tracking-wide">Incluir imágenes de productos en PDF</span>
-                </label>
-                {incluirImagenesPdf && (
-                  <label className="w-full flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
-                    <input type="checkbox" checked={incluirLogoMarcaPresupuestoPdf} onChange={(e) => setIncluirLogoMarcaPresupuestoPdf(e.target.checked)} className="w-4 h-4 text-amber-600 rounded border-amber-300 focus:ring-amber-500" />
-                    <span className="text-[11px] font-black text-amber-800 uppercase tracking-wide">Incluir logo de marca sobre la foto</span>
-                  </label>
-                )}
-                <label className="w-full flex items-center gap-2 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 cursor-pointer">
-                  <input type="checkbox" checked={soloPreciosPorItemPresupuestoPdf} onChange={(e) => setSoloPreciosPorItemPresupuestoPdf(e.target.checked)} className="w-4 h-4 text-teal-600 rounded border-teal-300 focus:ring-teal-500" />
-                  <span className="text-[11px] font-black text-teal-800 uppercase tracking-wide">Mostrar solo precios por item</span>
-                </label>
-                <button onClick={() => {
-                  setPresupuestoAImprimir({
-                    ...presupuestoSeleccionado,
-                    empresaNombre: textoSeguroTrim(presupuestoSeleccionado?.empresaNombre, textoSeguroTrim(configuracion?.nombre, NOMBRE_EMPRESA_FALLBACK)),
-                    empresaLogo: textoSeguroTrim(presupuestoSeleccionado?.empresaLogo, textoSeguroTrim(logoEmpresaRender, textoSeguroTrim(configuracion?.logo, ''))),
-                    soloPreciosPorItem: Boolean(soloPreciosPorItemPresupuestoPdf)
-                  });
-                  setModalActivo('imprimir_presupuesto');
-                }} className="w-full inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-slate-800 hover:bg-black text-white font-black text-[12px] uppercase tracking-wider transition-colors"><Printer size={16}/> Ver PDF / imprimir</button>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 flex gap-2">
-                <button onClick={() => {
-                  setFormPresupuesto({
-                    ...presupuestoSeleccionado,
-                    esNuevoCliente: false,
-                    busquedaCliente: presupuestoSeleccionado.clienteNombre || '',
-                    descuentoGeneral: presupuestoSeleccionado.descuentoGeneral ?? '',
-                    aplicaFleteCosto: Boolean(presupuestoSeleccionado.aplicaFleteCosto),
-                    fletePorcentaje: presupuestoSeleccionado.fletePorcentaje ?? '',
-                    items: (presupuestoSeleccionado.items || []).map((item) => ({ ...item, descuento: item?.descuento ?? 0 }))
-                  });
-                  setModalActivo('nuevo_presupuesto');
-                }} className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-black text-[11px] uppercase tracking-wider transition-colors"><Edit2 size={14}/> Editar</button>
-                <button onClick={() => eliminarPresupuesto(presupuestoSeleccionado.id)} className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 font-black text-[11px] uppercase tracking-wider transition-colors"><Trash2 size={14}/> Borrar</button>
-              </div>
-           </div>
-        </Modal>
-      )}
+      {modalActivo === 'opciones_presupuesto' && presupuestoSeleccionado && (() => {
+        const p = (presupuestos || []).find((x) => x.id === presupuestoSeleccionado.id) || presupuestoSeleccionado;
+        return (
+          <Modal titulo={`Presupuesto ${obtenerNumeroPresupuestoTexto(p)}`} onClose={() => { setModalActivo(null); setPresupuestoSeleccionado(null); }} customWidth="max-w-4xl" modalVariant="sf-sin-aviso">
+            <FichaPresupuesto
+              p={p}
+              estado={estadoRealPresupuesto(p)}
+              venta={ventaPorPresupuesto.get(p.id)}
+              resumen={calcularResumenPresupuesto(p.items || [], p.descuentoGeneral)}
+              ganancia={resumenGananciaPresupuestosMap[p.id]}
+              esAdmin={esAdminActual}
+              puedeVender={puedeVerVentas}
+              acciones={{
+                cambiarEstado: cambiarEstadoPresupuesto, duplicar: duplicarPresupuesto, remitoR: (x) => abrirRemitoRDesdePresupuesto(x, x?.estado === 'pendiente_entrega'), pedido: abrirPedidoCompraDesdePresupuesto,
+                pedidosProveedor: (x) => ejecutarConCarga('Preparando la descarga…', () => descargarPedidosProveedorPresupuesto(x)), costos: abrirAnalizadorCostosPresupuesto, eliminar: eliminarPresupuesto,
+                whatsapp: enviarWhatsAppPresupuesto, pdf: abrirPdfPresupuesto, editar: abrirEdicionPresupuesto, vender: (x) => abrirVentaDesdePresupuesto(x), verVenta: (mov) => abrirPreviewVentaDocumento(mov)
+              }}
+            />
+          </Modal>
+        );
+      })()}
 
       {modalActivo === 'analizador_costos_presupuesto' && analizadorCostosPresupuesto && (
         <Modal
@@ -46453,7 +47960,7 @@ function obtenerCategoriaProducto(producto) {
               </div>
               <div className="sf-bq-field sf-bq-disc">
                 <label>Descuento general (%)</label>
-                <input type="text" inputMode="decimal" value={formPresupuesto.descuentoGeneral || ''} onChange={(e) => setFormPresupuesto({ ...formPresupuesto, descuentoGeneral: e.target.value.replace(',', '.') })} placeholder="0" />
+                <NumeroPuntoVenta unidad="kg" maximo={100} valor={Number(formPresupuesto.descuentoGeneral) ? formPresupuesto.descuentoGeneral : ''} onCambio={(v) => setFormPresupuesto({ ...formPresupuesto, descuentoGeneral: v })} placeholder="0" />
                 <small>Descuento actual: -{formatearDinero(resumenPresupuestoActual.descuentoGeneralMonto)}</small>
               </div>
               {esAdminActual && (
@@ -46461,7 +47968,7 @@ function obtenerCategoriaProducto(producto) {
                   <label>Flete interno al costo (%)</label>
                   <div className="sf-bq-flete-row">
                     <label className="sf-bq-switch"><input type="checkbox" checked={Boolean(formPresupuesto.aplicaFleteCosto)} onChange={(e) => setFormPresupuesto({ ...formPresupuesto, aplicaFleteCosto: e.target.checked })} /><span>Aplicar</span></label>
-                    <input type="text" inputMode="decimal" disabled={!formPresupuesto.aplicaFleteCosto} value={formPresupuesto.fletePorcentaje || ''} onChange={(e) => setFormPresupuesto({ ...formPresupuesto, fletePorcentaje: e.target.value.replace(',', '.') })} placeholder="0" />
+                    <NumeroPuntoVenta unidad="kg" disabled={!formPresupuesto.aplicaFleteCosto} valor={Number(formPresupuesto.fletePorcentaje) ? formPresupuesto.fletePorcentaje : ''} onCambio={(v) => setFormPresupuesto({ ...formPresupuesto, fletePorcentaje: v })} placeholder="0" />
                   </div>
                   <small>Solo afecta tu costo y ganancia, no el precio del cliente.</small>
                 </div>
@@ -46527,12 +48034,12 @@ function obtenerCategoriaProducto(producto) {
                     <button type="button" className="sf-icon-btn sf-bq-c-stock" onClick={() => { setItemIndexParaStock(index); setItemIdPuntoVentaParaStock(''); setProductosStockSeleccionados([]); setBusquedaStockModal(''); setModalActivo('seleccionar_stock'); }} title="Buscar en stock"><Search size={15} /></button>
                     <input className="sf-bq-c-cod" type="text" placeholder="Cód." value={item.codigo} onChange={(e) => handleItemChange(index, 'codigo', e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); aplicarProductoInventarioEnItemPresupuesto(index, e.currentTarget.value); }} />
                     <input className="sf-bq-c-desc" type="text" required placeholder="Detalle del producto" value={item.descripcion} onChange={(e) => handleItemChange(index, 'descripcion', e.target.value)} />
-                    <input className="sf-bq-c-cant sf-r" type="text" inputMode="decimal" required value={item.cantidad} onChange={(e) => handleItemChange(index, 'cantidad', e.target.value.replace(',', '.'))} aria-label="Cantidad" />
+                    <NumeroPuntoVenta className="sf-bq-c-cant sf-r" required valor={item.cantidad} unidad={item.unidad} onCambio={(v) => handleItemChange(index, 'cantidad', v)} aria-label="Cantidad" />
                     <SelectSF className="sf-bq-c-uni" value={item.unidad} onChange={(e) => handleItemChange(index, 'unidad', e.target.value)} aria-label="Unidad">
                       <option value="unid">Unid.</option><option value="mts">Metros</option><option value="lts">Litros</option><option value="kg">Kilos</option><option value="cm">Cm</option>
                     </SelectSF>
-                    <input className="sf-bq-c-precio sf-r" type="text" inputMode="decimal" required value={item.precio} onChange={(e) => handleItemChange(index, 'precio', e.target.value.replace(',', '.'))} aria-label="Precio" />
-                    <input className="sf-bq-c-dto sf-r" type="text" inputMode="decimal" value={item.descuento ?? 0} onChange={(e) => handleItemChange(index, 'descuento', e.target.value.replace(',', '.'))} aria-label="Descuento %" />
+                    <NumeroPuntoVenta className="sf-bq-c-precio sf-r" required valor={item.precio} onCambio={(v) => handleItemChange(index, 'precio', v)} aria-label="Precio" />
+                    <NumeroPuntoVenta className="sf-bq-c-dto sf-r" unidad="kg" maximo={100} vacio="0" valor={item.descuento ?? 0} onCambio={(v) => handleItemChange(index, 'descuento', v === '' ? 0 : v)} aria-label="Descuento %" />
                     {esAdminActual && <span className={`sf-bq-c-mg ${margenLinea === null ? '' : (margenLinea < 0 ? 'is-neg' : 'is-pos')}`} title={margenLinea === null ? 'Sin costo cargado' : `Costo ${formatearDinero(costoLinea)}`}>{margenLinea === null ? '—' : `${margenLinea.toFixed(0)}%`}</span>}
                     <strong className="sf-bq-c-total">{formatearDinero(calcularTotalItemPresupuesto(item))}</strong>
                     <span className="sf-bq-c-act">
@@ -46573,134 +48080,7 @@ function obtenerCategoriaProducto(producto) {
       )}
 
       {/* Modal IMPRIMIR PRESUPUESTO (Ocupa toda la pantalla al imprimir) */}
-      {modalActivo === 'imprimir_presupuesto' && presupuestoAImprimir && (
-        <div className="print-modal-root fixed inset-0 bg-gray-100 z-50 overflow-y-auto flex justify-center py-10 print:p-0 print:bg-white custom-scrollbar">
-          
-          <div className="fixed top-4 right-4 flex gap-2 print:hidden z-50">
-            <button onClick={imprimirReporte} className="bg-orange-600 hover:bg-orange-700 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Printer size={20}/> Imprimir</button>
-            <button onClick={descargarPdfVistaImpresion} disabled={descargandoPdfVistaImpresion} className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-bold px-6 py-3 rounded-full shadow-lg flex items-center gap-2"><Download size={20}/>{descargandoPdfVistaImpresion ? 'Generando...' : 'Descargar PDF'}</button>
-            <button onClick={() => { const retorno = retornoPrevisualizadorPresupuesto; setModalActivo(retorno || null); setRetornoPrevisualizadorPresupuesto(''); setPresupuestoAImprimir(null); setIncluirImagenesPdf(false); setIncluirLogoMarcaPresupuestoPdf(true); setSoloPreciosPorItemPresupuestoPdf(false); }} className="bg-white text-gray-800 border border-gray-300 hover:bg-gray-100 p-3 rounded-full shadow-lg" title={retornoPrevisualizadorPresupuesto ? 'Volver al punto de venta' : 'Cerrar'}><X size={24}/></button>
-          </div>
-
-          <div className="print-modal-pages w-full max-w-[210mm] space-y-6 print:space-y-0">
-            {(paginasPresupuestoImpresion.length ? paginasPresupuestoImpresion : [{ items: [], esPrimera: true, esFinal: true, pagina: 1, totalPaginas: 1 }]).map((pagina) => (
-              <div key={`presupuesto-${pagina.pagina}`} className="print-a4-sheet box-border bg-white w-full max-w-[210mm] min-h-[297mm] shadow-2xl print:shadow-none p-6 sm:p-8 text-black font-sans relative">
-                {pagina.esPrimera && (
-                  <>
-                    <EncabezadoDocumentoPdf
-                      logo={obtenerLogoEmpresaPresupuesto(presupuestoAImprimir)}
-                      nombre={obtenerNombreEmpresaPresupuesto(presupuestoAImprimir)}
-                      contacto={contactoNegocioCabeceraPresupuesto}
-                      tipo="Presupuesto"
-                      numero={obtenerNumeroPresupuestoTexto(presupuestoAImprimir)}
-                      lineas={[`Fecha: ${formatearFecha(presupuestoAImprimir.fecha)}`, `Pág. ${pagina.pagina} de ${pagina.totalPaginas}`]}
-                    />
-
-                    <div className="bg-white border border-gray-300 p-3 rounded-lg mb-4">
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Presupuestado a nombre de:</p>
-                      <p className="text-lg font-black text-gray-900 uppercase">{presupuestoAImprimir.clienteNombre}</p>
-                      {presupuestoAImprimir.whatsapp && <p className="text-xs font-bold text-gray-600 mt-0.5">Tel/WhatsApp: {presupuestoAImprimir.whatsapp}</p>}
-                    </div>
-                  </>
-                )}
-
-                <table className={`w-full text-[12px] ${pagina.esFinal ? 'mb-4' : 'mb-2'} border-collapse table-fixed`}>
-                  <thead className="pdf-thead font-bold uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="py-1.5 px-1.5 text-left w-[9%]">Cód.</th>
-                      {incluirImagenesPdf && <th className="py-1.5 px-1.5 text-center w-[11%]">Imagen</th>}
-                      <th className={`py-1.5 px-1.5 text-left ${incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf ? 'w-[29%]' : ''}`}>Descripción del Producto/Servicio</th>
-                      {incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf && <th className="py-1.5 px-1.5 text-center w-[9%]">Marca</th>}
-                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-center w-[7%]">Cant.</th>}
-                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-center w-[7%]">Unid.</th>}
-                      <th className="py-1.5 px-1.5 text-right w-[11%]">Precio U.</th>
-                      {mostrarDescuentoItemEnPdf && <th className="py-1.5 px-1.5 text-center w-[6%]">Desc.%</th>}
-                      {!soloPreciosPorItemPresupuestoImpresion && <th className="py-1.5 px-1.5 text-right w-[12%]">Subtotal</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="border-b-2 border-gray-800">
-                    {pagina.items.map((item, i) => {
-                      const imagenItem = incluirImagenesPdf ? obtenerImagenItemPresupuesto(item) : '';
-                      const logoMarcaItem = incluirLogoMarcaPresupuestoPdf ? obtenerLogoMarcaItem(item) : '';
-                      return (
-                        <tr key={`${pagina.pagina}-${i}`} className="border-b border-gray-200 print-no-break">
-                          <td className="py-1.5 px-1.5 text-gray-500 text-[10px] align-top break-words">{item.codigo || '-'}</td>
-                          {incluirImagenesPdf && (
-                            <td className="py-1 px-1.5 align-top">
-                              <div className="w-16 h-16 border border-gray-300 rounded-lg bg-white overflow-hidden flex items-center justify-center mx-auto relative">
-                                {imagenItem ? (
-                                  <img src={imagenItem} alt={item.descripcion || 'Producto'} className="w-full h-full object-contain" />
-                                ) : (
-                                  <span className="text-[9px] font-bold text-gray-400 uppercase">Sin foto</span>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          <td className="py-1.5 px-1.5 font-bold text-[10px] whitespace-normal break-words align-top leading-tight">
-                            {item.descripcion}
-                          </td>
-                          {incluirImagenesPdf && incluirLogoMarcaPresupuestoPdf && (
-                            <td className="py-1 px-1.5 align-top text-center">
-                              <div className="w-8 h-8 mx-auto border border-gray-200 rounded bg-white overflow-hidden flex items-center justify-center">
-                                {logoMarcaItem ? (
-                                  <img src={logoMarcaItem} alt="Logo marca" className="w-full h-full object-contain p-0.5" />
-                                ) : (
-                                  <span className="text-[8px] text-gray-400">—</span>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-center font-bold text-[10px] align-top">{item.cantidad}</td>}
-                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-center text-[10px] uppercase align-top">{item.unidad}</td>}
-                          <td className="py-1.5 px-1.5 text-right text-[10px] align-top">{formatearDinero(item.precio)}</td>
-                          {mostrarDescuentoItemEnPdf && <td className="py-1.5 px-1.5 text-center font-bold text-[10px] align-top">{parseNumeroPresupuesto(item?.descuento) > 0 ? `${parseNumeroPresupuesto(item?.descuento)}%` : '-'}</td>}
-                          {!soloPreciosPorItemPresupuestoImpresion && <td className="py-1.5 px-1.5 text-right font-black text-[10px] align-top">{formatearDinero(calcularTotalItemPresupuesto(item))}</td>}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-
-                {!pagina.esFinal ? (
-                  <div className="mt-3 text-right">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Continúa en la siguiente página</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mt-4 print:block">
-                      <div className="w-full sm:w-1/2 sm:pr-6 print:w-full print:pr-0 print:mb-3">
-                        {presupuestoAImprimir.notas && (
-                          <div><p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Observaciones / Detalles:</p><p className="text-[10px] text-gray-700 whitespace-pre-wrap border-l-4 border-gray-200 pl-3">{presupuestoAImprimir.notas}</p></div>
-                        )}
-                      </div>
-                      {!soloPreciosPorItemPresupuestoImpresion && <div className="w-full sm:w-1/2 flex sm:justify-end print:w-full print:justify-start">
-                        <div className="bg-gray-100 p-4 rounded-xl border-2 border-gray-800 w-full max-w-[330px] text-right print-no-break">
-                          {resumenPresupuestoImpresion.descuentoItems > 0 && (
-                            <p className="text-[9px] font-bold text-gray-500 uppercase mb-1">Descuento por Ítems: -{formatearDinero(resumenPresupuestoImpresion.descuentoItems)}</p>
-                          )}
-                          {resumenPresupuestoImpresion.descuentoGeneralMonto > 0 && (
-                            <p className="text-[9px] font-bold text-gray-500 uppercase mb-1">Desc. General ({resumenPresupuestoImpresion.descuentoGeneralPct}%): -{formatearDinero(resumenPresupuestoImpresion.descuentoGeneralMonto)}</p>
-                          )}
-                          <p className="text-sm font-bold text-gray-600 uppercase tracking-widest mb-1">TOTAL PRESUPUESTO</p>
-                          <p className="text-3xl font-black text-gray-900 tracking-tight">{formatearDinero(resumenPresupuestoImpresion.total)}</p>
-                          <p className="text-[9px] font-bold text-gray-500 uppercase mt-1.5">{numeroALetras(resumenPresupuestoImpresion.total)}</p>
-                        </div>
-                      </div>}
-                    </div>
-
-                    <div className="mt-4 border-t border-gray-300 pt-3 text-center print-no-break">
-                      <p className="text-[10px] text-gray-400">Emitido por: {usuarioActual.nombre}</p>
-                      {pieEmpresaPresupuestoPdf && (
-                        <p className="text-[10px] text-gray-400 mt-0.5">{pieEmpresaPresupuestoPdf}</p>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {hojaPresupuesto}
 
       {(modalActivo === 'venta' || modalActivo === 'gasto' || modalActivo === 'ingreso_extra' || modalActivo === 'retiro_caja') && (
         <Modal titulo={modalActivo === 'venta' ? 'Registrar Venta (Ingreso)' : (modalActivo === 'gasto' ? 'Registrar Gasto (Egreso)' : (modalActivo === 'retiro_caja' ? 'Retiro de Efectivo (Solo afecta caja física)' : 'Otro Ingreso'))} onClose={() => setModalActivo(null)}>
@@ -47699,7 +49079,7 @@ function obtenerCategoriaProducto(producto) {
                       </label>
                     )}
                     <div className="sf-fac-lista">
-                      {remitos.length === 0 && <p className="sf-fac-vacio">No hay remitos para facturar.</p>}
+                      {remitos.length === 0 && <p className="sf-fac-vacio">{remitosYaFacturados.length ? 'Todos los remitos impagos ya están facturados.' : 'No hay remitos para facturar.'}</p>}
                       {remitos.map((mov) => {
                         const lineas = (lineasFacturablesPorRemito[mov.id] || []).filter((l) => l.cantidad > 0);
                         const parteElegida = totalRemito(mov.id);
@@ -47769,6 +49149,17 @@ function obtenerCategoriaProducto(producto) {
                           </div>
                         );
                       })}
+                      {remitosYaFacturados.filter((x) => (!facturacionCuentaCorriente.remitoUnicoId || x.id === facturacionCuentaCorriente.remitoUnicoId) && !remitos.some((r) => (r.id || r.mov?.id) === x.id)).map((x) => (
+                        <div key={`fac-ya-${x.id}`} className="sf-fac-rem is-facturado">
+                          <div className="sf-fac-fila">
+                            <Lock size={15} aria-hidden="true" />
+                            <div className="sf-fac-rem-dato"><strong>{x.nombre}</strong><span>{formatearFecha(x.fecha)} · {x.factura}</span></div>
+                            <em className="sf-fac-tag is-hecho">Facturado</em>
+                            <b>{formatearDinero(x.monto)}</b>
+                          </div>
+                        </div>
+                      ))}
+                      {remitosYaFacturados.length > 0 && <p className="sf-fac-nota is-pie">Los facturados se vuelven a habilitar solo si anulás su factura con una nota de crédito.</p>}
                     </div>
                   </section>
 
@@ -48278,21 +49669,8 @@ function obtenerCategoriaProducto(producto) {
       {modalActivo === 'punto_venta' && (
         <Modal
           titulo="Punto de Venta"
-          onClose={() => {
-            const siguienteNumero = obtenerSiguienteNumeroComprobanteVenta('remito_x');
-            setCierrePantallaClientePuntoVenta(null);
-            setPagoPendientePuntoVenta(null);
-            setModalActivo(null);
-            setItemIdPuntoVentaParaStock('');
-            setSelectorClientesPuntoVentaAbierto(false);
-            setBusquedaSelectorClientePuntoVenta('');
-            setMostrarSugerenciasClientePuntoVenta(false);
-            setFormPuntoVenta({
-              ...crearFormularioPuntoVentaVacio(),
-              numeroComprobante: siguienteNumero,
-              numeroComprobanteManual: false
-            });
-          }}
+          onClose={cerrarPuntoVenta}
+          modalVariant="sf-sin-aviso"
           customWidth="max-w-7xl"
           fullScreen
         >
@@ -48304,41 +49682,19 @@ function obtenerCategoriaProducto(producto) {
                 {formPuntoVenta.facturaModo === 'por_remito' ? `Se emitirán ${formPuntoVenta.facturaRemitoIds.length} facturas, una por remito. ` : ''}Factura sobre {formPuntoVenta.facturaRemitoIds.length} remito(s) impago(s). No suma a la cuenta corriente ni descuenta stock: la deuda ya está en los remitos. La forma de pago queda como referencia; el cobro (transferencia, cheque o tarjeta) se registra después con un recibo. Los ítems vienen de los remitos tildados.
               </div>
             )}
-            <div className="sf-pvw-bar shrink-0">
-              <div className="sf-pvw-display">
-                <span className="sf-pvw-display-ico"><Monitor size={15} /></span>
-                <div>
-                  <strong>Pantalla cliente</strong>
-                  <small>
-                    {pantallaClientePuntoVentaActiva
-                      ? `En vivo · ${itemsPantallaClientePuntoVenta.length} líneas · ${formatearDinero(totalCobroPuntoVentaVisible)}`
-                      : 'Lista para abrir en segundo monitor'}
-                  </small>
-                </div>
-              </div>
-              <div className="sf-rep-tabs">
-                <button type="button" onClick={() => cambiarModoPantallaClientePuntoVenta('carrito')} className={modoPantallaClientePuntoVenta === 'carrito' ? 'bg-white' : ''}>Carrito</button>
-                <button type="button" onClick={() => cambiarModoPantallaClientePuntoVenta('producto')} className={modoPantallaClientePuntoVenta === 'producto' ? 'bg-white' : ''}>Producto</button>
-                <button type="button" onClick={() => cambiarModoPantallaClientePuntoVenta('comparar')} className={modoPantallaClientePuntoVenta === 'comparar' ? 'bg-white' : ''}>Comparar</button>
-              </div>
-              <button type="button" className="sf-bud-btn" onClick={abrirPantallaClientePuntoVenta}><Monitor size={14} /> {pantallaClientePuntoVentaActiva ? 'Actualizar' : 'Abrir display'}</button>
-              {pantallaClientePuntoVentaActiva && <button type="button" className="sf-bud-btn" onClick={cerrarPantallaClientePuntoVenta}>Cerrar display</button>}
-            </div>
-
             <div ref={refCabeceraPuntoVentaEstable} className="sf-pvw-card sf-pvw-head shrink-0">
               <div className="sf-pvw-client">
                 <div className="sf-pvw-label">
                   <label>Cliente</label>
-                  <div className="sf-rep-tabs">
-                    <button type="button" onClick={volverBusquedaClientePuntoVenta} className={formPuntoVenta.modoCliente === 'existente' ? 'bg-white' : ''}>Existente</button>
-                    <button type="button" onClick={activarNuevoClientePuntoVenta} className={formPuntoVenta.modoCliente === 'nuevo' ? 'bg-white' : ''}>Nuevo</button>
-                  </div>
+                  {formPuntoVenta.modoCliente === 'existente'
+                    ? <button type="button" className="sf-pvw-cambio" onClick={activarNuevoClientePuntoVenta}><Plus size={13} /> Cliente nuevo</button>
+                    : <button type="button" className="sf-pvw-cambio" onClick={volverBusquedaClientePuntoVenta}><Search size={13} /> Buscar uno cargado</button>}
                 </div>
                 {formPuntoVenta.modoCliente === 'existente' ? (
                   <div className="sf-pvw-clientbox">
                     <input
                       type="text"
-                      placeholder="Escribí al menos 2 letras para buscar cliente"
+                      placeholder="Consumidor final. Escribí para buscar un cliente (F4)"
                       value={formPuntoVenta.busquedaCliente}
                       onFocus={() => setMostrarSugerenciasClientePuntoVenta(normalizarTextoBusqueda(formPuntoVenta.busquedaCliente || '').length >= 2)}
                       onChange={(e) => {
@@ -48348,6 +49704,7 @@ function obtenerCategoriaProducto(producto) {
                         setFormPuntoVenta((prev) => ({ ...prev, busquedaCliente: valor, clienteId: '', clienteNombre: '' }));
                       }}
                       onKeyDown={(e) => {
+                        if (e.key === 'Enter' && clientesSugeridosPuntoVenta.length && !formPuntoVenta.clienteId) { e.preventDefault(); seleccionarClientePuntoVenta(clientesSugeridosPuntoVenta[0]); irARenglonVacioPuntoVenta(); return; }
                         const digitos = String(formPuntoVenta.busquedaCliente || '').replace(/\D/g, '');
                         if (e.key === 'Enter' && (digitos.length === 11 || (digitos.length >= 7 && digitos.length <= 8)) && !clientesSugeridosPuntoVenta.length) {
                           e.preventDefault();
@@ -48479,7 +49836,7 @@ function obtenerCategoriaProducto(producto) {
               </div>
               <div className="sf-pvw-f">
                 <label>N° de comprobante</label>
-                <input type="text" value={formPuntoVenta.numeroComprobante} readOnly title="El número se asigna automáticamente al guardar la venta" />
+                <input type="text" value={!formPuntoVenta.idMovimiento && normalizarConfigArca(configuracion).activa && TIPOS_COMPROBANTE_ARCA.includes(formPuntoVenta.tipoComprobante) ? 'Lo asigna ARCA' : numeroVistaPuntoVenta} readOnly title="El número se toma al guardar la venta" />
               </div>
             </div>
 
@@ -48490,7 +49847,7 @@ function obtenerCategoriaProducto(producto) {
                   {[
                     ['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['tarjeta_credito', 'Tarjeta'], ['cuenta_corriente', 'Cuenta corriente'], ['cheque', 'Cheque']
                   ].map(([metodo, etiqueta]) => (
-                    <button key={`pv-pago-${metodo}`} type="button" onClick={() => seleccionarMetodoPagoPuntoVenta(metodo)} className={normalizarMetodoPago(formPuntoVenta.metodoPago) === metodo ? 'is-active' : ''}>{etiqueta}</button>
+                    <button key={`pv-pago-${metodo}`} type="button" onClick={() => seleccionarMetodoPagoPuntoVenta(metodo)} className={normalizarMetodoPago(formPuntoVenta.metodoPago) === metodo || (metodo === 'tarjeta_credito' && esTarjetaPuntoVenta) ? 'is-active' : ''}>{etiqueta}</button>
                   ))}
                 </div>
                 {normalizarConfigArca(configuracion).activa && (
@@ -48517,12 +49874,12 @@ function obtenerCategoriaProducto(producto) {
                       : 'Al guardar se confirma efectivo y cambio.'}
                   </span>
                 )}
-                {esTarjetaPuntoVenta && (
+                {esTarjetaPuntoVenta && !formPuntoVenta.devolucionOrigenId && (
                   <button type="button" className={`sf-chq-hint ${(planTarjetaPuntoVenta || textoSeguroTrim(formPuntoVenta.tarjetaManual, '')) ? 'is-ok' : 'is-pending'}`} onClick={() => setTarjetaVentaAbierta(true)} style={{ marginLeft: 'auto' }}>
-                    {textoSeguroTrim(formPuntoVenta.tarjetaManual, '')
-                      ? `${formPuntoVenta.tarjetaManual} · 1 pago · sin recargo · Editar`
-                      : planTarjetaPuntoVenta
-                        ? `${planTarjetaPuntoVenta.tarjeta} · ${planTarjetaPuntoVenta.plan}${mostrarResumenTarjetaPuntoVenta ? ` · ${financiacionTarjetaPuntoVenta.cuotas} x ${formatearDinero(financiacionTarjetaPuntoVenta.cuota)} · total ${formatearDinero(financiacionTarjetaPuntoVenta.totalPosnet)}` : ''} · Editar`
+                    {planTarjetaPuntoVenta
+                      ? `${planTarjetaPuntoVenta.tarjeta} · ${planTarjetaPuntoVenta.plan}${mostrarResumenTarjetaPuntoVenta && financiacionTarjetaPuntoVenta.cuotas > 1 ? ` de ${formatearDinero(financiacionTarjetaPuntoVenta.cuota)}` : ''} · Cambiar`
+                      : textoSeguroTrim(formPuntoVenta.tarjetaManual, '')
+                        ? `${formPuntoVenta.tarjetaManual} · 1 pago · Cambiar`
                         : 'Elegir tarjeta y plan'}
                   </button>
                 )}
@@ -48545,10 +49902,15 @@ function obtenerCategoriaProducto(producto) {
                   <h3>{formPuntoVenta.devolucionOrigenId ? 'Ítems a devolver' : 'Ítems de la venta'}</h3>
                   {formPuntoVenta.devolucionOrigenId && <small>Indicá únicamente las cantidades devueltas · origen N° {formPuntoVenta.devolucionOrigenNumero || '-'}</small>}
                 </div>
-                <span className="sf-pvw-count">{(formPuntoVenta.items || []).length}</span>
+                <span className="sf-pvw-count">{(formPuntoVenta.items || []).filter((item) => !renglonVacioPuntoVenta(item)).length}</span>
                 <div className="sf-pvw-itemactions">
+                  <MenuFilaSF texto={pantallaClientePuntoVentaActiva ? 'Pantalla cliente en vivo' : 'Pantalla cliente'} icono={Monitor}>
+                    <button type="button" role="menuitem" onClick={abrirPantallaClientePuntoVenta}><Monitor size={16} /> {pantallaClientePuntoVentaActiva ? 'Actualizar la pantalla' : 'Abrir en el segundo monitor'}</button>
+                    {[['carrito', 'Mostrar el carrito'], ['producto', 'Mostrar un producto'], ['comparar', 'Comparar productos']].map(([modo, texto]) => <button key={modo} type="button" role="menuitem" aria-current={modoPantallaClientePuntoVenta === modo} onClick={() => cambiarModoPantallaClientePuntoVenta(modo)}><span className="sf-w-menu-ico" aria-hidden="true">{modoPantallaClientePuntoVenta === modo && <CheckCircle size={16} />}</span> {texto}</button>)}
+                    {pantallaClientePuntoVentaActiva && <button type="button" role="menuitem" onClick={cerrarPantallaClientePuntoVenta}><X size={16} /> Cerrar la pantalla</button>}
+                  </MenuFilaSF>
                   <button type="button" className={`sf-bud-btn sf-pvw-catbtn ${panelProductosPuntoVentaAbierto ? 'is-on' : ''}`} aria-pressed={panelProductosPuntoVentaAbierto} onClick={() => setPanelProductosPuntoVentaAbierto((v) => !v)} title="Mostrar u ocultar el catálogo lateral"><Package size={15} /><span>Catálogo</span></button>
-                  <button type="button" disabled={Boolean(formPuntoVenta.devolucionOrigenId)} onClick={abrirSelectorProductoPuntoVenta} className="sf-bud-new" aria-label="Agregar ítem desde inventario"><Plus size={15} /> Ítem</button>
+                  <button type="button" disabled={Boolean(formPuntoVenta.devolucionOrigenId)} onClick={abrirSelectorProductoPuntoVenta} className="sf-bud-btn" title="Buscar en el inventario (F2)" aria-label="Agregar ítem desde inventario"><Plus size={15} /> Ítem</button>
                   <button type="button" disabled={Boolean(formPuntoVenta.devolucionOrigenId)} onClick={() => setModalItemServicioPuntoVentaAbierto(true)} className="sf-bud-btn" aria-label="Agregar servicio"><Plus size={15} /> Servicio</button>
                   <button type="button" disabled={Boolean(formPuntoVenta.devolucionOrigenId)} onClick={agregarItemManualPuntoVenta} className="sf-bud-btn" aria-label="Agregar ítem manual"><Plus size={15} /> Ítem manual</button>
                 </div>
@@ -48579,8 +49941,11 @@ function obtenerCategoriaProducto(producto) {
                       const descuento = Math.min(100, Math.max(0, parseNumeroBasico(item?.descuento) || 0));
                       const subtotalBase = Math.max(0, (cantidad * precio) - ((cantidad * precio) * descuento / 100));
                       const subtotal = desglosarIvaIncluidoVenta(subtotalBase, item?.iva).neto;
+                      const codigoSinProducto = Boolean(textoSeguroTrim(item?.codigo, '') && !item?.productoId && !textoSeguroTrim(item?.descripcion, ''));
+                      const stockItem = item?.productoId ? stockPuntoVenta.get(item.productoId) : null;
+                      const alSeguir = (e) => { if (e.key === 'Enter' && !formPuntoVenta.devolucionOrigenId) { e.preventDefault(); irARenglonVacioPuntoVenta(); } };
                       return (
-                        <tr key={item.id}>
+                        <tr key={item.id} data-vacio={renglonVacioPuntoVenta(item) ? '' : undefined} className={codigoSinProducto ? 'is-error' : ''}>
                           <td className="sf-c-cod">
                             <div className="sf-pvw-codcell">
                               <button
@@ -48588,49 +49953,53 @@ function obtenerCategoriaProducto(producto) {
                                 className="sf-icon-btn"
                                 disabled={esItemDevolucionVinculada}
                                 onClick={() => {
+                                  if (item.esItemServicio) { setServicioEnEdicion(item); setModalItemServicioPuntoVentaAbierto(true); return; }
                                   setItemIdPuntoVentaParaStock(item.id);
                                   setItemIndexParaStock(null);
                                   setProductosStockSeleccionados([]);
                                   setBusquedaStockModal('');
                                   setModalActivo('seleccionar_stock');
                                 }}
-                                title="Buscar en inventario"
-                              ><Search size={14} /></button>
+                                title={item.esItemServicio ? 'Editar el servicio' : 'Buscar en inventario'}
+                              >{item.esItemServicio ? <Pencil size={14} /> : <Search size={14} />}</button>
                               <input
                                 type="text"
                                 value={item.codigo || ''}
-                                readOnly={esItemDevolucionVinculada}
+                                readOnly={esItemDevolucionVinculada || Boolean(item.esItemServicio)}
                                 onChange={(e) => actualizarCodigoItemPuntoVenta(item.id, e.target.value)}
-                                onBlur={(e) => aplicarProductoInventarioPorCodigoExactoEnItemPuntoVenta(item.id, e.target.value)}
+                                onBlur={(e) => { if (!item.esItemServicio) resolverCodigoItemPuntoVenta(item.id, e.target.value); }}
                                 onKeyDown={(e) => {
                                   if (e.key !== 'Enter') return;
                                   e.preventDefault();
-                                  aplicarProductoInventarioPorCodigoExactoEnItemPuntoVenta(item.id, e.currentTarget.value);
+                                  resolverCodigoItemPuntoVenta(item.id, e.currentTarget.value, { seguir: true });
                                 }}
                                 placeholder="Código"
                               />
                             </div>
                           </td>
                           <td>
+                            <div className="sf-pvw-det">
                             <input
                               type="text"
                               autoComplete="off"
-                              required
+                              onKeyDown={alSeguir}
                               value={item.descripcion}
                               readOnly={esItemDevolucionVinculada}
                               onChange={(e) => actualizarItemPuntoVenta(item.id, 'descripcion', e.target.value)}
                               className="sf-pvw-desc"
-                              placeholder="Producto / Servicio"
+                              placeholder={codigoSinProducto ? 'Ese código no está en el inventario' : 'Producto / Servicio'}
                             />
+                            {stockItem && <small className={`sf-pvw-st ${stockItem.falta > 0 ? 'is-falta' : ''}`} title={stockItem.falta > 0 ? `Faltan ${formatearCantidad(stockItem.falta)}. Se puede vender igual.` : 'Stock disponible'}>Stock {formatearCantidad(stockItem.disponible)}</small>}
+                            </div>
                           </td>
                           <td className="sf-c-cant">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              required
-                              value={item.cantidad}
-                              max={esItemDevolucionVinculada ? item.cantidadMaximaDevolucion : undefined}
-                              onChange={(e) => actualizarItemPuntoVenta(item.id, 'cantidad', e.target.value)}
+                            <NumeroPuntoVenta
+                              valor={item.cantidad}
+                              unidad={item.unidad}
+                              maximo={esItemDevolucionVinculada ? Number(item.cantidadMaximaDevolucion) || null : null}
+                              onCambio={(valor) => actualizarItemPuntoVenta(item.id, 'cantidad', valor)}
+                              onKeyDown={alSeguir}
+                              aria-label="Cantidad"
                               className="sf-r"
                             />
                           </td>
@@ -48649,18 +50018,21 @@ function obtenerCategoriaProducto(producto) {
                               iva={item.iva}
                               readOnly={esItemDevolucionVinculada}
                               onChange={(precio) => actualizarItemPuntoVenta(item.id, 'precio', precio)}
+                              onKeyDown={alSeguir}
                             />
                           </td>
-                          <td className="sf-c-iva"><SelectSF value={item.iva || 'sin_iva'} disabled={esItemDevolucionVinculada} onChange={(e) => actualizarItemPuntoVenta(item.id, 'iva', e.target.value)}><option value="sin_iva">Sin IVA</option><option value="10.5">10,5%</option><option value="21">21%</option></SelectSF></td>
+                          <td className="sf-c-iva"><SelectSF value={item.iva || 'sin_iva'} disabled={esItemDevolucionVinculada} onChange={(e) => actualizarItemPuntoVenta(item.id, 'iva', e.target.value)}><option value="sin_iva">Sin IVA</option><option value="exento">Exento</option><option value="10.5">10,5%</option><option value="21">21%</option></SelectSF></td>
                           <td className="sf-c-dto">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={item.descuento ?? '0'}
+                            <NumeroPuntoVenta
+                              valor={item.descuento}
+                              unidad="kg"
+                              maximo={100}
+                              vacio="0"
                               readOnly={esItemDevolucionVinculada}
-                              onChange={(e) => actualizarItemPuntoVenta(item.id, 'descuento', e.target.value)}
+                              onCambio={(valor) => actualizarItemPuntoVenta(item.id, 'descuento', valor)}
+                              onKeyDown={alSeguir}
+                              aria-label="Descuento en porcentaje"
                               className="sf-r"
-                              placeholder="0"
                             />
                           </td>
                           <td className="sf-c-sub sf-r"><strong>{formatearDinero(subtotal)}</strong></td>
@@ -48723,13 +50095,13 @@ function obtenerCategoriaProducto(producto) {
               </label>
               <div className="sf-pvw-card sf-pvw-total">
                 <div className="sf-pvw-lines">
+                  {!formPuntoVenta.devolucionOrigenId && !(formPuntoVenta.facturaRemitoIds || []).length && <label className="sf-pvw-dg"><span>Descuento general %</span><NumeroPuntoVenta valor={formPuntoVenta.descuentoGeneral} unidad="kg" maximo={100} placeholder="0" onCambio={(valor) => setFormPuntoVenta((prev) => ({ ...prev, descuentoGeneral: valor }))} className="sf-r" /></label>}
                   <div><span>Subtotal sin IVA</span><strong>{formatearDinero(desgloseFormularioPuntoVenta.neto)}</strong></div>
-                  {desgloseFormularioPuntoVenta.iva105 > 0.004 && <div><span>IVA 10,5% incluido</span><strong>{formatearDinero(desgloseFormularioPuntoVenta.iva105)}</strong></div>}
-                  {desgloseFormularioPuntoVenta.iva21 > 0.004 && <div><span>IVA 21% incluido</span><strong>{formatearDinero(desgloseFormularioPuntoVenta.iva21)}</strong></div>}
+                  <div title={desgloseFormularioPuntoVenta.iva21 > 0.004 && desgloseFormularioPuntoVenta.iva105 > 0.004 ? `IVA 21%: ${formatearDinero(desgloseFormularioPuntoVenta.iva21)} · IVA 10,5%: ${formatearDinero(desgloseFormularioPuntoVenta.iva105)}` : undefined}><span>{desgloseFormularioPuntoVenta.iva21 > 0.004 && desgloseFormularioPuntoVenta.iva105 > 0.004 ? 'IVA 21% y 10,5%' : desgloseFormularioPuntoVenta.iva21 > 0.004 ? 'IVA 21% incluido' : desgloseFormularioPuntoVenta.iva105 > 0.004 ? 'IVA 10,5% incluido' : 'IVA incluido'}</span><strong>{formatearDinero(desgloseFormularioPuntoVenta.iva21 + desgloseFormularioPuntoVenta.iva105)}</strong></div>
                 </div>
                 <div className="sf-pvw-grand">
-                  <span>{mostrarResumenTarjetaPuntoVenta ? 'Cobrar POSNET' : 'Total'}</span>
-                  <strong style={{ fontSize: `${Math.min(totalFormularioPuntoVentaFontSizeRem, 2.2)}rem` }}>{formatearDinero(totalCobroPuntoVentaVisible)}</strong>
+                  <span>{!mostrarResumenTarjetaPuntoVenta || formPuntoVenta.devolucionOrigenId ? 'Total' : financiacionTarjetaPuntoVenta.recargo > 0.009 ? `Posnet, con recargo de ${formatearDinero(financiacionTarjetaPuntoVenta.recargo)}` : 'Cobrar en el posnet'}</span>
+                  <strong className={formatearDinero(totalCobroPuntoVentaVisible).length > 17 ? 'is-largo' : ''}>{formatearDinero(totalCobroPuntoVentaVisible)}</strong>
                 </div>
               </div>
             </div>
@@ -48738,36 +50110,18 @@ function obtenerCategoriaProducto(producto) {
               <button
                 type="button"
                 onClick={abrirAsignacionVendedorPuntoVenta}
-                className="sf-bud-new sf-pvw-seller"
+                className="sf-bud-btn sf-pvw-seller"
                 title={formPuntoVenta.vendedorId ? `${textoSeguroTrim(formPuntoVenta.vendedorNombre, 'Vendedor')} · ${formatearCantidad(formPuntoVenta.comisionPorcentaje)}%` : 'Asignar vendedor'}
                 aria-label="Asignar vendedor"
               >
                 <UserCog size={15} /><span className="sf-pvw-seller-txt">{formPuntoVenta.vendedorId ? `${textoSeguroTrim(formPuntoVenta.vendedorNombre, 'Vendedor')} · ${formatearCantidad(formPuntoVenta.comisionPorcentaje)}%` : 'Asignar vendedor'}</span>
               </button>
               <span className="sf-pvw-spacer" />
-              <button
-                type="button"
-                onClick={() => {
-                  const siguienteNumero = obtenerSiguienteNumeroComprobanteVenta('remito_x');
-                  setCierrePantallaClientePuntoVenta(null);
-                  setPagoPendientePuntoVenta(null);
-                  setModalActivo(null);
-                  setItemIdPuntoVentaParaStock('');
-                  setSelectorClientesPuntoVentaAbierto(false);
-                  setBusquedaSelectorClientePuntoVenta('');
-                  setMostrarSugerenciasClientePuntoVenta(false);
-                  setFormPuntoVenta({
-                    ...crearFormularioPuntoVentaVacio(),
-                    numeroComprobante: siguienteNumero,
-                    numeroComprobanteManual: false
-                  });
-                }}
-                className="sf-bud-btn"
-              >
+              <button type="button" onClick={cerrarPuntoVenta} className="sf-bud-btn">
                 Cancelar
               </button>
               <button type="button" onClick={generarPresupuestoDesdePuntoVenta} className="sf-bud-btn" title="Guarda el presupuesto y abre la previsualización con imágenes">Presupuesto</button>
-              <button type="button" onClick={() => guardarPuntoVenta(null)} className="sf-bud-new sf-pvw-save">Guardar venta</button>
+              <button type="button" onClick={() => guardarPuntoVenta(null)} className="sf-bud-new sf-pvw-save" title="Guardar (F9)">Guardar venta</button>
             </div>
             </div>
             {panelProductosPuntoVentaAbierto && (
@@ -48991,91 +50345,19 @@ function obtenerCategoriaProducto(producto) {
         </Modal>
       )}
 
-      {modalActivo === 'punto_venta' && tarjetaVentaAbierta && esTarjetaPuntoVenta && (
-        <Modal titulo="Pago con tarjeta" onClose={() => { setTarjetaVentaAbierta(false); setSelectorTarjetaPuntoVentaAbierto(''); }} customWidth="max-w-3xl" extraClases="z-[75]">
-          <div className="space-y-3" style={{ minHeight: 260 }}>
-            <div className="rounded-lg border border-indigo-200 bg-indigo-50/80 px-3 py-2">
-	                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-		                        <div className="relative min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">{tipoTarjetaPuntoVenta === 'debito' ? 'Tarjeta débito' : 'Tarjeta crédito'}</label>
-		                          <button type="button" onClick={() => setSelectorTarjetaPuntoVentaAbierto((actual) => actual === 'tarjeta' ? '' : 'tarjeta')} className="w-full h-9 px-2 bg-white border border-indigo-200 rounded-md text-[10px] font-black text-slate-900 outline-none focus:ring-1 focus:ring-indigo-500 flex items-center justify-between gap-2">
-		                            <span className="truncate">{planTarjetaPuntoVenta?.tarjeta || 'Seleccionar'}</span>
-		                            <span className="text-indigo-700">⌄</span>
-		                          </button>
-		                          {selectorTarjetaPuntoVentaAbierto === 'tarjeta' && (
-		                            <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-44 overflow-y-auto rounded-lg border border-indigo-100 bg-white p-1 shadow-xl">
-		                              {tarjetasDisponiblesPuntoVenta.length ? tarjetasDisponiblesPuntoVenta.map((tarjeta) => (
-		                                <button key={`pv-card-menu-${tarjeta.clave}`} type="button" onClick={() => { const primerPlan = planesTarjetaActivos.find((plan) => normalizarTextoBusqueda(plan?.tarjeta || '') === tarjeta.clave); setFormPuntoVenta((prev) => ({ ...prev, tarjetaPlanId: primerPlan?.id || '', tarjetaManual: '' })); setSelectorTarjetaPuntoVentaAbierto(''); refrescarPantallaClientePuntoVentaPronto(); }} className={`w-full rounded-md px-2 py-1.5 text-left text-[10px] font-black transition-colors ${tarjeta.clave === tarjetaSeleccionadaPuntoVenta ? 'bg-indigo-600 text-white' : 'text-slate-800 hover:bg-indigo-50'}`}>
-		                                  {tarjeta.nombre}
-		                                </button>
-		                              )) : (
-		                                <div className="px-2 py-2 text-[10px] font-bold text-slate-500">Sin tarjetas cargadas</div>
-		                              )}
-		                            </div>
-		                          )}
-		                        </div>
-		                        <div className="relative min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">Plan e interés</label>
-		                          <button type="button" onClick={() => setSelectorTarjetaPuntoVentaAbierto((actual) => actual === 'plan' ? '' : 'plan')} className={`w-full h-9 px-2 border rounded-md text-[10px] font-black outline-none focus:ring-1 flex items-center justify-between gap-2 ${esPlanTarjetaPromoVigente(planTarjetaPuntoVenta) ? 'bg-emerald-50 border-emerald-200 text-emerald-800 focus:ring-emerald-500' : 'bg-white border-indigo-200 text-slate-900 focus:ring-indigo-500'}`}>
-		                            <span className="truncate">{planTarjetaPuntoVenta ? `${planTarjetaPuntoVenta.plan} · ${formatearCantidad(calcularFinanciacionTarjeta(100000, planTarjetaPuntoVenta).porcentajeRecuperacion)}%` : 'Seleccionar plan'}</span>
-		                            {esPlanTarjetaPromoVigente(planTarjetaPuntoVenta) && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] text-white">Vigente</span>}
-		                            <span className="text-indigo-700">⌄</span>
-		                          </button>
-		                          {selectorTarjetaPuntoVentaAbierto === 'plan' && (
-		                            <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-44 overflow-y-auto rounded-lg border border-indigo-100 bg-white p-1 shadow-xl">
-		                              {planesTarjetaPorTarjetaPuntoVenta.length ? planesTarjetaPorTarjetaPuntoVenta.map((plan) => {
-		                                const simulacionPlan = calcularFinanciacionTarjeta(100000, plan);
-		                                const promoVigentePlan = esPlanTarjetaPromoVigente(plan);
-		                                return (
-		                                  <button key={`pv-plan-menu-${plan.id}`} type="button" onClick={() => { setFormPuntoVenta((prev) => ({ ...prev, tarjetaPlanId: plan.id, tarjetaManual: '' })); setSelectorTarjetaPuntoVentaAbierto(''); refrescarPantallaClientePuntoVentaPronto(); }} className={`w-full rounded-md px-2 py-1.5 text-left text-[10px] font-black transition-colors ${formPuntoVenta.tarjetaPlanId === plan.id ? (promoVigentePlan ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white') : (promoVigentePlan ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'text-slate-800 hover:bg-indigo-50')}`}>
-		                                    <span className="inline-flex w-full items-center justify-between gap-2"><span>{plan.plan} · {formatearCantidad(simulacionPlan.porcentajeRecuperacion)}%</span>{promoVigentePlan && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] text-white">Vigente</span>}</span>
-		                                  </button>
-		                                );
-		                              }) : (
-		                                <div className="px-2 py-2 text-[10px] font-bold text-slate-500">Sin planes para esta tarjeta</div>
-		                              )}
-		                            </div>
-		                          )}
-		                        </div>
-		                        <div className="min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">Cuotas</label>
-		                          <div className="h-9 rounded-md border border-indigo-100 bg-white px-2 flex items-center min-w-0">
-		                            <strong className="text-[11px] leading-none text-slate-900 whitespace-nowrap tabular-nums">{planTarjetaPuntoVenta ? planTarjetaPuntoVenta.cuotas : '-'}</strong>
-		                          </div>
-		                        </div>
-		                        <div className="min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">Original</label>
-		                          <div className="h-9 rounded-md border border-indigo-100 bg-white px-2 flex items-center min-w-0">
-		                            <strong className="text-[11px] leading-none text-slate-800 whitespace-nowrap tabular-nums">{formatearDinero(totalFormularioPuntoVenta)}</strong>
-		                          </div>
-		                        </div>
-		                        <div className="min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">Con tarjeta</label>
-		                          <div className="h-9 rounded-md border border-indigo-100 bg-white px-2 flex items-center min-w-0">
-		                            <strong className="text-[11px] leading-none text-indigo-800 whitespace-nowrap tabular-nums">{mostrarResumenTarjetaPuntoVenta ? formatearDinero(financiacionTarjetaPuntoVenta.totalPosnet) : '-'}</strong>
-		                          </div>
-		                        </div>
-		                        <div className="min-w-0">
-		                          <label className="block text-[8px] font-black text-indigo-700 uppercase tracking-wider mb-0.5 whitespace-nowrap">Valor cuota</label>
-		                          <div className="h-9 rounded-md border border-indigo-100 bg-white px-2 flex items-center min-w-0">
-		                            <strong className="text-[11px] leading-none text-slate-900 whitespace-nowrap tabular-nums">{mostrarResumenTarjetaPuntoVenta ? `${financiacionTarjetaPuntoVenta.cuotas} x ${formatearDinero(financiacionTarjetaPuntoVenta.cuota)}` : '-'}</strong>
-		                          </div>
-		                        </div>
-	                      </div>
-	                      <div className="mt-2 flex items-center gap-2">
-	                        <label className="text-[8px] font-black text-indigo-700 uppercase tracking-wider whitespace-nowrap">O escribí la tarjeta</label>
-	                        <input
-	                          type="text"
-	                          value={formPuntoVenta.tarjetaManual || ''}
-	                          onChange={(e) => { const valor = e.target.value; setFormPuntoVenta((prev) => ({ ...prev, tarjetaManual: valor, tarjetaPlanId: valor.trim() ? '' : prev.tarjetaPlanId })); setSelectorTarjetaPuntoVentaAbierto(''); }}
-	                          placeholder={tipoTarjetaPuntoVenta === 'debito' ? 'Ej: Visa débito, Maestro' : 'Ej: Visa, Naranja, Cabal'}
-	                          className="flex-1 min-w-0 h-8 px-2 bg-white border border-indigo-200 rounded-md text-[11px] font-bold text-slate-900 outline-none focus:ring-1 focus:ring-indigo-500"
-	                        />
-	                        {textoSeguroTrim(formPuntoVenta.tarjetaManual, '') && <span className="text-[9px] font-black text-indigo-700 whitespace-nowrap">1 pago · sin recargo</span>}
-	                      </div>
-                  </div>
-            <div className="flex justify-end"><button type="button" className="sf-ca-btn sf-ca-btn-primary" onClick={() => { setTarjetaVentaAbierta(false); setSelectorTarjetaPuntoVentaAbierto(''); }}>Listo</button></div>
-          </div>
+      {modalActivo === 'punto_venta' && tarjetaVentaAbierta && esTarjetaPuntoVenta && !formPuntoVenta.devolucionOrigenId && (
+        <Modal titulo="Pago con tarjeta" onClose={() => setTarjetaVentaAbierta(false)} customWidth="max-w-3xl" extraClases="z-[75]" modalVariant="sf-sin-aviso">
+          <VentanaTarjetaVenta
+            key={tipoTarjetaPuntoVenta}
+            tipo={tipoTarjetaPuntoVenta}
+            contado={totalFormularioPuntoVenta}
+            planes={planesTarjetaActivos}
+            elegido={planTarjetaPuntoVenta}
+            form={formPuntoVenta}
+            onCambiar={(cambios) => { setFormPuntoVenta((prev) => ({ ...prev, ...cambios })); refrescarPantallaClientePuntoVentaPronto(); }}
+            onTipo={(tipo) => { setFormPuntoVenta((prev) => ({ ...prev, metodoPago: tipo === 'debito' ? 'tarjeta_debito' : 'tarjeta_credito', tarjetaPlanId: '', tarjetaManual: '', tarjetaManualCuotas: '', tarjetaManualRecargo: '' })); refrescarPantallaClientePuntoVentaPronto(); }}
+            onCerrar={() => setTarjetaVentaAbierta(false)}
+          />
         </Modal>
       )}
 
@@ -49133,38 +50415,8 @@ function obtenerCategoriaProducto(producto) {
       )}
 
       {modalActivo === 'punto_venta' && modalItemServicioPuntoVentaAbierto && (
-        <Modal
-          titulo="Agregar ítem y servicio"
-          onClose={cerrarModalItemServicioPuntoVenta}
-          customWidth="max-w-3xl"
-          extraClases="z-[65]"
-        >
-          <div className="space-y-4">
-            <div className="bg-purple-50 border border-purple-200 rounded-xl p-3">
-              <p className="text-xs font-black uppercase tracking-wider text-purple-800">Seleccioná los productos que forman el trabajo</p>
-              <p className="text-[11px] font-semibold text-purple-700 mt-1">Se mostrarán como una sola línea en el comprobante. La mano de obra se suma al precio final y no se detalla.</p>
-            </div>
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-purple-500 pointer-events-none" />
-              <input autoFocus type="text" value={busquedaItemServicioPuntoVenta} onChange={(e) => setBusquedaItemServicioPuntoVenta(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-white border border-purple-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-purple-500" placeholder="Buscar por descripción o código" />
-            </div>
-            <div className="max-h-[calc(42*var(--sf-1vh,1vh))] overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
-              {(productos || []).filter((producto) => coincideBusquedaCompuesta([producto?.descripcion, producto?.codigo, producto?.codigoInterno, producto?.codigoBarras], busquedaItemServicioPuntoVenta)).slice(0, 250).map((producto) => {
-                const seleccionado = productosItemServicioPuntoVentaSeleccionados.includes(producto.id);
-                return (
-                  <label key={`servicio-pv-${producto.id}`} className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer ${seleccionado ? 'bg-purple-50' : 'hover:bg-slate-50'}`}>
-                    <span className="flex items-center gap-3 min-w-0"><input type="checkbox" checked={seleccionado} onChange={() => { setProductosItemServicioPuntoVentaSeleccionados((prev) => seleccionado ? prev.filter((id) => id !== producto.id) : [...prev, producto.id]); if (!seleccionado) setCantidadesItemServicioPuntoVenta((prev) => ({ ...prev, [producto.id]: prev[producto.id] || '1' })); }} className="w-4 h-4 accent-purple-600" /><span className="min-w-0"><span className="block text-sm font-black text-slate-900 truncate">{producto.descripcion || 'Producto sin descripción'}</span><span className="block text-[10px] font-bold text-slate-500">{producto.codigo || producto.codigoInterno || 'Sin código'} · {formatearDinero(obtenerPrecioVentaProductoActualizado(producto) || 0)}</span></span></span>
-                    <span className="shrink-0 flex items-center gap-2"><input type="text" inputMode="decimal" value={cantidadesItemServicioPuntoVenta[producto.id] ?? '1'} disabled={!seleccionado} onChange={(e) => setCantidadesItemServicioPuntoVenta((prev) => ({ ...prev, [producto.id]: e.target.value }))} onClick={(e) => e.stopPropagation()} className="w-16 px-2 py-1 border border-purple-200 rounded-lg text-center text-xs font-black disabled:bg-slate-100 disabled:text-slate-400" aria-label={`Cantidad de ${producto.descripcion || 'producto'}`} /><span className="text-[10px] font-black text-slate-500">Stock: {formatearCantidad(producto.cantidad ?? producto.stock ?? 0)}</span></span>
-                  </label>
-                );
-              })}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-              <div><label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 mb-1">Mano de obra (pesos)</label><input type="text" inputMode="decimal" value={manoObraItemServicioPuntoVenta} onChange={(e) => setManoObraItemServicioPuntoVenta(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-purple-200 text-lg font-black outline-none focus:ring-2 focus:ring-purple-500" placeholder="0,00" /></div>
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5"><p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Precio final</p><p className="text-xl font-black text-emerald-800">{formatearDinero((productos || []).filter((producto) => productosItemServicioPuntoVentaSeleccionados.includes(producto?.id)).reduce((total, producto) => total + Math.max(0, obtenerPrecioVentaProductoActualizado(producto) || 0), 0) + Math.max(0, parseNumeroBasico(manoObraItemServicioPuntoVenta) || 0))}</p></div>
-            </div>
-            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t border-slate-200"><button type="button" onClick={cerrarModalItemServicioPuntoVenta} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-black uppercase tracking-wider">Cancelar</button><button type="button" onClick={agregarItemServicioPuntoVenta} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black uppercase tracking-wider">Agregar ítem y servicio</button></div>
-          </div>
+        <Modal titulo={servicioEnEdicion ? 'Editar servicio' : 'Agregar servicio'} onClose={cerrarModalItemServicioPuntoVenta} customWidth="max-w-5xl" extraClases="z-[65]">
+          <VentanaServicioVenta productos={productos || []} precioDe={obtenerPrecioVentaProductoActualizado} inicial={servicioEnEdicion} onGuardar={guardarItemServicioPuntoVenta} onCerrar={cerrarModalItemServicioPuntoVenta} />
         </Modal>
       )}
 
@@ -49827,6 +51079,8 @@ function obtenerCategoriaProducto(producto) {
       {aparienciaAbierta && <VentanaAparienciaSF preferencias={preferenciasApariencia} onPreferencias={(cambio) => setPreferenciasApariencia((previo) => ({ ...previo, ...cambio }))} colorEmpresa={colorEmpresaActual} onColorEmpresa={guardarColorEmpresa} esAdmin={(usuarioActualSeguro.rol || '').toLowerCase() === 'admin'} onClose={() => setAparienciaAbierta(false)} />}
       {dialogoSistema && (
         <Modal
+          // Cada aviso es una ventana propia: si no, el segundo hereda el alto del anterior.
+          key={`${dialogoSistema.titulo || ''}|${dialogoSistema.mensaje || ''}`}
           titulo={dialogoSistema.titulo || (dialogoSistema.confirmar ? 'Confirmación' : 'Notificación')}
           onClose={() => resolverDialogoSistema(dialogoSistema.prompt ? null : !dialogoSistema.confirmar)}
           customWidth="max-w-md"
@@ -50055,7 +51309,7 @@ function obtenerCategoriaProducto(producto) {
             <div className="bg-red-50 p-4 rounded-2xl border border-red-200 text-center"><Trash2 size={32} className="text-red-500 mx-auto mb-2" /><p className="text-red-800 font-bold text-sm">¿Borrar este movimiento permanentemente?</p></div>
             <div className="bg-white border border-gray-200 rounded-xl p-4 text-center"><p className="font-bold text-gray-600 text-sm">{movimientoAEliminar.descripcion}</p><p className="text-xl font-black mt-1 text-red-600">{formatearDinero(movimientoAEliminar.monto)}</p></div>
             <PieVentanaSF onCancelar={() => { volverACuentaClienteSeleccionado(); setMovimientoAEliminar(null); }}>
-              <button type="button" onClick={ejecutarEliminacion} className="sf-bud-new is-peligro">Sí, borrar</button>
+              <button type="button" onClick={() => ejecutarEliminacion()} className="sf-bud-new is-peligro">Sí, borrar</button>
             </PieVentanaSF>
           </div>
         </Modal>
