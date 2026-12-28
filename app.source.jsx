@@ -207,7 +207,7 @@ ${P_PRODUCTO_SF} .sf-np .sf-unidad-compra > button > span.text-gray-400 { color:
 /* Estilo del sistema (Windows 11). La tarjeta azul del precio queda como está. */
 ${P_PRODUCTO_SF} .sf-modal-body:has(.sf-np) { background: var(--sfw-bg) !important; }
 .sf-np { color: var(--sfw-text); font-family: var(--sfw-font); }
-.sf-np-cuerpo { gap: 12px; padding: 12px; }
+.sf-np-cuerpo { gap: 12px; padding: 12px; flex: 1 0 auto; }
 .sf-np-datos { gap: 10px; }
 ${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-card { border: 1px solid var(--sfw-border) !important; border-radius: 8px !important; padding: 12px 14px !important; gap: 10px; box-shadow: none !important; }
 ${P_PRODUCTO_SF} .sf-np.sf-np h3.sf-np-titulo { font-size: 14px !important; font-weight: 600 !important; color: var(--sfw-text) !important; }
@@ -298,6 +298,52 @@ ${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-card.sf-np-logo { flex-direction: row; alig
 .sf-np .sf-np-provtab .sf-np-prov-cuerpo { padding: 0; gap: 12px; align-items: flex-start; }
 .sf-np .sf-np-provtab .sf-np-prov-lista { flex: none; width: 320px; overflow: visible; }
 .sf-np .sf-np-provtab .sf-np-prov-alta { flex: 1; width: auto; overflow: visible; }
+/* Pestaña Proveedores: lista a todo el ancho y editor debajo */
+.sf-np-datos { align-self: stretch; display: flex; flex-direction: column; }
+.sf-np-provtab:not([hidden]) { flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.sf-np-prov-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sf-np-prov-barra > p { flex: 1 1 260px; margin: 0; }
+.sf-np .sf-np-btn.es-sutil { border-color: transparent; background: transparent; color: var(--sfw-accent); }
+.sf-np .sf-np-btn.es-sutil:hover:not(:disabled) { background: #f1f4f7; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-card.sf-np-prov-tabla { flex: 1 1 auto; padding: 0 !important; gap: 0; overflow: auto; min-height: 120px; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-card.sf-np-prov-tabla.con-editor { flex: 0 1 auto; max-height: 152px; min-height: 72px; }
+.sf-np-prov-fila { display: grid; grid-template-columns: minmax(180px, 1fr) 78px 96px 48px 52px 150px 104px; gap: 10px; align-items: center; min-height: 38px; padding: 3px 14px; border-bottom: 1px solid var(--sfw-border); font-size: 13px; box-sizing: border-box; }
+.sf-np-prov-fila:last-child { border-bottom: 0; }
+.sf-np-prov-fila.es-titulos { position: sticky; top: 0; z-index: 1; background: #fafafa; font-size: 12px; font-weight: 600; color: var(--sfw-text-2); padding-top: 7px; padding-bottom: 7px; }
+.sf-np-prov-fila .es-num { text-align: right; }
+.sf-np-prov-fila.es-enuso { box-shadow: inset 3px 0 0 var(--sfw-accent); }
+.sf-np-prov-fila.es-editando { background: var(--sfw-accent-soft); }
+.sf-np-prov-nombre { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.sf-np-prov-nombre strong { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
+.sf-np-prov-nombre .sf-np-marca { flex: none; }
+.sf-np-prov-nombre small { display: none; }
+.sf-np-prov-nombre strong { font-size: 14px; font-weight: 600; }
+.sf-np-prov-nombre small, .sf-np-prov-neto small { font-size: 12px; color: var(--sfw-text-2); }
+.sf-np-prov-neto small.es-menos { color: #0e700e; }
+.sf-np-prov-nombre .sf-np-marca { border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 400; }
+.sf-np-prov-neto { display: flex; flex-direction: row; justify-content: flex-end; align-items: baseline; gap: 6px; white-space: nowrap; }
+.sf-np-prov-neto b { font-size: 14px; font-weight: 600; }
+.sf-np-prov-acciones { display: flex; justify-content: flex-end; gap: 2px; }
+.sf-np-prov-vacio { margin: 0; padding: 24px 14px; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-card.sf-np-editor { gap: 8px; padding-top: 10px !important; padding-bottom: 10px !important; flex: none; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-editor .sf-prov-editor-titulo { margin: 0; font-size: 14px !important; font-weight: 600 !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--sfw-text) !important; }
+.sf-np-prov-grilla { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; align-items: start; }
+.sf-np-prov-grilla .es-doble { grid-column: span 2; }
+.sf-np-prov-etiqueta { display: flex !important; justify-content: space-between; align-items: baseline; gap: 6px; }
+${P_PRODUCTO_SF} .sf-np .sf-np-prov-etiqueta .sf-prov-usar { font-size: 12px !important; line-height: 16px !important; height: 16px !important; min-height: 0 !important; padding: 0 !important; }
+.sf-np-prov-etiqueta { line-height: 16px; height: 16px; }
+.sf-np-prov-grilla .es-ancho { grid-column: 1 / -1; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-prov-grilla :is(input, select).es-propio { background-color: #fff8e6 !important; }
+.sf-np-prov-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-prov-pie .sf-prov-editor-total { flex: 1 1 280px; margin: 0 4px 0 0 !important; padding: 7px 12px !important; border: 0 !important; border-radius: 4px !important; background: #f5f5f5 !important; font-size: 13px !important; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-prov-pie .sf-prov-editor-total :is(span, b) { font-size: 13px !important; color: var(--sfw-text) !important; text-transform: none !important; letter-spacing: 0 !important; }
+${P_PRODUCTO_SF} .sf-np.sf-np .sf-np-prov-pie .sf-prov-editor-total b { font-weight: 600 !important; }
+@media (max-width: 900px) {
+  .sf-np-prov-fila { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-np-prov-fila.es-titulos { display: none; }
+  .sf-np-prov-nombre { grid-column: 1 / -1; }
+  .sf-np-prov-grilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* Producto compuesto con el estilo del sistema */
 ${P_PRODUCTO_SF} .sf-np .sf-product-components { background: #fff !important; border: 1px solid var(--sfw-border) !important; border-radius: 8px !important; padding: 12px 14px !important; }
 ${P_PRODUCTO_SF} .sf-np .sf-product-components :is(p, label, th, span, td) { text-transform: none !important; letter-spacing: 0 !important; }
@@ -798,7 +844,7 @@ const EncabezadoSF = ({ titulo, pestanas = null, children }) => (
 );
 const TotalesSF = ({ items = [] }) => (
   <div className="sf-w-totales">
-    {items.map((it) => <div key={it.etiqueta}><span>{it.etiqueta}</span><strong className={it.tono ? `is-${it.tono}` : ''}>{it.valor}</strong>{it.nota && <small>{it.nota}</small>}</div>)}
+    {items.map((it) => <div key={it.etiqueta}><span>{it.etiqueta}</span><strong className={it.tono ? `is-${it.tono}` : ''}>{it.valor}</strong>{[].concat(it.nota || []).filter(Boolean).map((nota) => <small key={nota}>{nota}</small>)}</div>)}
   </div>
 );
 // Lista flotante que usan los menús de fila, el clic derecho y el menú lateral
@@ -2158,6 +2204,39 @@ const MOTIVOS_DEVOLUCION = ['Anulación de factura', 'Arrepentimiento', 'Product
 const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
+  {
+    version: '2026.12.22-324',
+    fecha: '2026-12-28',
+    titulo: 'Proveedores del producto más compactos',
+    cambios: [
+      'Cada proveedor ocupa una sola línea; el código y la fecha de actualización se ven al pasar el mouse por el nombre.',
+      'Con varios proveedores y el formulario abierto, la ventana mantiene su tamaño y la lista se desplaza por dentro.'
+    ]
+  },
+  {
+    version: '2026.12.22-323',
+    fecha: '2026-12-28',
+    titulo: 'Ventas, usuarios y facturas en el celular',
+    cambios: [
+      'Ventas: «Total vendido» muestra lo vendido sin restar devoluciones, con el neto debajo. «A cuenta corriente» muestra lo vendido, lo devuelto y el neto.',
+      'Ventana de usuarios nueva, sin tener que bajar: datos y rol a la izquierda, módulos en tres columnas. Lo que trae cada rol aparece marcado como «Incluido».',
+      '«Ver totales y tarjetas de resumen» ahora oculta los totales en todas las pantallas, también en Ventas, Presupuestos y Pedidos. Cajeros y vendedores no los ven salvo que se marque.',
+      'App del celular: en la cuenta de un cliente aparecen sus facturas A y B de ARCA y se pueden abrir.'
+    ]
+  },
+  {
+    version: '2026.12.22-322',
+    fecha: '2026-12-28',
+    titulo: 'Proveedores del producto más claros',
+    cambios: [
+      'La pestaña Proveedores muestra una tabla a todo el ancho, con el editor debajo al agregar o editar.',
+      'Mientras editás un proveedor no se puede quitar ni editar otro, así los datos no van al proveedor equivocado.',
+      'Quitar un proveedor pide confirmación.',
+      'El IVA del precio de lista se elige en un solo desplegable.',
+      'Al agregar, solo aparecen los proveedores que el producto todavía no tiene.',
+      'La app del celular no cambia.'
+    ]
+  },
   {
     version: '2026.12.22-321',
     fecha: '2026-12-27',
@@ -4641,99 +4720,164 @@ const PERMISOS_USUARIO_OPCIONES = [
   { key: 'puedeVerRastreo', label: 'Rastreo', description: 'Acceso al rastreo de comprobantes y cheques.' },
   { key: 'puedeVerVariacionPrecios', label: 'Variación de precio', description: 'Acceso al historial y ranking de variaciones.' }
   ,{ key: 'puedeVerVendedores', label: 'Vendedores', description: 'Administrar vendedores, comisiones y retiros.' }
-  ,{ key: 'puedeVerResumenes', label: 'Tarjetas de ventas', description: 'Ver tarjetas de ventas diarias/mensuales en Caja, Ventas y Cuentas corrientes.' }
+  ,{ key: 'puedeVerResumenes', label: 'Ver totales y tarjetas de resumen', description: 'Total vendido, cobrado, saldos generales de cuentas corrientes y montos de presupuestos y pedidos. Desmarcado, no los ve en ninguna pantalla.' }
 ];
 
 const PERMISOS_USUARIO_GRUPOS = [
   { id: 'ventas', titulo: 'Ventas y clientes', claves: ['puedeVerVentas', 'puedeVerClientes', 'puedeVerCuentasCorrientes', 'puedeVerClientesEspeciales', 'puedeCargarCuentaHistorica', 'puedeVerPresupuestos', 'puedeUsarCombos', 'puedeUsarFlyer'] },
   { id: 'stock', titulo: 'Compras y stock', claves: ['puedeVerCompras', 'puedeVerProveedores', 'puedeVerInventario', 'puedeVerStockBajo', 'puedeUsarModificacionMasiva', 'puedeVerVariacionPrecios', 'puedeVerComparativa'] },
-  { id: 'control', titulo: 'Caja y control', claves: ['puedeVerCaja', 'puedeVerReportes', 'puedeVerRastreo', 'puedeVerVendedores', 'puedeVerNotificaciones', 'puedeVerResumenes', 'puedeVerSugerencias'] }
+  { id: 'control', titulo: 'Caja y control', claves: ['puedeVerCaja', 'puedeVerReportes', 'puedeVerRastreo', 'puedeVerVendedores', 'puedeVerNotificaciones', 'puedeVerSugerencias'] }
 ];
 const PERMISOS_USUARIO_ROLES = [
-  { id: 'cajero', titulo: 'Cajero', texto: 'Opera caja y ventas. Ves solo los módulos que marques.' },
-  { id: 'vendedor', titulo: 'Vendedor', texto: 'Vende y atiende clientes. Podés sumar módulos extra.' },
-  { id: 'admin', titulo: 'Administrador', texto: 'Acceso total a todos los módulos y a la configuración.' }
+  { id: 'cajero', titulo: 'Cajero', texto: 'Caja, ventas, clientes y cuentas corrientes.' },
+  { id: 'vendedor', titulo: 'Vendedor', texto: 'Ventas, clientes y cuentas corrientes.' },
+  { id: 'admin', titulo: 'Administrador', texto: 'Todo, incluida la configuración.' }
 ];
+// Módulos que cada rol ya trae (ver usuarioPuedeVerModulo): se muestran marcados y fijos.
+const PERMISOS_INCLUIDOS_POR_ROL = {
+  cajero: ['puedeVerCaja', 'puedeVerVentas', 'puedeVerClientes', 'puedeVerCuentasCorrientes'],
+  vendedor: ['puedeVerVentas', 'puedeVerClientes', 'puedeVerCuentasCorrientes']
+};
+const ESTILOS_USUARIO = `
+html body .sf-app-shell .sf-modal-panel.sf-usr-modal { max-width: 1120px !important; width: min(1120px, calc(100% - 24px)) !important; }
+html body .sf-app-shell .sf-modal-body:has(> form.sf-usr2) { padding: 0 !important; }
+.sf-usr2 { display: flex; flex-direction: column; color: var(--sfw-text); font-size: 14px; }
+.sf-usr2-cuerpo { display: flex; min-height: 0; background: var(--sfw-bg); }
+.sf-usr2-izq { width: 330px; flex: none; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #fff; border-right: 1px solid var(--sfw-border); }
+.sf-usr2-der { flex: 1; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sf-usr2 label.sf-usr2-campo { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; color: var(--sfw-text-2); }
+html body .sf-app-shell .sf-usr2 .sf-usr2-campo input { width: 100%; height: 32px; min-height: 32px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--sfw-border-strong); border-bottom-color: #8a8a8a; border-radius: 4px; background: #fff; color: var(--sfw-text); font-size: 14px; box-shadow: none; }
+html body .sf-app-shell .sf-usr2 .sf-usr2-campo input:focus { border-bottom: 2px solid var(--sfw-accent); outline: none; }
+.sf-usr2-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sf-usr2-clave { position: relative; }
+.sf-usr2-clave input { padding-right: 36px !important; }
+html body .sf-app-shell .sf-usr2-clave button { position: absolute; right: 2px; top: 2px; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--sfw-text-2); display: flex; align-items: center; justify-content: center; }
+.sf-usr2 h3, .sf-usr2 legend { margin: 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--sfw-text); }
+.sf-usr2 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sf-usr2 fieldset legend { margin-bottom: 6px; }
+.sf-usr2-rol { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 4px; cursor: pointer; margin: 0; }
+.sf-usr2-rol.is-on { background: var(--sfw-accent-soft); }
+.sf-usr2-rol:hover:not(.is-on) { background: #f5f5f5; }
+.sf-usr2-rol span, .sf-usr2-chk span.sf-usr2-txt { display: flex; flex-direction: column; gap: 1px; }
+.sf-usr2-rol b { font-size: 14px; font-weight: 600; }
+.sf-usr2 small { font-size: 12px; color: var(--sfw-text-2); line-height: 16px; }
+.sf-usr2 input[type=radio], .sf-usr2 input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--sfw-accent); }
+.sf-usr2-info { border-top: 1px solid var(--sfw-border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.sf-usr2-chk { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; margin: 0; font-size: 13px; color: var(--sfw-text); cursor: pointer; }
+.sf-usr2-chk.is-fijo { cursor: default; }
+.sf-usr2-chk em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--sfw-text-2); }
+.sf-usr2-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sf-usr2-cab > span { font-size: 12px; color: var(--sfw-text-2); flex: 1; }
+html body .sf-app-shell .sf-usr2 .sf-usr2-link { height: 28px; min-height: 0; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--sfw-accent); font-size: 13px; font-weight: 400; }
+html body .sf-app-shell .sf-usr2 .sf-usr2-link:hover { background: #f1f4f7; }
+.sf-usr2-grupos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.sf-usr2-grupo { background: #fff; border: 1px solid var(--sfw-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 0; }
+.sf-usr2-grupo header { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.sf-usr2-grupo h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.sf-usr2-grupo .sf-usr2-chk { align-items: center; }
+.sf-usr2-grupo .sf-usr2-chk input { margin: 0; }
+.sf-usr2-aviso { margin: 0; padding: 8px 12px; border-radius: 4px; background: var(--sfw-accent-soft); border: 1px solid rgba(var(--sfw-accent-rgb), .25); font-size: 13px; }
+.sf-usr2-pie { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--sfw-border); background: #fff; }
+html body .sf-app-shell .sf-usr2-pie button { height: 32px; min-height: 32px; padding: 0 16px; border-radius: 4px; font-size: 14px; border: 1px solid var(--sfw-border-strong); background: #fff; color: var(--sfw-text); }
+html body .sf-app-shell .sf-usr2-pie button.is-principal { border-color: var(--sfw-accent); background: var(--sfw-accent); color: #fff; font-weight: 600; }
+@media (max-width: 900px) {
+  .sf-usr2-cuerpo { flex-direction: column; }
+  .sf-usr2-izq { width: auto; border-right: 0; border-bottom: 1px solid var(--sfw-border); }
+  .sf-usr2-grupos { grid-template-columns: minmax(0, 1fr); }
+}
+`;
 const FormularioUsuario = ({ form, setForm, editando, onSubmit, onCancel }) => {
   const [verClave, setVerClave] = useState(false);
   const mapaPermisos = Object.fromEntries(PERMISOS_USUARIO_OPCIONES.map((p) => [p.key, p]));
   const esAdmin = form.rol === 'admin';
-  const totalPermisos = PERMISOS_USUARIO_OPCIONES.length;
-  const activos = PERMISOS_USUARIO_OPCIONES.filter((p) => form[p.key]).length;
-  const marcarClaves = (claves, valor) => {
+  const incluidos = PERMISOS_INCLUIDOS_POR_ROL[form.rol] || [];
+  const claves = PERMISOS_USUARIO_GRUPOS.flatMap((g) => g.claves);
+  const marcado = (k) => esAdmin || incluidos.includes(k) || Boolean(form[k]);
+  const activos = claves.filter(marcado).length;
+  const marcarClaves = (lista, valor) => {
     const cambios = {};
-    claves.forEach((k) => { cambios[k] = valor; });
+    lista.forEach((k) => { if (!incluidos.includes(k)) cambios[k] = valor; });
     setForm({ ...form, ...cambios });
   };
   return (
-    <form onSubmit={onSubmit} className="sf-usr">
-      <div className="sf-usr-grid">
-        <label className="sf-usr-field sf-usr-span">
-          <span>Nombre completo</span>
-          <input type="text" required value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej: Juan Pérez" />
-        </label>
-        <label className="sf-usr-field">
-          <span>Usuario</span>
-          <input type="text" required autoCapitalize="off" autoCorrect="off" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="Ej: jperez" />
-        </label>
-        <label className="sf-usr-field">
-          <span>Contraseña</span>
-          <div className="sf-usr-pass">
-            <input type={verClave ? 'text' : 'password'} required autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Contraseña de acceso" />
-            <button type="button" onClick={() => setVerClave((v) => !v)} title={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}>{verClave ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+    <form onSubmit={onSubmit} className="sf-usr2">
+      <style>{ESTILOS_USUARIO}</style>
+      <div className="sf-usr2-cuerpo">
+        <section className="sf-usr2-izq" aria-label="Datos y rol">
+          <label className="sf-usr2-campo">Nombre completo
+            <input type="text" required value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej.: Juan Pérez" />
+          </label>
+          <div className="sf-usr2-dos">
+            <label className="sf-usr2-campo">Usuario
+              <input type="text" required autoCapitalize="off" autoCorrect="off" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="Ej.: jperez" />
+            </label>
+            <label className="sf-usr2-campo">Contraseña
+              <span className="sf-usr2-clave">
+                <input type={verClave ? 'text' : 'password'} required autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Contraseña" />
+                <button type="button" onClick={() => setVerClave((v) => !v)} aria-label={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}>{verClave ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+              </span>
+            </label>
           </div>
-        </label>
-      </div>
-
-      <div className="sf-usr-sec">Nivel de acceso</div>
-      <div className="sf-usr-roles">
-        {PERMISOS_USUARIO_ROLES.map((rol) => (
-          <button key={rol.id} type="button" onClick={() => setForm({ ...form, rol: rol.id })} className={`sf-usr-role ${form.rol === rol.id ? 'is-on' : ''}`}>
-            <strong>{rol.titulo}</strong>
-            <small>{rol.texto}</small>
-          </button>
-        ))}
-      </div>
-
-      {esAdmin ? (
-        <div className="sf-usr-admin"><ShieldCheck size={18} /> Los administradores acceden a todos los módulos. No hace falta elegir permisos.</div>
-      ) : (
-        <>
-          <div className="sf-usr-sec sf-usr-sec-row">
-            <span>Módulos habilitados <em>{activos} de {totalPermisos}</em></span>
-            <span className="sf-usr-bulk">
-              <button type="button" onClick={() => marcarClaves(PERMISOS_USUARIO_OPCIONES.map((p) => p.key), true)}>Marcar todos</button>
-              <button type="button" onClick={() => marcarClaves(PERMISOS_USUARIO_OPCIONES.map((p) => p.key), false)}>Quitar todos</button>
-            </span>
+          <fieldset>
+            <legend>Rol</legend>
+            {PERMISOS_USUARIO_ROLES.map((rol) => (
+              <label key={rol.id} className={`sf-usr2-rol ${form.rol === rol.id ? 'is-on' : ''}`}>
+                <input type="radio" name="sf-usr-rol" checked={form.rol === rol.id} onChange={() => setForm({ ...form, rol: rol.id })} />
+                <span><b>{rol.titulo}</b><small>{rol.texto}</small></span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="sf-usr2-info">
+            <h3>Información del negocio</h3>
+            {esAdmin ? <small>Los administradores ven todos los totales.</small> : (
+              <label className="sf-usr2-chk">
+                <input type="checkbox" checked={Boolean(form.puedeVerResumenes)} onChange={(e) => setForm({ ...form, puedeVerResumenes: e.target.checked })} />
+                <span className="sf-usr2-txt"><span>{mapaPermisos.puedeVerResumenes.label}</span><small>{mapaPermisos.puedeVerResumenes.description}</small></span>
+              </label>
+            )}
           </div>
-          <div className="sf-usr-groups">
+        </section>
+        <section className="sf-usr2-der" aria-label="Módulos">
+          <div className="sf-usr2-cab">
+            <h3>Módulos que puede usar</h3>
+            <span>{esAdmin ? 'Todos' : `${activos} de ${claves.length}`}</span>
+            {!esAdmin && <>
+              <button type="button" className="sf-usr2-link" onClick={() => marcarClaves(claves, true)}>Marcar todos</button>
+              <button type="button" className="sf-usr2-link" onClick={() => marcarClaves(claves, false)}>Quitar todos</button>
+            </>}
+          </div>
+          {esAdmin && <p className="sf-usr2-aviso">Los administradores usan todos los módulos y la configuración. No hace falta marcar nada.</p>}
+          <div className="sf-usr2-grupos">
             {PERMISOS_USUARIO_GRUPOS.map((grupo) => {
-              const marcados = grupo.claves.filter((k) => form[k]).length;
-              const todos = marcados === grupo.claves.length;
+              const cuantos = grupo.claves.filter(marcado).length;
+              const libres = grupo.claves.filter((k) => !incluidos.includes(k));
+              const todos = libres.every((k) => form[k]);
               return (
-                <section key={grupo.id} className="sf-usr-group">
+                <section key={grupo.id} className="sf-usr2-grupo">
                   <header>
-                    <h4>{grupo.titulo} <em>{marcados}/{grupo.claves.length}</em></h4>
-                    <button type="button" onClick={() => marcarClaves(grupo.claves, !todos)}>{todos ? 'Quitar' : 'Marcar'} grupo</button>
+                    <h4>{grupo.titulo}</h4>
+                    {esAdmin ? <small>Todos</small> : <button type="button" className="sf-usr2-link" title={todos ? 'Quitar los de este grupo' : 'Marcar los de este grupo'} onClick={() => marcarClaves(grupo.claves, !todos)}>{cuantos} de {grupo.claves.length}</button>}
                   </header>
-                  <div className="sf-usr-perms">
-                    {grupo.claves.map((k) => mapaPermisos[k]).filter(Boolean).map((permiso) => (
-                      <label key={permiso.key} className={`sf-usr-perm ${form[permiso.key] ? 'is-on' : ''}`}>
-                        <input type="checkbox" checked={Boolean(form[permiso.key])} onChange={(e) => setForm({ ...form, [permiso.key]: e.target.checked })} />
-                        <span><b>{permiso.label}</b><small>{permiso.description}</small></span>
+                  {grupo.claves.map((k) => mapaPermisos[k]).filter(Boolean).map((permiso) => {
+                    const fijo = esAdmin || incluidos.includes(permiso.key);
+                    return (
+                      <label key={permiso.key} className={`sf-usr2-chk ${fijo ? 'is-fijo' : ''}`} title={permiso.description}>
+                        <input type="checkbox" checked={marcado(permiso.key)} disabled={fijo} onChange={(e) => setForm({ ...form, [permiso.key]: e.target.checked })} />
+                        <span>{permiso.label}</span>
+                        {fijo && !esAdmin && <em>Incluido</em>}
                       </label>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </section>
               );
             })}
           </div>
-        </>
-      )}
-
-      <div className="sf-usr-foot">
-        <button type="button" className="sf-usr-cancel" onClick={onCancel}>Cancelar</button>
-        <button type="submit" className="sf-usr-save">{editando ? 'Guardar cambios' : 'Crear usuario'}</button>
+          {!esAdmin && <small>Los marcados como «Incluido» vienen con el rol. Pasá el mouse sobre un módulo para ver qué permite.</small>}
+        </section>
+      </div>
+      <div className="sf-usr2-pie">
+        <button type="button" onClick={onCancel}>Cancelar</button>
+        <button type="submit" className="is-principal">{editando ? 'Guardar cambios' : 'Crear usuario'}</button>
       </div>
     </form>
   );
@@ -8705,7 +8849,7 @@ const desglosarVentasPorMetodo = (movimientos = []) => {
 // Panel de Ventas: período, resumen y listado de comprobantes.
 const TIPOS_FILTRO_VENTAS = [['', 'Todos los comprobantes'], ['remito_x', 'Remito X'], ['factura', 'Facturas'], ['nota_credito', 'Notas de crédito'], ['nota_debito', 'Notas de débito'], ['remito_r', 'Remito R'], ['cuenta', 'Facturas de cuenta corriente']];
 const FILTROS_VENTAS_VACIOS = { texto: '', tipo: '', metodo: '', vendedor: '' };
-const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, onPeriodo, paginacion, onPaginacion, foco, puedeVendedores, puedeEliminar, acciones }) => {
+const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, onPeriodo, paginacion, onPaginacion, foco, puedeVendedores, puedeEliminar, verTotales = true, acciones }) => {
   const [filtros, setFiltros] = useState(FILTROS_VENTAS_VACIOS);
   const [orden, setOrden] = useState({ campo: 'fecha', asc: false });
   const [libre, setLibre] = useState(false);
@@ -8767,9 +8911,14 @@ const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, on
     const total = quecuentan.reduce((acc, x) => acc + x.monto, 0);
     const devoluciones = quecuentan.filter((x) => x.monto < 0);
     const vendidas = quecuentan.filter((x) => x.monto > 0);
-    const cuenta = quecuentan.filter((x) => x.metodo === 'cuenta_corriente').reduce((acc, x) => acc + x.monto, 0);
+    const enCuenta = quecuentan.filter((x) => x.metodo === 'cuenta_corriente');
+    const cuenta = enCuenta.reduce((acc, x) => acc + x.monto, 0);
+    // Lo vendido se muestra sin restar devoluciones; las notas de crédito van aparte.
+    const bruto = vendidas.reduce((acc, x) => acc + x.monto, 0);
+    const cuentaVendido = enCuenta.filter((x) => x.monto > 0).reduce((acc, x) => acc + x.monto, 0);
+    const cuentaDevuelto = enCuenta.filter((x) => x.monto < 0).reduce((acc, x) => acc - x.monto, 0);
     const cheques = quecuentan.filter((x) => ['cheque', 'echeq'].includes(x.metodo)).reduce((acc, x) => acc + x.monto, 0);
-    return { total, cuenta, cobrado: total - cuenta, cheques, cantidad: quecuentan.length, devuelto: devoluciones.reduce((acc, x) => acc - x.monto, 0), devoluciones: devoluciones.length, promedio: vendidas.length ? vendidas.reduce((acc, x) => acc + x.monto, 0) / vendidas.length : 0, vendidas: vendidas.length };
+    return { total, bruto, cuenta, cuentaVendido, cuentaDevuelto, cobrado: total - cuenta, cheques, cantidad: quecuentan.length, devuelto: devoluciones.reduce((acc, x) => acc - x.monto, 0), devoluciones: devoluciones.length, promedio: vendidas.length ? vendidas.reduce((acc, x) => acc + x.monto, 0) / vendidas.length : 0, vendidas: vendidas.length };
   };
   const t = useMemo(() => totales(delPeriodo), [delPeriodo]);
   const metodos = useMemo(() => desglosarVentasPorMetodo(delPeriodo.filter((x) => x.suma).map((x) => x.mov)), [delPeriodo]);
@@ -8781,11 +8930,11 @@ const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, on
       antes = [dia(restar(dias, a)), dia(restar(1, a))]; nombre = dias === 1 ? 'el día anterior' : `${dias} días anteriores`;
     }
     if (!antes) return '';
-    const previo = totales(entre(todas, antes[0], antes[1])).total;
+    const previo = totales(entre(todas, antes[0], antes[1])).bruto;
     // Contra un día completo el porcentaje de hoy engaña hasta el cierre.
-    const cambio = rango?.id !== 'hoy' && previo > 0.009 ? Math.round(((t.total - previo) / previo) * 100) : null;
+    const cambio = rango?.id !== 'hoy' && previo > 0.009 ? Math.round(((t.bruto - previo) / previo) * 100) : null;
     return `${cambio === null || Math.abs(cambio) > 999 ? '' : `${cambio > 0 ? '+' : ''}${cambio}% · `}${nombre[0].toUpperCase()}${nombre.slice(1)}: ${formatearDinero(previo)}`;
-  }, [todas, t.total, rango?.id, ini, fin]);
+  }, [todas, t.bruto, rango?.id, ini, fin]);
 
   const vendedores = useMemo(() => [...new Map(delPeriodo.filter((x) => x.vendedor).map((x) => [x.vendedor, x.vendedorNombre]))].sort((a, b) => a[1].localeCompare(b[1], 'es')), [delPeriodo]);
   const conVendedor = puedeVendedores && vendedores.length > 0;
@@ -8843,13 +8992,13 @@ const PanelVentas = ({ ventas, facturasCuenta, facturaDeRemito, desde, hasta, on
           <button type="button" className="sf-w-btn is-primary" onClick={acciones.nueva}><Plus size={16} /> Nueva venta</button>
         </div>
       </header>
-      <TotalesSF items={[
-        { etiqueta: 'Total vendido', valor: formatearDinero(t.total), nota: anterior },
+      {verTotales && <TotalesSF items={[
+        { etiqueta: 'Total vendido', valor: formatearDinero(t.bruto), nota: [t.devuelto > 0.009 ? `Neto: ${formatearDinero(t.total)}` : '', anterior] },
         { etiqueta: 'Cobrado', valor: formatearDinero(t.cobrado), nota: Math.abs(t.cheques) > 0.009 ? `Incluye ${formatearDinero(t.cheques)} en cheques` : '' },
-        { etiqueta: 'A cuenta corriente', valor: formatearDinero(t.cuenta) },
+        { etiqueta: 'A cuenta corriente', valor: formatearDinero(t.cuentaVendido), nota: t.cuentaDevuelto > 0.009 ? [`Devuelto: ${formatearDinero(t.cuentaDevuelto)}`, `Neto: ${formatearDinero(t.cuenta)}`] : '' },
         { etiqueta: 'Devoluciones', valor: formatearDinero(t.devuelto), tono: t.devuelto > 0.009 ? 'rojo' : '', nota: t.devoluciones ? `${t.devoluciones} ${t.devoluciones === 1 ? 'nota' : 'notas'} de crédito` : '' },
         { etiqueta: 'Ticket promedio', valor: formatearDinero(t.promedio), nota: t.vendidas ? `${t.vendidas} ${t.vendidas === 1 ? 'venta' : 'ventas'}` : '' }
-      ]} />
+      ]} />}
       <section className="sf-w-panel is-lista">
         <div className="sf-w-barra">
           <label className="sf-w-buscar"><Search size={16} /><input type="text" placeholder="Buscar por cliente, número o importe" aria-label="Buscar comprobante" value={filtros.texto} onChange={(e) => filtrar({ texto: e.target.value })} />{filtros.texto && <button type="button" className="sf-v-limpiar" aria-label="Borrar la búsqueda" onClick={() => filtrar({ texto: '' })}><X size={14} /></button>}</label>
@@ -8914,7 +9063,7 @@ const DIAS_SIN_RESPUESTA = 7;
 const diasEsperaPresupuesto = (p) => { const t = new Date(p?.fechaEnviado || p?.fecha || '').getTime(); return Number.isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : 0; };
 const resumenItemsTexto = (items) => { const lista = (Array.isArray(items) ? items : []).map((x) => textoSeguroTrim(x?.descripcion, '')).filter(Boolean); return lista.length > 1 ? `${lista[0]} y ${lista.length - 1} más` : lista[0] || 'Sin productos'; };
 const totalCombo = (c) => Number(c?.total || 0) || (Array.isArray(c?.items) ? c.items : []).reduce((acc, x) => acc + (parseNumeroBasico(x?.precio) || 0) * (parseNumeroBasico(x?.cantidad) || 1), 0);
-const PanelPresupuestos = ({ pestana, onPestana, presupuestos, combos, entregas, ventas, ganancias, gananciasCombo, puedePresupuestos, puedeCombos, puedeVender, esAdmin, acciones }) => {
+const PanelPresupuestos = ({ pestana, onPestana, presupuestos, combos, entregas, ventas, ganancias, gananciasCombo, puedePresupuestos, puedeCombos, puedeVender, esAdmin, verTotales = true, acciones }) => {
   const [filtros, setFiltros] = useState(FILTROS_PRESUPUESTOS_VACIOS);
   const [textoCombos, setTextoCombos] = useState('');
   const [orden, setOrden] = useState({ campo: 'fecha', asc: false });
@@ -8981,12 +9130,12 @@ const PanelPresupuestos = ({ pestana, onPestana, presupuestos, combos, entregas,
       </EncabezadoSF>
 
       {actual === 'listado' && <>
-        <TotalesSF items={[
+        {verTotales && <TotalesSF items={[
           { etiqueta: 'Presupuestado', valor: formatearDinero(suma(delPeriodo)), nota: `${delPeriodo.length} ${delPeriodo.length === 1 ? 'presupuesto' : 'presupuestos'}` },
           { etiqueta: 'Esperando respuesta', valor: formatearDinero(suma(enviados)), nota: demorados ? `${demorados} ${demorados === 1 ? 'lleva' : 'llevan'} más de ${DIAS_SIN_RESPUESTA} días` : `${enviados.length} ${enviados.length === 1 ? 'enviado' : 'enviados'}` },
           { etiqueta: 'Aprobado, falta vender', valor: formatearDinero(suma(de('aprobado'))), nota: `${de('aprobado').length} ${de('aprobado').length === 1 ? 'presupuesto' : 'presupuestos'}` },
           { etiqueta: 'Vendido o entregado', valor: formatearDinero(suma(cerrados)), nota: ofrecidos > 0 ? `${cerrados.length} de ${ofrecidos} ofrecidos (${Math.round((cerrados.length / ofrecidos) * 100)}%)` : '' }
-        ]} />
+        ]} />}
         <section className="sf-w-panel is-lista">
           <div className="sf-w-barra">
             {buscador(filtros.texto, (texto) => filtrar({ texto }), 'Buscar por cliente, número o producto')}
@@ -11539,6 +11688,11 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       const hoy = obtenerFechaInputLocal();
       const facturaDe = (id) => datos.facturas.find((f) => f && !f.anulada && !f.esNotaCredito && Array.isArray(f.remitoIds) && f.remitoIds.includes(id));
       const conFactura = (m) => { const f = facturaDe(m.id); return `${formatearFecha(m.fecha)}${f ? ` · Facturado N° ${f.numeroFactura || '-'}` : ''}`; };
+      // Facturas A/B y notas de crédito de ARCA del cliente: son documentos aparte de los remitos.
+      const nombreCliente = normalizarTextoBusqueda(c.nombre || '');
+      const facturasCliente = (datos.facturas || []).filter((f) => f && (f.clienteId ? f.clienteId === c.id : (nombreCliente && normalizarTextoBusqueda(f.clienteNombre || '') === nombreCliente)))
+        .sort((a, b) => new Date(b.fechaCreacion || b.fechaFactura || 0) - new Date(a.fechaCreacion || a.fechaFactura || 0));
+      const tituloFactura = (f) => `${obtenerEtiquetaFactura(textoSeguroTrim(f.tipoComprobante, 'factura_b'))} ${f.numeroFactura || ''}`.trim();
       // Igual que en la computadora: se ve todo lo que tenga comprobante, no solo lo del punto de venta.
       const documentoDe = (m) => (m.tipo === 'cobro' ? 'recibo' : m.tipo === 'venta' && (m?.detallesPago?.tipoComprobante || ['punto_venta', 'remito_r'].includes(m?.detallesPago?.origen) || (m?.detallesPago?.items || []).length) ? 'venta' : '');
       // La deuda viene recortada a lo pendiente: el comprobante se arma con el movimiento entero.
@@ -11557,6 +11711,10 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
               {aumentos.map((a) => { const t = pendientes.find((y) => y.id === a.cargoOrigenId); return <div key={a.cargoOrigenId} className="sf-m-fila"><span className="sf-m-fila-txt"><span>{t ? nombreMov(t) : a.cargoDescripcion}</span><small>{a.items.length === 1 ? a.items[0].descripcion : `${a.items.length} productos aumentaron`}</small><small className="is-mal">+ {formatearDinero(a.monto)}</small></span>{puede.admin && <button type="button" className="sf-m-texto" onClick={() => eliminar(() => acciones.preciosActualizar(a.cargoOrigenId, c))}>Actualizar</button>}</div>; })}
             </div>{puede.admin ? aumentos.length > 1 && <button type="button" className="sf-m-btn is-suave" onClick={() => eliminar(() => acciones.preciosActualizar('', c))}><RefreshCw size={20} /> Actualizar los {aumentos.length} (+ {formatearDinero(aumentos.reduce((acc, a) => acc + a.monto, 0))})</button> : <p className="sf-m-pie">Los puede aplicar un administrador.</p>}</section>}
             {pendientes.length > 0 && <section><h2>Sin pagar</h2><div className="sf-m-tarjeta">{pendientes.map((t) => <FilaMovil key={t.id} titulo={nombreMov(t)} detalle={conFactura(t)} importe={formatearDinero(t.pendiente)} nota={esFechaInputValida(t.fechaVencimiento) ? (t.fechaVencimiento < hoy ? 'Vencido' : `Vence el ${formatearFechaInputLocal(t.fechaVencimiento)}`) : ''} tono={esFechaInputValida(t.fechaVencimiento) && t.fechaVencimiento < hoy ? 'mal' : ''} conFlecha onClick={verDocumento(t)} alMantener={alMantener(() => menuMovimiento(acciones.movimiento(t.id) || t, { titulo: nombreMov(t), detalle: `Resta ${formatearDinero(t.pendiente)}`, ver: verDocumento(t) || null, cliente: c, aumento: aumentoDe(t.id) }))} />)}</div></section>}
+            {facturasCliente.length > 0 && <section><h2>Facturas</h2><div className="sf-m-tarjeta">{facturasCliente.slice(0, 40).map((f) => {
+              const resta = f.esNotaCredito === true || f.tipoComprobante === 'nota_credito';
+              return <FilaMovil key={f.id} titulo={tituloFactura(f)} detalle={`${formatearFecha(f.fechaCreacion || f.fechaFactura)}${f.anulada ? ' · Anulada' : ''}${f.arca?.cae ? ' · ARCA' : ''}`} importe={`${resta ? '− ' : ''}${formatearDinero(Number(f.total || 0))}`} nota="Ver factura" tono="link" onClick={() => abrirDocumento('factura', f, tituloFactura(f))} />;
+            })}</div></section>}
             {movimientos.length > 0 && <section><h2>Movimientos</h2><div className="sf-m-tarjeta">{movimientos.map((m) => {
               const abre = documentoDe(m);
               return <FilaMovil key={m.id} quieta titulo={nombreMov(m)} detalle={conFactura(m)} importe={`${m.tipo === 'cobro' ? '− ' : ''}${formatearDinero(Number(m.monto || 0))}`} nota={abre ? (abre === 'recibo' ? 'Ver recibo' : 'Ver comprobante') : ''} tono={abre ? 'link' : ''} onClick={verDocumento(m)} alMantener={alMantener(() => menuMovimiento(acciones.movimiento(m.id) || m, { titulo: nombreMov(m), detalle: `${formatearFecha(m.fecha)} · ${formatearDinero(Number(m.monto || 0))}`, ver: verDocumento(m) || null, cliente: c, aumento: aumentoDe(m.id) }))} />;
@@ -24630,7 +24788,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       const redondear = (n) => Math.round(Number(n || 0) * 100) / 100;
       const resumen = filtrado
         ? [['Total de lo filtrado', sumaLista]]
-        : [['Total vendido', totales.total], ['Cobrado', totales.cobrado], ['A cuenta corriente', totales.cuenta], ['Devoluciones', totales.devuelto], ['Ticket promedio', totales.promedio]];
+        : [['Total vendido', totales.bruto], ['Devoluciones', totales.devuelto], ['Neto vendido', totales.total], ['Cobrado', totales.cobrado], ['A cuenta corriente', totales.cuentaVendido], ['Devuelto a cuenta corriente', totales.cuentaDevuelto], ['Cuenta corriente neta', totales.cuenta], ['Ticket promedio', totales.promedio]].filter(([etiqueta]) => totales.cuentaDevuelto > 0.009 || !['Devuelto a cuenta corriente', 'Cuenta corriente neta'].includes(etiqueta));
       if (tipo === 'excel') {
         const libro = XLSX.utils.book_new();
         const hoja = XLSX.utils.aoa_to_sheet([['Fecha', 'Hora', 'Comprobante', 'Número', 'Cliente', 'Vendedor', 'Forma de pago', 'Estado', 'Total', 'Suma al total'], ...filas.map((x) => [formatearFecha(x.fecha), x.fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }), x.comprobante, x.numero, x.cliente, x.vendedor, x.pago, x.estado, redondear(x.total), x.suma ? 'Sí' : 'No'])]);
@@ -40618,6 +40776,7 @@ function obtenerCategoriaProducto(producto) {
             onPaginacion={(cambios) => setPaginacionListados((prev) => ({ ...prev, ventas: { ...prev.ventas, ...cambios } }))}
             foco={ventaEnFoco}
             puedeVendedores={puedeVerVendedores}
+            verTotales={usuarioPuedeVerResumenes()}
             puedeEliminar={usuarioTieneRolAdministrador(usuarioActual)}
             acciones={{
               nueva: () => abrirPuntoVenta(), devoluciones: () => setModalActivo('devoluciones'), remitoR: abrirRemitoRManual, exportar: exportarVentas,
@@ -42027,7 +42186,7 @@ function obtenerCategoriaProducto(producto) {
               </div>
             </div>
 
-            <div className="sf-ord-kpis">
+            {usuarioPuedeVerResumenes() && <div className="sf-ord-kpis">
               <div className="sf-ord-kpi">
                 <span>Pedidos</span>
                 <strong>{resumenPedidosCompra.cantidad}</strong>
@@ -42044,7 +42203,7 @@ function obtenerCategoriaProducto(producto) {
                 <span>Falta pagar</span>
                 <strong>{formatearDineroCompacto(resumenPedidosCompra.faltaPagar)}</strong>
               </div>
-            </div>
+            </div>}
 
             <div className="sf-ord-card">
               {pedidosCompraVisualizados.length === 0 ? (
@@ -43359,6 +43518,7 @@ function obtenerCategoriaProducto(producto) {
             puedeCombos={puedeUsarCombos}
             puedeVender={puedeVerVentas}
             esAdmin={esAdminActual}
+            verTotales={usuarioPuedeVerResumenes()}
             acciones={{
               estado: estadoRealPresupuesto, numero: obtenerNumeroPresupuestoTexto, exportar: exportarPresupuestos,
               nuevo: () => nuevoPresupuestoCon(), ver: verPresupuesto, editar: abrirEdicionPresupuesto, duplicar: duplicarPresupuesto, pdf: abrirPdfPresupuesto, whatsapp: enviarWhatsAppPresupuesto,
@@ -45389,7 +45549,7 @@ function obtenerCategoriaProducto(producto) {
               <TotalesSF items={[
                 { etiqueta: 'Ventas', valor: ventas.length },
                 { etiqueta: 'Unidades vendidas', valor: formatearCantidad(neto('cantidad')) },
-                { etiqueta: 'Importe vendido', valor: formatearDinero(neto('importe')) },
+                ...(usuarioPuedeVerResumenes() ? [{ etiqueta: 'Importe vendido', valor: formatearDinero(neto('importe')) }] : []),
                 { etiqueta: 'Última venta', valor: ventas[0]?.fecha ? formatearFecha(ventas[0].fecha) : '—' }
               ]} />
               <section className="sf-w-panel">
@@ -48360,23 +48520,29 @@ function obtenerCategoriaProducto(producto) {
               const netoVigente = vigente ? convertirCostoProveedorAPesos(vigente, formProducto) : 0;
               const conPrecio = filas.filter((f) => f.neto > 0);
               const masBarato = conPrecio.length > 1 ? Math.min(...conPrecio.map((f) => f.neto)) : null;
+              const editando = proveedorProductoEditor;
               const volver = () => { setProveedorProductoEditor(null); setPestanaProducto('general'); };
+              const quitarProveedor = async (costo, index) => {
+                const ok = await confirmarSistema(`Se quita ${costo.proveedor || 'este proveedor'} de este producto. Se aplica cuando guardes el producto.`, { tipo: 'warning', titulo: '¿Quitar proveedor?', textoAceptar: 'Quitar', textoCancelar: 'Cancelar' });
+                if (ok) eliminarCostoProveedorProducto(index);
+              };
               return (
                 <div className="sf-np-tab sf-np-provtab" hidden={pestanaProducto !== 'proveedores'} onKeyDown={(e) => {
                   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (proveedorProductoEditor) setProveedorProductoEditor(null); else volver(); return; }
                   // Enter dentro de esta pantalla no debe guardar el producto.
                   if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (proveedorProductoEditor) guardarEditorProveedorProducto(); }
                 }}>
-                  <div className="sf-np-prov-panel" role="dialog" aria-label="Proveedores del producto">
-                    <div className="sf-np-prov-cabeza">
-                      <div><strong>Proveedores</strong><span>{formProducto.descripcion || 'Producto sin nombre'}</span></div>
-                      <button type="button" className="sf-np-btn es-borde" onClick={volver}>Volver al producto</button>
+                  <div className="sf-np-prov-barra">
+                    <p className="sf-np-ayuda">El precio se calcula con el costo <b>actualizado más recientemente</b>.</p>
+                    <button type="button" className="sf-np-btn es-sutil" title="Cierra este producto y abre la lista de proveedores" onClick={async () => { if (!(await puedeSalirDelProducto())) return; setModalActivo(null); setVista('proveedores'); }}><Users size={15} /> Lista de proveedores</button>
+                    {!editando && <button type="button" className="sf-np-btn es-principal" onClick={agregarCostoProveedorProducto}><Plus size={15} /> Agregar proveedor</button>}
+                  </div>
+                  <div className={`sf-np-card sf-np-prov-tabla ${editando ? 'con-editor' : ''}`} role="table" aria-label="Proveedores del producto">
+                    <div className="sf-np-prov-fila es-titulos" role="row">
+                      <span role="columnheader">Proveedor</span><span role="columnheader">Condición</span><span role="columnheader" className="es-num">Lista</span><span role="columnheader" className="es-num">Desc.</span><span role="columnheader" className="es-num">Gastos</span><span role="columnheader" className="es-num">Costo neto sin IVA</span><span role="columnheader"><span className="sr-only">Acciones</span></span>
                     </div>
-                    <div className="sf-np-prov-cuerpo">
-                      <div className="sf-np-prov-lista">
-                        <p className="sf-np-ayuda">El precio se calcula con el costo <b>actualizado más recientemente</b>.</p>
-                        {filas.length === 0 && <div className="sf-np-fichaprov"><p className="sf-np-ayuda">Todavía no agregaste proveedores.</p></div>}
-                        {filas.map(({ costo, index, neto }) => {
+                    {filas.length === 0 && <p className="sf-np-ayuda sf-np-prov-vacio">Este producto todavía no tiene proveedores. Tocá «Agregar proveedor» para cargar el primero.</p>}
+                    {filas.map(({ costo, index, neto }) => {
                           const enUso = Boolean(vigente) && vigente.id === costo.id;
                           const maestro = obtenerProveedorMaestroPorNombre(costo.proveedor || '');
                           const condiciones = normalizarCondicionesCompra(maestro);
@@ -48390,37 +48556,32 @@ function obtenerCategoriaProducto(producto) {
                           const dias = textoSeguroTrim(costo.actualizado, '') ? obtenerDiasDesdeFecha(costo.actualizado) : null;
                           const hace = dias === null ? '' : (dias <= 0 ? 'actualizado hoy' : (dias === 1 ? 'actualizado hace 1 día' : `actualizado hace ${dias} días`));
                           const diferencia = !enUso && neto > 0 && netoVigente > 0 ? neto - netoVigente : 0;
+                          const esEditado = Boolean(editando) && editando.index === index;
                           return (
-                            <article key={costo.id || index} className={`sf-np-fichaprov ${enUso ? 'es-enuso' : ''}`}>
-                              <div className="sf-np-entre">
-                                <div className="min-w-0">
-                                  <h4>{costo.proveedor || 'Sin proveedor'}
-                                    {enUso && <span className="sf-np-marca es-enuso">En uso</span>}
-                                    {masBarato !== null && neto === masBarato && <span className="sf-np-marca es-barato">Más barato</span>}
-                                  </h4>
-                                  <p className="sf-np-ayuda">{[costo.codigoProveedor ? `Código ${costo.codigoProveedor}` : '', legado ? 'Compra confirmada' : (condicion?.nombre || 'Contado'), hace].filter(Boolean).join(' · ')}</p>
-                                <p className="sf-np-ayuda">
-                                  Lista {lista > 0 ? (compra.factor > 1 ? `${formatearDinero(listaCompra)} por ${compra.unidad.toLowerCase()} de ${formatearCantidad(compra.factor)}` : formatearDinero(lista)) : '—'}{abreviarMonedaCosto(costo.moneda) ? ` ${abreviarMonedaCosto(costo.moneda)}` : ''}
-                                  {!legado && descuento > 0 ? ` · descuento ${formatearPorcentaje(descuento)} %` : ''}
-                                  {!legado && gastos > 0 ? ` · gastos ${formatearPorcentaje(gastos)} %` : ''}
-                                  {Math.abs(diferencia) >= 0.01 && <><br /><b>{formatearDinero(Math.abs(diferencia))} {diferencia < 0 ? 'menos' : 'más'} que el que está en uso</b></>}
-                                </p>
-                                </div>
-                                <div className="sf-np-neto"><span className="sf-np-ayuda">Costo neto sin IVA</span><strong>{neto > 0 ? formatearDinero(neto) : '—'}</strong></div>
+                            <div key={costo.id || index} role="row" className={`sf-np-prov-fila ${enUso ? 'es-enuso' : ''} ${esEditado ? 'es-editando' : ''}`}>
+                              <div role="cell" className="sf-np-prov-nombre" title={[costo.proveedor, costo.codigoProveedor ? `Código ${costo.codigoProveedor}` : '', hace].filter(Boolean).join(' · ')}>
+                                <strong>{costo.proveedor || 'Sin proveedor'}</strong>
+                                {enUso && <span className="sf-np-marca es-enuso">En uso</span>}
+                                {masBarato !== null && neto === masBarato && <span className="sf-np-marca es-barato">Más barato</span>}
+                                <small>{[costo.codigoProveedor ? `Código ${costo.codigoProveedor}` : '', hace].filter(Boolean).join(' · ')}</small>
                               </div>
-                              <div className="sf-np-acciones">
-                                <button type="button" className="sf-np-btn es-chico" onClick={() => abrirEditorProveedorProducto(index)}>Editar</button>
-                                <button type="button" className="sf-np-btn es-chico es-quitar" onClick={() => { setProveedorProductoEditor(null); eliminarCostoProveedorProducto(index); }}>Quitar</button>
-                              </div>
-                            </article>
+                              <span role="cell">{legado ? 'Compra confirmada' : (condicion?.nombre || 'Contado')}</span>
+                              <span role="cell" className="es-num">{lista > 0 ? (compra.factor > 1 ? `${formatearDinero(listaCompra)} x ${formatearCantidad(compra.factor)}` : formatearDinero(lista)) : '—'}{abreviarMonedaCosto(costo.moneda) ? ` ${abreviarMonedaCosto(costo.moneda)}` : ''}</span>
+                              <span role="cell" className="es-num">{!legado && descuento > 0 ? `${formatearPorcentaje(descuento)} %` : '—'}</span>
+                              <span role="cell" className="es-num">{!legado && gastos > 0 ? `${formatearPorcentaje(gastos)} %` : '—'}</span>
+                              <span role="cell" className="es-num sf-np-prov-neto" title={Math.abs(diferencia) >= 0.01 ? `${formatearDinero(Math.abs(diferencia))} ${diferencia < 0 ? 'menos' : 'más'} que el que está en uso` : undefined}><b>{neto > 0 ? formatearDinero(neto) : '—'}</b>{Math.abs(diferencia) >= 0.01 && <small className={diferencia < 0 ? 'es-menos' : ''}>{diferencia < 0 ? '−' : '+'} {formatearDinero(Math.abs(diferencia))}</small>}</span>
+                              <span role="cell" className="sf-np-prov-acciones">
+                                {esEditado ? <span className="sf-np-ayuda">Editando</span> : !editando && (
+                                  <>
+                                    <button type="button" className="sf-np-btn es-chico" onClick={() => abrirEditorProveedorProducto(index)}>Editar</button>
+                                    <button type="button" className="sf-np-btn es-chico es-quitar" onClick={() => quitarProveedor(costo, index)}>Quitar</button>
+                                  </>
+                                )}
+                              </span>
+                            </div>
                           );
-                        })}
-                        <button type="button" className="sf-np-btn" onClick={async () => { if (!(await puedeSalirDelProducto())) return; setModalActivo(null); setVista('proveedores'); }}><Users size={15} /> Administrar la lista de proveedores</button>
-                      </div>
-                      <div className="sf-np-prov-alta">
-                        {!proveedorProductoEditor && (
-                          <button type="button" className="sf-np-btn es-principal" onClick={agregarCostoProveedorProducto}><Plus size={15} /> Agregar proveedor</button>
-                        )}
+                    })}
+                  </div>
             {proveedorProductoEditor && (() => {
               const ed = proveedorProductoEditor;
               const maestroEd = obtenerProveedorMaestroPorNombre(ed.proveedor || '');
@@ -48447,63 +48608,68 @@ function obtenerCategoriaProducto(producto) {
               const netoPesosEd = netoEd * (cotizacionEd || 0);
               const etiquetaMonedaEd = monedaEd === 'USD_BNA' ? 'DL O' : (monedaEd === 'USD_BLUE' ? 'DL B' : 'Pesos');
               const cambiarEd = (cambios) => setProveedorProductoEditor((prev) => ({ ...prev, ...cambios, ...(Object.keys(cambios).some((k) => ['proveedor', 'condicionCompra', 'descuentos', 'gastos', 'overrideDesc', 'overrideGastos'].includes(k)) ? { esCompra: false } : {}) }));
+              const otrosProveedores = new Set((formProducto.proveedoresCostos || []).filter((c, i) => i !== ed.index && c?.proveedor).map((c) => normalizarClaveProveedorFlexible(c.proveedor)));
+              const proveedoresElegibles = proveedoresInventario.filter((nombre) => !otrosProveedores.has(normalizarClaveProveedorFlexible(nombre)));
               return (
-                <div className="sf-np-editor sf-prov-editor space-y-4">
-                    <h4 className="sf-prov-editor-titulo text-sm font-black uppercase tracking-wide text-gray-800">{ed.index < 0 ? 'Agregar proveedor al producto' : 'Editar proveedor del producto'}</h4>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Proveedor</span>
+                <div className="sf-np-card sf-np-editor sf-prov-editor">
+                    <h4 className="sf-prov-editor-titulo">{ed.index < 0 ? 'Agregar proveedor' : `Editar ${ed.proveedor || 'proveedor'}`}</h4>
+                    <div className="sf-np-prov-grilla">
+                      <label className="sf-np-campo es-doble">
+                        <span className="sf-prov-editor-label">Proveedor</span>
                         <SelectSF value={ed.proveedor || ''} onChange={(e) => {
                           const m = obtenerProveedorMaestroPorNombre(e.target.value);
                           const cs = normalizarCondicionesCompra(m);
                           cambiarEd({ proveedor: e.target.value, condicionCompra: cs[0]?.nombre || 'Contado', descuentos: cs[0]?.descuentos || ['', '', '', '', ''], gastos: cs[0]?.gastos ?? '', overrideDesc: false, overrideGastos: false, conIva: Boolean(m?.preciosConIva) });
-                        }} className="w-full px-2 py-2 rounded-md border border-gray-200 font-bold">
-                          <option value="">Seleccionar proveedor</option>
-                          {proveedoresInventario.map((provNombre) => <option key={`ed-prov-${provNombre}`} value={provNombre}>{provNombre}</option>)}
+                        }}>
+                          <option value="">Elegí un proveedor</option>
+                          {proveedoresElegibles.map((provNombre) => <option key={`ed-prov-${provNombre}`} value={provNombre}>{provNombre}</option>)}
                         </SelectSF>
                       </label>
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Código del proveedor</span>
-                        <input value={ed.codigoProveedor || ''} onChange={(e) => cambiarEd({ codigoProveedor: e.target.value })} className="w-full px-2 py-2 rounded-md border border-gray-200 font-bold" placeholder="Código" />
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label">Código del proveedor</span>
+                        <input value={ed.codigoProveedor || ''} onChange={(e) => cambiarEd({ codigoProveedor: e.target.value })} placeholder="Opcional" />
                       </label>
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Condición de compra</span>
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label">Condición de compra</span>
                         <SelectSF value={condEd?.nombre || ''} onChange={(e) => {
                           const c = condsEd.find((x) => x.nombre === e.target.value);
                           cambiarEd({ condicionCompra: e.target.value, descuentos: c?.descuentos || ['', '', '', '', ''], gastos: c?.gastos ?? '', overrideDesc: false, overrideGastos: false });
-                        }} className="w-full px-2 py-2 rounded-md border border-gray-200 font-bold">
+                        }}>
                           {condsEd.map((c) => <option key={`ed-cond-${c.id}`} value={c.nombre}>{c.nombre}</option>)}
                         </SelectSF>
                       </label>
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Moneda</span>
-                        <SelectSF value={ed.moneda || 'ARS'} onChange={(e) => cambiarEd({ moneda: e.target.value })} className="w-full px-2 py-2 rounded-md border border-gray-200 font-bold">
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label">{factorEquivalenciaEd > 1 ? `Precio de lista por ${nombreUnidadCompraEd.toLowerCase()}` : 'Precio de lista'}</span>
+                        <CampoNumeroSF value={String(ed.lista ?? '')} decimales={2} onValor={(v) => cambiarEd({ lista: v })} className="text-right" placeholder="0,00" aria-label="Precio de lista" />
+                      </label>
+                      {!ed.esCompra ? (
+                        <label className="sf-np-campo">
+                          <span className="sf-prov-editor-label">IVA del precio de lista</span>
+                          <SelectSF value={ed.listaConIva ? (ed.ivaLista || '21') : 'no'} onChange={(e) => cambiarEd(e.target.value === 'no' ? { listaConIva: false } : { listaConIva: true, ivaLista: e.target.value })}>
+                            <option value="no">Sin IVA (neto)</option>
+                            <option value="21">Incluye IVA 21%</option>
+                            <option value="10.5">Incluye IVA 10,5%</option>
+                          </SelectSF>
+                        </label>
+                      ) : <div className="sf-np-campo"><span className="sf-prov-editor-label">IVA del precio de lista</span><p className="sf-np-ayuda">Costo de una compra confirmada, sin IVA.</p></div>}
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label">Moneda</span>
+                        <SelectSF value={ed.moneda || 'ARS'} onChange={(e) => cambiarEd({ moneda: e.target.value })}>
                           <option value="ARS">Pesos</option>
                           <option value="USD_BNA">Dólar oficial</option>
                           <option value="USD_BLUE">Dólar blue</option>
                         </SelectSF>
                       </label>
-                      <label className="block col-span-2 sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">{factorEquivalenciaEd > 1 ? `Lista del proveedor por ${nombreUnidadCompraEd.toLowerCase()} (sin descuento)` : 'Lista del proveedor (sin descuento)'}</span>
-                        <div className="flex items-stretch gap-2">
-                          <CampoNumeroSF value={String(ed.lista ?? '')} decimales={2} onValor={(v) => cambiarEd({ lista: v })} className="flex-1 min-w-0 px-2 py-2 rounded-md border border-gray-200 font-black text-right" placeholder="0,00" aria-label="Precio de lista" />
-                          {!ed.esCompra && (
-                            <div className="sf-prov-editor-ivatoggle shrink-0 inline-flex items-center gap-2 rounded-md border border-gray-200 px-3">
-                              <label className="sf-piv-switch">
-                                <input type="checkbox" checked={Boolean(ed.listaConIva)} onChange={(e) => cambiarEd({ listaConIva: e.target.checked })} />
-                                <span className="sf-piv-slider" />
-                              </label>
-                              <SelectSF value={ed.ivaLista || '21'} disabled={!ed.listaConIva} onChange={(e) => cambiarEd({ ivaLista: e.target.value })} className="sf-piv-select">
-                                <option value="21">IVA 21%</option>
-                                <option value="10.5">IVA 10,5%</option>
-                              </SelectSF>
-                            </div>
-                          )}
-                        </div>
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label sf-np-prov-etiqueta">Descuentos (%){ed.overrideDesc && <button type="button" title="Usar los descuentos de la condición de compra" onClick={(e) => { e.preventDefault(); cambiarEd({ overrideDesc: false, descuentos: condEd?.descuentos || ['', '', '', '', ''] }); }} className="sf-prov-usar">Restablecer</button>}</span>
+                        <CampoDescuentosSF valores={descEd} onValores={(v) => cambiarEd({ overrideDesc: true, descuentos: v })} placeholder="Ej.: 20 + 5" aria-label="Descuentos en cascada" className={ed.overrideDesc ? 'es-propio' : ''} />
                       </label>
-                      <div className="col-span-2 grid grid-cols-2 gap-3">
-                        <div className="block sf-np-campo">
-                          <span className="sf-prov-editor-label block mb-1 text-[10px] font-bold text-gray-500 uppercase leading-none">Unidad de compra</span>
+                      <label className="sf-np-campo">
+                        <span className="sf-prov-editor-label sf-np-prov-etiqueta">Gastos / flete (%){ed.overrideGastos && <button type="button" title="Usar el gasto de la condición de compra" onClick={(e) => { e.preventDefault(); cambiarEd({ overrideGastos: false, gastos: condEd?.gastos ?? '' }); }} className="sf-prov-usar">Restablecer</button>}</span>
+                        <input value={gastosEd ?? ''} inputMode="decimal" placeholder="0" onChange={(e) => cambiarEd({ overrideGastos: true, gastos: e.target.value.replace(',', '.') })} className={`text-right ${ed.overrideGastos ? 'es-propio' : ''}`} />
+                      </label>
+                      <div className="sf-np-campo">
+                        <span className="sf-prov-editor-label">Unidad de compra</span>
                           <SelectorUnidadCompra
                             valor={esOtraUnidadCompraEd ? '__otra' : unidadCompraEd}
                             placeholder="Sin unidad de compra"
@@ -48514,33 +48680,19 @@ function obtenerCategoriaProducto(producto) {
                             }}
                           />
                           {esOtraUnidadCompraEd && <input value={unidadCompraEd} onChange={(e) => cambiarEd({ unidadCompra: e.target.value })} placeholder="Escribí la unidad" className="mt-1 w-full px-2 py-2 rounded-md border border-gray-200 font-bold" />}
-                        </div>
-                        <div className="block sf-np-campo">
-                          <span className="sf-prov-editor-label block mb-1 text-[10px] font-bold text-gray-500 uppercase leading-none">Trae cuántos {etiquetaUnidadVentaPlural(formProducto.unidad)}</span>
-                          <CampoNumeroSF value={String(unidadesPorCompraEd ?? '')} onValor={(nuevo) => {
-                            cambiarEd({ unidadesPorCompra: nuevo });
-                          }} placeholder="Ej: 100" className="w-full h-[38px] px-2 rounded-md border border-gray-200 font-bold" />
-                        </div>
+                      </div>
+                      <div className="sf-np-campo">
+                        <span className="sf-prov-editor-label">Trae cuántos {etiquetaUnidadVentaPlural(formProducto.unidad)}</span>
+                        <CampoNumeroSF value={String(unidadesPorCompraEd ?? '')} onValor={(nuevo) => cambiarEd({ unidadesPorCompra: nuevo })} placeholder="Ej.: 100" aria-label="Unidades por compra" />
                       </div>
                       {listaQuedoPorUnidad && (
-                        <div className="sf-prov-aviso col-span-2">
+                        <div className="sf-prov-aviso es-ancho">
                           <span>{formatearDinero(parseNumeroBasico(ed.lista))} era el precio por {unidadVentaEd}. Escribí arriba el precio por {nombreUnidadCompraEd.toLowerCase()}.</span>
                           <button type="button" onClick={() => cambiarEd({ lista: String(Number((parseNumeroBasico(ed.lista) * factorEquivalenciaEd).toFixed(2))) })}>Poner {formatearDinero(parseNumeroBasico(ed.lista) * factorEquivalenciaEd)}</button>
                         </div>
                       )}
                     </div>
-                    <div className="sf-np-fila">
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Descuentos (%)</span>
-                        <CampoDescuentosSF valores={descEd} onValores={(v) => cambiarEd({ overrideDesc: true, descuentos: v })} placeholder="Ej.: 20 + 5" aria-label="Descuentos en cascada" className={`w-full px-2 py-2 rounded-md border font-bold ${ed.overrideDesc ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}`} />
-                        {ed.overrideDesc && <button type="button" onClick={() => cambiarEd({ overrideDesc: false, descuentos: condEd?.descuentos || ['', '', '', '', ''] })} className="sf-prov-usar">Usar los de la condición</button>}
-                      </label>
-                      <label className="block sf-np-campo">
-                        <span className="sf-prov-editor-label text-[10px] font-bold text-gray-500 uppercase">Gastos / flete (%)</span>
-                        <input value={gastosEd ?? ''} inputMode="decimal" placeholder="0" onChange={(e) => cambiarEd({ overrideGastos: true, gastos: e.target.value.replace(',', '.') })} className={`w-full px-2 py-2 rounded-md border font-bold text-right ${ed.overrideGastos ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}`} />
-                        {ed.overrideGastos && <button type="button" onClick={() => cambiarEd({ overrideGastos: false, gastos: condEd?.gastos ?? '' })} className="sf-prov-usar">Usar el de la condición</button>}
-                      </label>
-                    </div>
+                    <div className="sf-np-prov-pie">
                     <div className="sf-prov-editor-total rounded-lg bg-indigo-50 border border-indigo-100 p-3 text-xs">
                       <div className="flex justify-between gap-3">
                         <span className="sf-prov-editor-total-label">Costo neto sin IVA{factorEquivalenciaEd > 1 ? ` por ${unidadVentaEd}` : ''}{esDolarEd ? ` (${etiquetaMonedaEd})` : ''}</span>
@@ -48559,16 +48711,12 @@ function obtenerCategoriaProducto(producto) {
                         </div>
                       )}
                     </div>
-                    <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setProveedorProductoEditor(null)} className="sf-prov-editor-cancelar px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-700">Cancelar</button>
-                      <button type="button" onClick={guardarEditorProveedorProducto} className="sf-prov-editor-guardar px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-black">Guardar proveedor</button>
+                      <button type="button" onClick={() => setProveedorProductoEditor(null)} className="sf-np-btn">Cancelar</button>
+                      <button type="button" onClick={guardarEditorProveedorProducto} className="sf-np-btn es-principal">Guardar proveedor</button>
                     </div>
                 </div>
               );
             })()}
-                      </div>
-                    </div>
-                  </div>
                 </div>
               );
             })()}
@@ -49541,8 +49689,8 @@ function obtenerCategoriaProducto(producto) {
 
       {modalActivo === 'usuario_form' && (
         <Modal
-          titulo={usuarioAEditar ? 'Editar Usuario' : 'Nuevo Usuario'}
-          customWidth="max-w-3xl"
+          titulo={usuarioAEditar ? 'Editar usuario' : 'Nuevo usuario'}
+          customWidth="max-w-6xl"
           extraClases="sf-usr-modal"
           onClose={() => {
             setModalActivo(null);
