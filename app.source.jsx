@@ -10,7 +10,7 @@ import {
   Eye, EyeOff, Copy, Monitor, Smartphone, ShoppingCart, Layers, BookOpen,
   Camera, Pencil, FileDown, Receipt, Banknote, ChevronsUpDown, ScanBarcode, ArrowDownCircle, Mail, MapPin, Globe, History, Download, Upload, Paperclip, ChevronDown, ChevronUp, ChevronRight, Bell, Landmark, Undo2, RefreshCw,
   Percent, Boxes, PiggyBank, CalendarClock, ArrowUp, ArrowDown, ArrowUpDown, MessageSquare,
-  MoreVertical, Menu as IconoMenuLateral, Palette, Building2, ScanSearch
+  MoreVertical, Menu as IconoMenuLateral, Palette, Building2, ScanSearch, Tag, Pause, Play
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTableBase from 'jspdf-autotable';
@@ -575,9 +575,141 @@ const seguirOperacionUsuario = (promesa, mensaje = '') => {
 };
 // Texto que acompaña a las operaciones de una acción larga (p. ej. "Guardando venta…").
 const definirContextoCarga = (texto = '') => { estadoCargaGlobal.contexto = texto; avisarCargaGlobal(); };
-const setDoc = (...args) => seguirOperacionUsuario(setDocFirestore(...args));
-const updateDoc = (...args) => seguirOperacionUsuario(updateDocFirestore(...args));
-const addDoc = (...args) => seguirOperacionUsuario(addDocFirestore(...args));
+// ---------- Listas de precios ----------
+// La lista General es el precio de cada producto. Las demás salen de ese
+// precio con un porcentaje (ej.: −15 % para mayoristas) y su redondeo.
+const normalizarListasPrecios = (configuracion = {}) => (Array.isArray(configuracion?.listasPrecios) ? configuracion.listasPrecios : [])
+  .filter((x) => x && String(x.id || '').trim() && String(x.nombre || '').trim())
+  .map((x) => ({ id: String(x.id).trim(), nombre: String(x.nombre).trim(), porcentaje: Number(String(x.porcentaje ?? 0).replace(',', '.')) || 0, redondeo: ['10', '50', '100'].includes(String(x.redondeo)) ? String(x.redondeo) : 'ninguno' }));
+const aplicarListaPrecio = (precio = 0, lista = null) => {
+  const base = Number(precio) || 0;
+  if (!lista || !(base > 0)) return base;
+  let valor = base * (1 + (Number(lista.porcentaje) || 0) / 100);
+  const paso = Number(lista.redondeo) || 0;
+  valor = paso > 0 ? Math.round(valor / paso) * paso : Math.round(valor * 100) / 100;
+  return Math.max(0, valor);
+};
+const textoPorcentajeLista = (lista) => (lista ? `${lista.porcentaje > 0 ? '+' : lista.porcentaje < 0 ? '−' : ''}${Math.abs(lista.porcentaje).toLocaleString('es-AR')} %` : '');
+
+// ---------- Promociones ----------
+// Una promoción dice qué productos, cuándo (fechas, días y horario) y cuánto:
+// % de descuento, precio fijo, llevá X pagá Y o descuento desde N unidades.
+const DIAS_PROMO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const fechaLocalISO = (f = new Date()) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+const minutosHora = (h = '') => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const promoVigente = (promo, ahora = new Date()) => {
+  if (!promo || promo.activa === false) return false;
+  const hoy = fechaLocalISO(ahora);
+  if (promo.desde && hoy < promo.desde) return false;
+  if (promo.hasta && hoy > promo.hasta) return false;
+  const dias = Array.isArray(promo.dias) ? promo.dias.map(Number) : [];
+  if (dias.length && !dias.includes(ahora.getDay())) return false;
+  const d = minutosHora(promo.horaDesde); const h = minutosHora(promo.horaHasta);
+  const ya = ahora.getHours() * 60 + ahora.getMinutes();
+  if (d !== null && ya < d) return false;
+  if (h !== null && ya > h) return false;
+  return true;
+};
+const estadoPromo = (promo, ahora = new Date()) => {
+  if (promo?.activa === false) return 'pausada';
+  const hoy = fechaLocalISO(ahora);
+  if (promo?.hasta && hoy > promo.hasta) return 'vencida';
+  if (promoVigente(promo, ahora)) return 'vigente';
+  return 'programada';
+};
+const promoAlcanzaProducto = (promo, producto = {}) => {
+  const a = promo?.alcance || {};
+  const n = (v) => String(v || '').trim().toLowerCase();
+  if (a.tipo === 'categoria') return Boolean(a.categoria) && n(producto.categoria) === n(a.categoria);
+  if (a.tipo === 'marca') return Boolean(a.marca) && n(producto.marca) === n(a.marca);
+  return Array.isArray(a.productos) && a.productos.includes(producto.id);
+};
+// Cuánto % de descuento le corresponde a un renglón con esa promoción (0 si no aplica).
+const descuentoPromoRenglon = (promo, precioUnitario = 0, cantidad = 0) => {
+  const precio = Number(precioUnitario) || 0; const q = Number(cantidad) || 0;
+  if (!(precio > 0) || !(q > 0)) return 0;
+  if (promo.tipo === 'porcentaje') return Math.min(100, Math.max(0, Number(promo.valor) || 0));
+  if (promo.tipo === 'precio') { const fijo = Number(promo.valor) || 0; return fijo > 0 && fijo < precio ? (1 - fijo / precio) * 100 : 0; }
+  if (promo.tipo === 'desde') return q + 0.0001 >= (Number(promo.desdeCantidad) || 0) ? Math.min(100, Math.max(0, Number(promo.valor) || 0)) : 0;
+  if (promo.tipo === 'nxm') {
+    const lleva = Math.floor(Number(promo.lleva) || 0); const paga = Math.floor(Number(promo.paga) || 0);
+    if (!(lleva > paga) || paga < 1) return 0;
+    const gratis = Math.floor(q / lleva) * (lleva - paga);
+    return gratis > 0 ? (gratis / q) * 100 : 0;
+  }
+  return 0;
+};
+const textoTipoPromo = (promo = {}) => {
+  if (promo.tipo === 'precio') return `Precio ${formatearDinero(Number(promo.valor) || 0)}`;
+  if (promo.tipo === 'nxm') return `${promo.lleva || 0}x${promo.paga || 0}`;
+  if (promo.tipo === 'desde') return `−${Number(promo.valor) || 0} % desde ${promo.desdeCantidad || 0}`;
+  return `−${Number(promo.valor) || 0} %`;
+};
+const textoVigenciaPromo = (promo = {}) => {
+  const partes = [];
+  const dias = Array.isArray(promo.dias) ? promo.dias.map(Number).sort() : [];
+  partes.push(dias.length === 0 || dias.length === 7 ? 'Todos los días' : dias.map((d) => DIAS_PROMO[d]).join(', '));
+  if (promo.horaDesde || promo.horaHasta) partes.push(`${promo.horaDesde || '00:00'} a ${promo.horaHasta || '23:59'}`);
+  const f = (v) => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}` : '');
+  if (promo.desde && promo.hasta) partes.push(`del ${f(promo.desde)} al ${f(promo.hasta)}`);
+  else if (promo.desde) partes.push(`desde el ${f(promo.desde)}`);
+  else if (promo.hasta) partes.push(`hasta el ${f(promo.hasta)}`);
+  return partes.join(' · ');
+};
+
+// ---------- Modo Sucursales ----------
+// Solo existe en las instalaciones que lo traen habilitado en
+// company-runtime-config.js (modoSucursalesDisponible). En el resto no se
+// muestra ni cambia nada.
+const SUCURSALES_DISPONIBLE = COMPANY_RUNTIME_CONFIG?.modoSucursalesDisponible === true;
+// Estado vivo del modo (lo actualiza la app en cada render). Lo usan las
+// funciones de grabado para repartir el stock y marcar los movimientos.
+const CTX_SUCURSAL = { activo: false, vista: null, operacion: null, principal: null, productos: new Map() };
+const numeroStockSucursal = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+// Stock de un producto en una sucursal. El depósito central (principal) tiene
+// lo que no está repartido en las otras: total − suma de las demás.
+const stockEnSucursal = (producto, sucursalId, principalId) => {
+  const mapa = producto?.stockSucursales && typeof producto.stockSucursales === 'object' ? producto.stockSucursales : {};
+  const total = numeroStockSucursal(producto?.cantidad ?? producto?.stock ?? 0);
+  if (!sucursalId) return total;
+  if (sucursalId !== principalId) return Math.max(0, numeroStockSucursal(mapa[sucursalId]));
+  const otras = Object.entries(mapa).filter(([id]) => id !== principalId).reduce((a, [, v]) => a + Math.max(0, numeroStockSucursal(v)), 0);
+  return Math.max(0, Math.round((total - otras) * 1000) / 1000);
+};
+const coleccionDeRef = (ref) => ref?.parent?.id || (typeof ref?.col === 'string' ? ref.col.split('/').pop() : '') || '';
+// Un cambio de stock hecho mirando una sucursal se aplica a esa sucursal:
+// la diferencia entra al total y, si no es el depósito central, a su parte.
+const traducirStockSucursal = (ref, datos, { completo = false } = {}) => {
+  if (!CTX_SUCURSAL.activo || !datos || typeof datos !== 'object' || coleccionDeRef(ref) !== 'productos') return datos;
+  const base = CTX_SUCURSAL.productos.get(ref?.id);
+  let salida = datos;
+  if (completo && base?.stockSucursales && datos.stockSucursales === undefined) salida = { ...salida, stockSucursales: base.stockSucursales };
+  const suc = CTX_SUCURSAL.vista;
+  if (!suc || datos.cantidad === undefined || datos.__stockDirecto) {
+    if (salida.__stockDirecto) { salida = { ...salida }; delete salida.__stockDirecto; }
+    return salida;
+  }
+  const nuevo = numeroStockSucursal(datos.cantidad);
+  if (!base) {
+    return suc === CTX_SUCURSAL.principal ? salida : { ...salida, stockSucursales: { ...(datos.stockSucursales || {}), [suc]: Math.max(0, nuevo) } };
+  }
+  const visto = stockEnSucursal(base, suc, CTX_SUCURSAL.principal);
+  const delta = nuevo - visto;
+  const total = Math.max(0, Math.round((numeroStockSucursal(base.cantidad ?? base.stock) + delta) * 1000) / 1000);
+  salida = { ...salida, cantidad: total, ...(datos.stock !== undefined ? { stock: total } : {}) };
+  if (suc !== CTX_SUCURSAL.principal) salida.stockSucursales = { ...(base.stockSucursales || {}), [suc]: Math.max(0, Math.round((visto + delta) * 1000) / 1000) };
+  return salida;
+};
+// Los movimientos y cierres nuevos quedan marcados con la sucursal donde se hicieron.
+const marcarSucursalNuevo = (ref, datos) => {
+  if (!CTX_SUCURSAL.activo || !datos || typeof datos !== 'object' || datos.sucursalId) return datos;
+  const col = coleccionDeRef(ref);
+  if (!['movimientos', 'historial_caja', 'pagos_proveedores', 'presupuestos', 'facturas_emitidas'].includes(col)) return datos;
+  return CTX_SUCURSAL.operacion ? { ...datos, sucursalId: CTX_SUCURSAL.operacion } : datos;
+};
+const setDoc = (ref, datos, opciones) => seguirOperacionUsuario(setDocFirestore(ref, marcarSucursalNuevo(ref, traducirStockSucursal(ref, datos, { completo: !opciones?.merge })), opciones));
+const updateDoc = (ref, datos, ...resto) => seguirOperacionUsuario(updateDocFirestore(ref, traducirStockSucursal(ref, datos), ...resto));
+const addDoc = (ref, datos) => seguirOperacionUsuario(addDocFirestore(ref, marcarSucursalNuevo(ref, datos)));
 const deleteDoc = (...args) => seguirOperacionUsuario(deleteDocFirestore(...args));
 const uploadString = (...args) => seguirOperacionUsuario(uploadStringStorage(...args), 'Subiendo imagen…');
 const getDocs = (...args) => seguirOperacionUsuario(getDocsFirestore(...args), 'Buscando datos…');
@@ -2276,6 +2408,47 @@ const construirHtmlTicket = ({
     ${pie ? `${linea}<div class="c peq">${escTicket(pie).replace(/\n/g, '<br>')}</div>` : ''}
   </div>${autoPrint ? AUTO_PRINT_READY_SCRIPT : ''}</body></html>`;
 };
+// Ticket de resumen (cierre de caja, recibo de cobro): secciones con filas «concepto … importe».
+const construirHtmlTicketResumen = ({ ancho = '80', empresa = '', lineasEmpresa = [], titulo = '', lineasCab = [], secciones = [], firma = '', pie = '', autoPrint = false } = {}) => {
+  const anchoMm = ancho === '58' ? 58 : 80;
+  const util = anchoMm === 58 ? 48 : 72;
+  const fuente = anchoMm === 58 ? 10.5 : 11.5;
+  const fila = ([a, b, clase = '']) => `<div class="fd ${clase}"><span>${escTicket(a)}</span><b>${escTicket(b)}</b></div>`;
+  const cuerpo = secciones.filter((sec) => sec && (sec.filas || []).length).map((sec) => `
+    <div class="sep"></div>
+    ${sec.titulo ? `<div class="st">${escTicket(sec.titulo)}</div>` : ''}
+    ${sec.filas.map(fila).join('')}`).join('');
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8" /><title>${escTicket(titulo)}</title>
+  <style>
+    @page { size: ${anchoMm}mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #000; font-size: ${fuente}px; line-height: 1.32; }
+    .tk { width: ${util}mm; margin: 0 auto; padding: 3mm 0 6mm; }
+    .c { text-align: center; }
+    .emp { font-size: ${fuente + 3}px; font-weight: 700; }
+    .peq { font-size: ${fuente - 1.5}px; }
+    .tit { margin-top: 4px; font-size: ${fuente + 1}px; font-weight: 700; }
+    .sep { border-top: 1px dashed #000; margin: 5px 0; }
+    .st { font-weight: 700; margin: 2px 0 1px; }
+    .fd { display: flex; justify-content: space-between; gap: 6px; }
+    .fd b { font-weight: 600; white-space: nowrap; }
+    .fd.sub span { padding-left: 8px; }
+    .fd.fuerte { font-weight: 800; font-size: ${fuente + 2}px; }
+    .fd.fuerte b { font-weight: 800; }
+    .firma { margin-top: 26px; border-top: 1px solid #000; padding-top: 3px; text-align: center; font-size: ${fuente - 1}px; }
+    @media screen { body { background: #f3f3f3; } .tk { background: #fff; margin: 12px auto; padding: 4mm 3mm 6mm; width: ${anchoMm}mm; box-shadow: 0 1px 4px rgba(0,0,0,.18); } }
+  </style></head><body><div class="tk">
+    <div class="c emp">${escTicket(empresa)}</div>
+    ${lineasEmpresa.filter(Boolean).map((l) => `<div class="c peq">${escTicket(l)}</div>`).join('')}
+    <div class="sep"></div>
+    <div class="c tit">${escTicket(titulo)}</div>
+    ${lineasCab.filter(Boolean).map((l) => `<div class="c peq">${escTicket(l)}</div>`).join('')}
+    ${cuerpo}
+    ${firma ? `<div class="firma">${escTicket(firma)}</div>` : ''}
+    ${pie ? `<div class="sep"></div><div class="c peq">${escTicket(pie).replace(/\n/g, '<br>')}</div>` : ''}
+  </div>${autoPrint ? AUTO_PRINT_READY_SCRIPT : ''}</body></html>`;
+};
 // Formato de impresión: el que eligió el negocio en Ajustes, o el de esta computadora si lo cambió.
 const CLAVE_FORMATO_IMPRESION_EQUIPO = 'sf_formato_impresion';
 const formatoImpresionEquipo = () => { try { return localStorage.getItem(CLAVE_FORMATO_IMPRESION_EQUIPO) || ''; } catch { return ''; } };
@@ -2439,6 +2612,23 @@ const MOTIVOS_DEVOLUCION = ['Anulación de factura', 'Arrepentimiento', 'Product
 const NOMBRES_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DESCRIPCIONES_VENTA_PREESTABLECIDAS = ['Remito X', 'Factura A', 'Factura B'];
 const ACTUALIZACIONES_SISTEMA = [
+  {
+    version: '2026.12.22-339',
+    fecha: '2026-12-30',
+    titulo: 'Promociones, listas de precios, productos en 4 pasos y tickets de caja',
+    cambios: [
+      'Inventario → Promociones: % de descuento, precio fijo, llevá X pagá Y y desde N unidades, con fechas, días y horario. En la venta se aplican solas y, si el cliente lleva menos de lo necesario para una promo por cantidad, el sistema avisa y ofrece completarla.',
+      'Ajustes → Listas de precios: precios para mayoristas a partir del precio general (ej.: −15 %, redondeado). Cada cliente puede tener su lista; en la venta se ve «Precios» con la lista que se usa.',
+      'Venta por bulto: si el producto tiene unidad de compra (ej.: Caja de 10), en la venta se elige «Caja ×10»; el precio es por caja y el stock descuenta las unidades.',
+      'Clientes: nueva opción «No venderle a cuenta si tiene remitos o facturas vencidas». El administrador puede autorizar la venta igual.',
+      'Producto nuevo en 4 pasos en orden: Producto, Compra y costo, Precio de venta, Stock e imagen. Al editar, las mismas 4 secciones son pestañas.',
+      'Producto → Compra y costo: «Guardar proveedor» queda siempre a la vista en pantallas chicas.',
+      'Con impresora de tickets: ticket de cierre de caja (al cerrar pregunta si se imprime), ticket parcial y recibo de cobro en ticket.',
+      'Cajas anteriores: lista más compacta, sin datos cortados.',
+      'Listas desplegables: tocar el título abre la lista del sistema y no la del navegador.',
+      'Celular: las promociones se ven y se aplican en la venta, y se puede elegir vender por caja.'
+    ]
+  },
   {
     version: '2026.12.22-338',
     fecha: '2026-12-29',
@@ -7301,6 +7491,7 @@ const SECCIONES_AJUSTES = [
     { clave: 'negocio', nombre: 'Negocio', icono: Store, detalle: 'Los datos que salen en comprobantes, presupuestos y mensajes.' },
     { clave: 'cobro', nombre: 'Datos de cobro', icono: Banknote, detalle: 'Se agregan solos al recordatorio de WhatsApp de cuenta corriente.' },
     { clave: 'tarjetas', nombre: 'Tarjetas y planes', icono: CreditCard, detalle: 'Tarjetas, cuotas y descuentos que se ofrecen en el punto de ventas.' },
+    { clave: 'listas', nombre: 'Listas de precios', icono: Percent, detalle: 'Precios distintos para mayoristas, distribuidora o zonas, a partir del precio general.' },
     { clave: 'recargos', nombre: 'Recargos por mora', icono: Percent, detalle: 'Qué pasa con los remitos que no se pagan a tiempo.' },
     { clave: 'arca', nombre: 'Facturación ARCA', icono: Receipt, detalle: 'Facturas, notas de crédito y de débito electrónicas.' }
   ] },
@@ -7309,6 +7500,7 @@ const SECCIONES_AJUSTES = [
     { clave: 'app', nombre: 'App para celular', icono: Smartphone, detalle: 'Escaneá el código y usá SeniorFlow en el teléfono.' },
     { clave: 'historialCaja', nombre: 'Caja', icono: History, detalle: 'Quién puede ver el historial de caja.' },
     { clave: 'impresion', nombre: 'Impresión', icono: Printer, detalle: 'Hoja A4 o ticket en impresora térmica de rollo.' },
+    { clave: 'sucursales', nombre: 'Sucursales', icono: MapPin, detalle: 'Varias sucursales con su caja y su stock, y un depósito central.', soloSucursales: true },
     { clave: 'accesos', nombre: 'Usuarios', icono: Users, detalle: 'Quién entra al sistema y con qué permisos.' }
   ] },
   { grupo: 'Sistema', items: [
@@ -9222,7 +9414,7 @@ const CantidadMovil = ({ cantidad, onCambio, onQuitar, onEditar = null }) => (
     <button type="button" className="sf-m-tacho" aria-label="Sacar de la lista" onClick={onQuitar}><Trash2 size={19} /></button>
   </span>
 );
-const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false }) => {
+const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false, bulto = null, onBulto = null }) => {
   const [nombre, setNombre] = useState('');
   const [cantidad, setCantidad] = useState(importeCampo(parseNumeroBasico(item.cantidad)));
   const [precio, setPrecio] = useState(importeCampo(parseNumeroBasico(item.precio)));
@@ -9236,6 +9428,8 @@ const EditorItemMovil = ({ item, onGuardar, onQuitar, onCerrar, manual = false }
       <form className="sf-m-dialogo" onSubmit={guardar}>
         <h2>{manual ? 'Agregar a mano' : item.descripcion}</h2>
         {manual && <label className="sf-m-campo-txt">Descripción<input type="text" autoComplete="off" value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>}
+        {bulto && onBulto && <div className="sf-m-chips" role="group" aria-label="Se vende por"><button type="button" aria-pressed={!(item.presentacion?.unidades > 1)} onClick={() => onBulto('unid')}>Unidad</button><button type="button" aria-pressed={item.presentacion?.unidades > 1} onClick={() => onBulto('__bulto')}>{`${bulto.nombre} ×${formatearCantidad(bulto.unidades)}`}</button></div>}
+        {item.promoId && <p className="sf-m-nota">Promoción: {item.promoNombre} ({item.promoTexto}). Si cambiás el descuento, deja de aplicarse.</p>}
         <div className="sf-m-campos">
           <label>Cantidad<input type="text" inputMode="decimal" value={cantidad} onFocus={(e) => e.target.select()} onChange={(e) => setCantidad(e.target.value)} /></label>
           <label>Precio<input type="text" inputMode="decimal" value={precio} onFocus={(e) => e.target.select()} onChange={(e) => setPrecio(e.target.value)} /></label>
@@ -11361,7 +11555,7 @@ const CSS_SISTEMA = `
           .sf-enterprise-shell .sf-screen-header { padding-top:.75rem !important; padding-bottom:.75rem !important; }
         }
 `;
-const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo, proveedores, puede, acciones, dialogo, onResolverDialogo, sinInternet, eventoInstalar }) => {
+const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo, proveedores, puede, acciones, dialogo, onResolverDialogo, sinInternet, eventoInstalar, sucursales: suc = { disponible: false, modo: false }, promos = [] }) => {
   useTecladoMovil();
   const [pila, setPila] = useState([{ p: 'inicio' }]);
   const [visor, setVisor] = useState(null);
@@ -11386,6 +11580,9 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
   const [textoProveedores, setTextoProveedores] = useState('');
   const [filtroProveedores, setFiltroProveedores] = useState('');
   const [menu, setMenu] = useState(null);
+  const [trfMovil, setTrfMovil] = useState(null);
+  const [recMovil, setRecMovil] = useState(null);
+  const [sucCfgMovil, setSucCfgMovil] = useState(null);
   const menuRef = useRef(null);
   menuRef.current = menu;
   const pantalla = pila[pila.length - 1];
@@ -11790,6 +11987,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             {!datos.caja.abierta ? avisoCaja() : (
               <>
                     <button type="button" className="sf-m-cliente" onClick={() => { setClienteNuevo(null); ir('elegirCliente'); }}><span><small>Cliente</small><b>{nombreClienteVenta}</b></span><em>Cambiar</em></button>
+                    {(suc.listaVenta || suc.modo) && <p className="sf-m-nota">{suc.modo ? `${suc.nombre(suc.operacion)} · ` : ''}Precios: {suc.listaVenta ? `${suc.listaVenta.nombre} ${textoPorcentajeLista(suc.listaVenta)}` : 'General'}</p>}
                     <div className="sf-m-agregar"><button type="button" onClick={() => { setTextoVenta(''); ir('agregar'); }}><Plus size={22} />Agregar producto</button><button type="button" aria-label="Escanear código" onClick={() => ir('escanear', { para: 'venta' })}><ScanBarcode size={24} /></button></div>
                     {!itemsVenta.length ? <p className="sf-m-vacio">Agregá un producto o escaneá su código para empezar.</p> : (
                       <div className="sf-m-tarjeta">{itemsVenta.map((item) => {
@@ -11799,7 +11997,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
                         const descuento = parseNumeroBasico(item.descuento) || 0;
                         return (
                           <ItemMovil key={item.id} alMantener={() => setMenu({ titulo: item.descripcion, opciones: [{ texto: 'Cambiar cantidad o precio', icono: <Pencil size={20} />, hacer: () => setItemEditado(item.id) }, { texto: 'Quitar', peligro: true, icono: <Trash2 size={20} />, hacer: () => acciones.ventaQuitar(item.id) }] })}>
-                            <button type="button" onClick={() => setItemEditado(item.id)}><span>{item.descripcion}</span><small>{formatearDinero(parseNumeroBasico(item.precio))} c/u{descuento > 0 ? ` − ${formatearPorcentaje(descuento)}%` : ''}</small>{falta && <small className="is-aviso">En stock hay {formatearCantidad(Math.max(0, obtenerStockActualProducto(producto)))}</small>}</button>
+                            <button type="button" onClick={() => setItemEditado(item.id)}><span>{item.descripcion}</span><small>{formatearDinero(parseNumeroBasico(item.precio))} {item.presentacion?.unidades > 1 ? `x ${item.presentacion.nombre.toLowerCase()} de ${item.presentacion.unidades}` : 'c/u'}{item.promoId ? '' : (descuento > 0 ? ` − ${formatearPorcentaje(descuento)}%` : '')}{item.promoId && <em className="sf-m-promo"> {item.promoTexto}</em>}</small>{falta && <small className="is-aviso">En stock hay {formatearCantidad(Math.max(0, obtenerStockActualProducto(producto)))}</small>}</button>
                             <div><CantidadMovil cantidad={cantidad} onCambio={(n) => acciones.ventaItem(item.id, { cantidad: n })} onQuitar={() => acciones.ventaQuitar(item.id)} onEditar={() => setItemEditado(item.id)} /><b>{formatearDinero(subtotalItemVenta(item))}</b></div>
                           </ItemMovil>
                         );
@@ -11808,7 +12006,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
               </>
             )}
           </div>
-          {editado && <EditorItemMovil key={editado.id} item={editado} onCerrar={() => setItemEditado('')} onGuardar={(valores) => { acciones.ventaItem(editado.id, valores); setItemEditado(''); }} onQuitar={() => { acciones.ventaQuitar(editado.id); setItemEditado(''); }} />}
+          {editado && <EditorItemMovil key={`${editado.id}-${editado.presentacion?.unidades || 1}`} item={editado} bulto={(() => { const pr = (suc.productosBase || datos.productos || []).find((p) => p.id === editado.productoId); const n = parseNumeroBasico(pr?.unidadesPorCompra) || 1; return n > 1 && (pr?.unidad || 'unid') === 'unid' ? { nombre: textoSeguroTrim(pr.unidadCompra, 'Bulto'), unidades: n } : null; })()} onBulto={(v) => acciones.ventaPresentacion(editado, v)} onCerrar={() => setItemEditado('')} onGuardar={(valores) => { acciones.ventaItem(editado.id, valores); setItemEditado(''); }} onQuitar={() => { acciones.ventaQuitar(editado.id); setItemEditado(''); }} />}
         </>
       );
     },
@@ -12066,6 +12264,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             {puede.caja && <button type="button" className="sf-m-portada-caja" onClick={() => ir('caja')}><span><small>{puede.resumenes ? 'Vendido en este turno' : 'Efectivo en caja'}</small><em className={datos.caja.abierta ? 'is-abierta' : ''}>{datos.caja.abierta ? 'Caja abierta' : 'Caja cerrada'}</em></span><MontoMovil maximo={36}>{datos.caja.abierta ? formatearDinero(puede.resumenes ? datos.caja.ventas : datos.caja.efectivo) : '—'}</MontoMovil></button>}
           </header>
           <div className="sf-m-cont">
+            {suc.modo && <button type="button" className="sf-m-sucursal" onClick={suc.elige ? () => ir('sucursalElegir') : undefined} disabled={!suc.elige}><MapPin size={16} /><span>{suc.vista ? suc.nombre(suc.vista) : 'Todas las sucursales'}</span>{suc.elige && <em>Cambiar</em>}</button>}
             <div className="sf-m-accesos">{accesos.map(([texto, Icono, accion], i) => <button key={texto} type="button" className={i === 0 ? 'is-principal' : ''} onClick={accion}><Icono size={26} strokeWidth={1.8} />{texto}</button>)}</div>
             {pendientes.length > 0 && <section><h2>Para resolver</h2><div className="sf-m-tarjeta">{pendientes.map(([k, t, d, a]) => <FilaMovil key={k} titulo={t} detalle={d} onClick={a} />)}</div></section>}
             {sinInstalar && <div className="sf-m-instalar"><button type="button" onClick={instalar}><Download size={20} /><span>Tenela como una app<small>Queda en la pantalla de inicio del celular</small></span></button><button type="button" aria-label="Ya la tengo, no mostrar más" onClick={marcarInstalada}><X size={20} /></button></div>}
@@ -12489,6 +12688,188 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
         </>
       );
     },
+    // ---------- Modo Sucursales ----------
+    sucursalElegir: () => (
+      <>
+        {cab('Elegí la sucursal')}
+        <div className="sf-m-cont">
+          <div className="sf-m-tarjeta">
+            <FilaMovil titulo="Todas las sucursales" detalle="Ventas, reportes y cajas juntas" nota={!suc.vista ? 'Elegida' : ''} onClick={() => { acciones.sucursalElegir('todas'); volver(); }} />
+            {(suc.lista || []).map((x) => <FilaMovil key={x.id} titulo={x.nombre} detalle={x.tipo === 'deposito' ? 'Depósito central' : (x.stockDe === 'deposito' ? 'Vende con el stock del depósito' : x.direccion)} nota={suc.vista === x.id ? 'Elegida' : ''} onClick={() => { acciones.sucursalElegir(x.id); volver(); }} />)}
+          </div>
+        </div>
+      </>
+    ),
+    cajasSucursales: () => (
+      <>
+        {cab('Cajas de las sucursales')}
+        <div className="sf-m-cont">
+          {datosPares([['Vendido en los turnos abiertos', formatearDinero((suc.cajas || []).reduce((a, c) => a + c.ventas, 0)), true], ['Efectivo en las cajas', formatearDinero((suc.cajas || []).filter((c) => c.abierta).reduce((a, c) => a + c.efectivo, 0))], ['Cajas abiertas', `${(suc.cajas || []).filter((c) => c.abierta).length} de ${(suc.cajas || []).length}`]])}
+          <div className="sf-m-tarjeta">
+            {(suc.cajas || []).map((c) => <FilaMovil key={c.id} titulo={c.nombre} detalle={c.abierta ? `Abierta ${formatearHora(c.desde)} · ${c.cantidad} ventas · efectivo ${formatearDinero(c.efectivo)}` : 'Cerrada'} importe={c.abierta ? formatearDinero(c.ventas) : ''} onClick={suc.elige ? () => { acciones.sucursalElegir(c.id); reemplazar('caja'); } : undefined} />)}
+          </div>
+          {suc.elige && <p className="sf-m-pie">Tocá una sucursal para ver su caja.</p>}
+        </div>
+      </>
+    ),
+    transferencias: () => {
+      const lista = suc.transferencias || [];
+      const texto = { enviada: 'En camino', recibida: 'Recibida', anulada: 'Anulada' };
+      const tono = { enviada: 'aviso', recibida: 'ok', anulada: '' };
+      return (
+        <>
+          {cab('Transferencias')}
+          <div className="sf-m-cont">
+            <ListaMovil items={lista} vacio="No hay transferencias.">{(t) => <FilaMovil key={t.id} titulo={`${suc.nombre(t.origenId)} → ${suc.nombre(t.destinoId)}`} detalle={`N° ${String(t.numero || 0).padStart(6, '0')} · ${formatearFecha(t.fecha)} · ${(t.items || []).length} productos`} nota={texto[t.estado] || t.estado} tono={tono[t.estado]} onClick={() => ir('transferencia', { id: t.id })} />}</ListaMovil>
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" onClick={() => {
+            const origen = suc.elige ? suc.principal : (suc.operacion || suc.principal);
+            const destino = (suc.elige && suc.stockVista && suc.stockVista !== origen ? suc.stockVista : '') || (suc.conStock || []).find((x) => x.id !== origen)?.id || '';
+            setTrfMovil({ origenId: origen, destinoId: destino, items: [], notas: '' }); setTextoLista(''); ir('transferenciaNueva');
+          }}><Plus size={22} /> Nueva transferencia</button></div>
+        </>
+      );
+    },
+    transferencia: () => {
+      const t = (suc.transferencias || []).find((x) => x.id === pantalla.id);
+      if (!t) return <>{cab('Transferencia')}<div className="sf-m-cont"><p className="sf-m-vacio">No se encontró la transferencia.</p></div></>;
+      const recibiendo = recMovil?.id === t.id;
+      const cambiar = (i, v) => setRecMovil((prev) => ({ ...prev, items: prev.items.map((x, j) => (j === i ? { ...x, recibido: v } : x)) }));
+      const unidad = (u) => ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l' })[u] || 'u.';
+      return (
+        <>
+          {cab(`Transferencia N° ${String(t.numero || 0).padStart(6, '0')}`)}
+          <div className="sf-m-cont">
+            {datosPares([['Sale de', suc.nombre(t.origenId)], ['Va a', suc.nombre(t.destinoId)], ['Fecha', `${formatearFecha(t.fecha)} ${formatearHora(t.fecha)}`], ['Envió', t.usuario || '-'], ['Estado', t.estado === 'recibida' ? `Recibida por ${t.usuarioRecepcion || '-'}` : t.estado === 'anulada' ? 'Anulada' : 'En camino', true]])}
+            {recibiendo && <p className="sf-m-nota">Cargá lo que llegó de verdad. Si pesó distinto, poné los kilos reales.</p>}
+            <div className="sf-m-tarjeta">
+              {(recibiendo ? recMovil.items : (t.items || [])).map((it, i) => (
+                <div key={it.productoId} className="sf-m-trf-item">
+                  <span><b>{it.descripcion}</b><small>Enviado {formatearCantidad(it.cantidad)} {unidad(it.unidad)}{t.estado === 'recibida' ? ` · llegó ${formatearCantidad(it.recibido)} ${unidad(it.unidad)}` : ''}</small></span>
+                  {recibiendo && <NumeroMovil valor={it.recibido} onCambio={(v) => cambiar(i, v)} aria-label={`Llegó de ${it.descripcion}`} />}
+                </div>
+              ))}
+            </div>
+            {t.notas && <p className="sf-m-nota">{t.notas}</p>}
+            <button type="button" className="sf-m-btn is-suave" onClick={() => abrirDocumento('transferencia', t, `Remito interno N° ${t.numero}`)}><FileText size={20} /> Ver remito interno</button>
+            {t.estado === 'enviada' && suc.esAdmin && !recibiendo && <button type="button" className="sf-m-btn is-suave" onClick={async () => { await acciones.transferenciaAnular(t); }}>Anular</button>}
+          </div>
+          {suc.puedeRecibir(t) && (
+            <div className="sf-m-pie-fijo">
+              {!recibiendo
+                ? <button type="button" className="sf-m-btn" onClick={() => setRecMovil({ ...t, items: (t.items || []).map((x) => ({ ...x, recibido: String(x.cantidad ?? '') })) })}>Recibir</button>
+                : <button type="button" className="sf-m-btn" disabled={Boolean(trabajando)} onClick={async () => { setTrabajando('Guardando…'); try { await acciones.transferenciaRecibir(recMovil); setRecMovil(null); } finally { setTrabajando(''); } }}>Confirmar recepción</button>}
+            </div>
+          )}
+        </>
+      );
+    },
+    transferenciaNueva: () => {
+      const f = trfMovil || { origenId: '', destinoId: '', items: [], notas: '' };
+      const set = (c) => setTrfMovil((prev) => ({ ...prev, ...c }));
+      const unidad = (u) => ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l' })[u] || 'u.';
+      const q = normalizarTextoBusqueda(textoLista || '');
+      const resultados = q.length >= 2 ? (suc.productosBase || []).filter((p) => !f.items.some((it) => it.productoId === p.id) && normalizarTextoBusqueda(`${p.descripcion || ''} ${p.codigo || ''} ${p.codigoBarras || ''}`).includes(q)).slice(0, 6) : [];
+      const hay = (id) => (suc.stockDe(id).find((x) => x.id === f.origenId)?.cantidad ?? 0);
+      return (
+        <>
+          {cab('Nueva transferencia')}
+          <div className="sf-m-cont">
+            <section><h2>Sale de</h2>{chips((suc.conStock || []).map((x) => [x.id, x.nombre]), f.origenId, (v) => (suc.elige ? set({ origenId: v, destinoId: f.destinoId === v ? '' : f.destinoId }) : null))}</section>
+            <section><h2>Va a</h2>{chips((suc.conStock || []).filter((x) => x.id !== f.origenId).map((x) => [x.id, x.nombre]), f.destinoId, (v) => set({ destinoId: v }))}</section>
+            <BuscadorMovil valor={textoLista} onCambio={setTextoLista} texto="Buscar producto para mandar" />
+            {resultados.length > 0 && <div className="sf-m-tarjeta">{resultados.map((p) => <FilaMovil key={p.id} titulo={p.descripcion} detalle={`Hay ${formatearCantidad(hay(p.id))} ${unidad(p.unidad)} en ${suc.nombre(f.origenId)}`} onClick={() => { set({ items: [...f.items, { productoId: p.id, codigo: p.codigo || '', descripcion: p.descripcion || '', unidad: p.unidad || 'unid', cantidad: '' }] }); setTextoLista(''); }} />)}</div>}
+            {f.items.length > 0 && (
+              <div className="sf-m-tarjeta">
+                {f.items.map((it, i) => (
+                  <div key={it.productoId} className="sf-m-trf-item">
+                    <span><b>{it.descripcion}</b><small>Hay {formatearCantidad(hay(it.productoId))} {unidad(it.unidad)} · <button type="button" className="sf-m-link" onClick={() => set({ items: f.items.filter((_, j) => j !== i) })}>Quitar</button></small></span>
+                    <NumeroMovil valor={it.cantidad} onCambio={(v) => set({ items: f.items.map((x, j) => (j === i ? { ...x, cantidad: v } : x)) })} aria-label={`Cantidad de ${it.descripcion}`} />
+                  </div>
+                ))}
+              </div>
+            )}
+            <label className="sf-m-campo-txt">Notas<input type="text" value={f.notas} onChange={(e) => set({ notas: e.target.value })} placeholder="Opcional" /></label>
+          </div>
+          <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" disabled={!f.items.length || !f.destinoId || Boolean(trabajando)} onClick={async () => { setTrabajando('Enviando…'); try { const n = await acciones.transferenciaEnviar(f); if (n) { setTrfMovil(null); volver(); } } finally { setTrabajando(''); } }}>Enviar transferencia</button></div>
+        </>
+      );
+    },
+    stockSucursales: () => {
+      const tokens = tokenizarBusquedaCompuesta(textoLista);
+      const todos = suc.productosBase || [];
+      const lista = (tokens.length ? todos.filter((p) => coincidePreparado(prepararCamposBusqueda([p.descripcion, p.codigo, p.marca]), tokens)) : todos).slice(0, 200);
+      const unidad = (u) => ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l' })[u] || 'u.';
+      return (
+        <>
+          {cab('Stock por sucursal')}
+          <div className="sf-m-cont">
+            <BuscadorMovil valor={textoLista} onCambio={setTextoLista} texto="Buscar producto" />
+            <ListaMovil key={textoLista} items={lista} vacio="No hay productos que coincidan.">{(p) => <FilaMovil key={p.id} titulo={p.descripcion} detalle={suc.stockDe(p.id).map((x) => `${x.nombre} ${formatearCantidad(x.cantidad)}`).join(' · ')} importe={`${formatearCantidad(p.cantidad)} ${unidad(p.unidad)}`} quieta />}</ListaMovil>
+          </div>
+        </>
+      );
+    },
+    promosMovil: () => (
+      <>
+        {cab('Promociones')}
+        <div className="sf-m-cont">
+          <ListaMovil items={promos} vacio="No hay promociones cargadas.">{(pr) => <FilaMovil key={pr.id} titulo={pr.nombre} detalle={pr.cuando} importe={pr.tipoTexto} nota={{ vigente: 'Vigente ahora', programada: 'Programada', pausada: 'Pausada', vencida: 'Vencida' }[pr.estado]} tono={pr.estado === 'vigente' ? 'ok' : ''} quieta />}</ListaMovil>
+          <p className="sf-m-pie">En la venta se aplican solas cuando están vigentes. Se arman desde la versión completa.</p>
+        </div>
+      </>
+    ),
+    sucursalesAjustes: () => {
+      const cfg = sucCfgMovil || { activo: suc.cfg?.activo === true, lista: Array.isArray(suc.cfg?.lista) ? suc.cfg.lista : [] };
+      const set = (c) => setSucCfgMovil({ ...cfg, ...c });
+      const cambiarFila = (id, campo, valor) => set({ lista: cfg.lista.map((x) => (x.id === id ? { ...x, [campo]: valor } : (campo === 'tipo' && valor === 'deposito' ? { ...x, tipo: 'sucursal' } : x))) });
+      const editando = pantalla.editar ? cfg.lista.find((x) => x.id === pantalla.editar) : null;
+      if (editando) {
+        return (
+          <>
+            {cab(editando.nombre || 'Sucursal nueva')}
+            <div className="sf-m-cont">
+              <label className="sf-m-campo-txt">Nombre<input type="text" value={editando.nombre || ''} onChange={(e) => cambiarFila(editando.id, 'nombre', e.target.value)} placeholder="Ej.: Sucursal Centro" /></label>
+              <label className="sf-m-campo-txt">Dirección<input type="text" value={editando.direccion || ''} onChange={(e) => cambiarFila(editando.id, 'direccion', e.target.value)} /></label>
+              <section><h2>Tipo</h2>{chips([['sucursal', 'Sucursal'], ['deposito', 'Depósito central']], editando.tipo === 'deposito' ? 'deposito' : 'sucursal', (v) => cambiarFila(editando.id, 'tipo', v))}</section>
+              {editando.tipo !== 'deposito' && <section><h2>Stock</h2>{chips([['', 'Propio'], ['deposito', 'Del depósito central']], editando.stockDe === 'deposito' ? 'deposito' : '', (v) => cambiarFila(editando.id, 'stockDe', v))}</section>}
+              {(suc.listas || []).length > 0 && <section><h2>Lista de precios</h2>{chips([['', 'General'], ...suc.listas.map((l) => [l.id, l.nombre])], editando.listaPreciosId || '', (v) => cambiarFila(editando.id, 'listaPreciosId', v))}</section>}
+              <label className="sf-m-campo-txt">Punto de venta ARCA<input type="text" inputMode="numeric" value={editando.puntoVenta || ''} onChange={(e) => cambiarFila(editando.id, 'puntoVenta', e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="El general" /></label>
+              <button type="button" className="sf-m-btn is-suave" onClick={async () => { if (await acciones.confirmar(`Se quita «${editando.nombre || 'esta sucursal'}». Se aplica al tocar Guardar.`, { titulo: 'Quitar sucursal', textoAceptar: 'Quitar', tipo: 'danger' })) { set({ lista: cfg.lista.filter((x) => x.id !== editando.id) }); volver(); } }}>Quitar sucursal</button>
+            </div>
+            <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" onClick={volver}>Listo</button></div>
+          </>
+        );
+      }
+      return (
+        <>
+          {cab('Sucursales')}
+          <div className="sf-m-cont">
+            <div className="sf-m-tarjeta">
+              <label className="sf-m-fila sf-m-switch"><span className="sf-m-fila-txt"><span>Modo Sucursales</span><small>Cada sucursal con su caja y su stock</small></span><input type="checkbox" checked={cfg.activo === true} onChange={(e) => set({ activo: e.target.checked })} /></label>
+            </div>
+            <section><h2>Sucursales y depósito</h2>
+              <div className="sf-m-tarjeta">
+                {cfg.lista.map((x) => <FilaMovil key={x.id} titulo={x.nombre || 'Sin nombre'} detalle={[x.tipo === 'deposito' ? 'Depósito central' : 'Sucursal', x.stockDe === 'deposito' ? 'stock del depósito' : '', (suc.listas || []).find((l) => l.id === x.listaPreciosId)?.nombre || '', x.puntoVenta ? `PV ${x.puntoVenta}` : ''].filter(Boolean).join(' · ')} onClick={() => ir('sucursalesAjustes', { editar: x.id })} />)}
+                <FilaMovil titulo="Agregar sucursal" onClick={() => { const id = `suc-${Date.now().toString(36)}`; set({ lista: [...cfg.lista, { id, nombre: '', direccion: '', tipo: cfg.lista.length ? 'sucursal' : 'deposito', puntoVenta: '' }] }); ir('sucursalesAjustes', { editar: id }); }} />
+              </div>
+            </section>
+            {sucCfgMovil === null && (suc.lista || []).length > 0 && (
+              <section><h2>Dónde trabaja cada usuario</h2>
+                <div className="sf-m-tarjeta">
+                  {(suc.usuarios || []).map((u) => <FilaMovil key={u.id} titulo={u.nombre} detalle={u.rol === 'admin' ? 'Administrador' : 'Vendedor'} nota={u.sucursalId ? suc.nombre(u.sucursalId) : (u.rol === 'admin' ? 'Elige' : 'Principal')} onClick={() => setMenu({ titulo: `¿Dónde trabaja ${u.nombre}?`, opciones: [{ texto: u.rol === 'admin' ? 'Elige en el selector' : 'Depósito central (principal)', hacer: () => acciones.usuarioSucursal(u, '') }, ...(suc.lista || []).map((x) => ({ texto: x.nombre, hacer: () => acciones.usuarioSucursal(u, x.id) }))] })} />)}
+                </div>
+              </section>
+            )}
+            {sucCfgMovil !== null && <p className="sf-m-nota">Guardá los cambios para asignar usuarios.</p>}
+          </div>
+          {sucCfgMovil !== null && <div className="sf-m-pie-fijo"><button type="button" className="sf-m-btn" disabled={Boolean(trabajando)} onClick={async () => {
+            if (cfg.lista.some((x) => !textoSeguroTrim(x.nombre, ''))) { acciones.notificar('Hay una sucursal sin nombre.', { tipo: 'warning', titulo: 'Sucursales' }); return; }
+            setTrabajando('Guardando…'); try { await acciones.sucursalesGuardar(cfg); setSucCfgMovil(null); acciones.notificar('Sucursales guardadas.', { tipo: 'success', titulo: 'Sucursales' }); } finally { setTrabajando(''); }
+          }}>Guardar</button></div>}
+        </>
+      );
+    },
     pedidos: () => {
       const tokens = tokenizarBusquedaCompuesta(textoPedidos);
       const todos = proveedores.pedidos || [];
@@ -12562,6 +12943,7 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
       return <>{cab('Presupuestos', <button type="button" className="sf-m-texto" onClick={() => ir('presupuestoNuevo')}>{itemsPresupuesto.length ? 'Seguir' : <><Plus size={20} />Nuevo</>}</button>)}<div className="sf-m-cont"><BuscadorMovil valor={textoPresupuestos} onCambio={setTextoPresupuestos} texto="Buscar cliente o número" /><ListaMovil key={textoPresupuestos} items={lista} vacio={textoPresupuestos ? 'No hay presupuestos que coincidan.' : 'Todavía no hay presupuestos.'}>{({ p }) => <FilaMovil key={p.id} titulo={textoSeguroTrim(p.clienteNombre, 'Sin cliente')} detalle={`${acciones.numeroPresupuesto(p)} · ${formatearFecha(p.fecha)}`} importe={formatearDinero(p.total)} nota={etiquetaEstadoPresupuesto(acciones.estadoPresupuesto(p))} onClick={() => abrirDocumento('presupuesto', p, `Presupuesto ${acciones.numeroPresupuesto(p)}`)} alMantener={alMantener(() => ({ titulo: `Presupuesto ${acciones.numeroPresupuesto(p)}`, detalle: `${textoSeguroTrim(p.clienteNombre, 'Sin cliente')} · ${formatearDinero(p.total)}`, opciones: [{ texto: 'Ver presupuesto', icono: <Eye size={20} />, hacer: () => abrirDocumento('presupuesto', p, `Presupuesto ${acciones.numeroPresupuesto(p)}`) }, { texto: 'Editar', icono: <Pencil size={20} />, hacer: () => editarPresupuesto(p) }, opcionEliminar('Eliminar presupuesto', () => acciones.eliminarPresupuesto(p.id))] }))} />}</ListaMovil></div></>;
     },
     caja: () => {
+      if (suc.modo && (!suc.vista || (suc.lista || []).find((x) => x.id === suc.operacion)?.tipo === 'deposito')) return pantallas.cajasSucursales();
       const movs = datos.caja.movimientos;
       const abre = (m) => (m.informativo ? () => abrirDocumento('factura', m.factura, m.titulo) : m.tipo === 'cobro' && !m.detallesPago?.proveedor ? () => abrirDocumento('recibo', m, 'Recibo de pago') : m.tipo === 'venta' && m.detallesPago?.tipoComprobante && puede.vender ? () => abrirDocumento('venta', m, etiquetaVenta(m)) : undefined);
       const nombre = (m) => (m.informativo ? m.titulo : m.tipo === 'venta' && m.detallesPago?.tipoComprobante ? etiquetaVenta(m) : { venta: 'Venta', cobro: 'Cobro', gasto: esMovimientoPagoProveedor(m) ? 'Pago a proveedor' : 'Gasto', ingreso_extra: 'Ingreso', retiro_caja: 'Retiro' }[m.tipo] || 'Movimiento');
@@ -12595,7 +12977,16 @@ const AppMovil = ({ datos, venta, arca, facturacion, presupuesto, productoNuevo,
             {puede.compras && <FilaMovil titulo="Pedidos a proveedores" detalle={compra.esPedido && compra.items.length ? 'Hay uno sin guardar' : ''} onClick={() => ir('pedidos')} />}
             {puede.compras && <FilaMovil titulo="Cargar una compra" detalle={compra.items.length && !compra.esPedido ? 'Hay una sin terminar' : ''} onClick={() => empezarCompra()} />}
             {puede.avisos && <FilaMovil titulo="Avisos" detalle={datos.avisos.length ? `${datos.avisos.length} pendientes` : ''} onClick={() => ir('avisos')} />}
+            {promos.length > 0 && <FilaMovil titulo="Promociones" detalle={`${promos.filter((p) => p.estado === 'vigente').length} vigentes ahora`} onClick={() => ir('promosMovil')} />}
           </div>
+          {suc.disponible && (suc.modo || suc.esAdmin) && (
+            <div className="sf-m-tarjeta">
+              {suc.modo && <FilaMovil titulo={`Sucursal: ${suc.vista ? suc.nombre(suc.vista) : 'Todas'}`} detalle={suc.elige ? 'Tocá para cambiar' : 'Es donde trabajás'} onClick={suc.elige ? () => ir('sucursalElegir') : undefined} />}
+              {suc.modo && <FilaMovil titulo="Transferencias" detalle={(() => { const n = (suc.transferencias || []).filter((t) => t.estado === 'enviada').length; return n ? `${n} en camino` : ''; })()} onClick={() => ir('transferencias')} />}
+              {suc.modo && puede.productos && <FilaMovil titulo="Stock por sucursal" onClick={() => { setTextoLista(''); ir('stockSucursales'); }} />}
+              {suc.esAdmin && <FilaMovil titulo="Ajustes de sucursales" detalle={suc.modo ? `${(suc.lista || []).length} lugares` : 'Apagado'} onClick={() => { setSucCfgMovil(null); ir('sucursalesAjustes'); }} />}
+            </div>
+          )}
           <div className="sf-m-tarjeta">
             {!estaInstalada() && <FilaMovil titulo="Tenerla como una app" onClick={instalar} />}
             <FilaMovil titulo="Abrir la versión completa" detalle="Cobros de clientes, reportes y ajustes" onClick={() => { window.location.href = urlDeApp('completa'); }} />
@@ -12805,13 +13196,15 @@ function AppInterna() {
   }, [busquedaPlanesTarjetaConfiguracion, tarjetasPlanesConfiguracion]);
   const [usuarios, setUsuarios] = useState([]);
   const [filtrosDevoluciones, setFiltrosDevoluciones] = useState({ busqueda: '', destino: 'todos', desde: '', hasta: '', buscarRemito: '' });
-  const [caja, setCaja] = useState({ estado: 'cerrada', efectivoInicial: 0, chequesInicial: 0, fechaApertura: null });
-  const [historialCaja, setHistorialCaja] = useState([]);
+  const [cajaPrincipal, setCajaPrincipal] = useState({ estado: 'cerrada', efectivoInicial: 0, chequesInicial: 0, fechaApertura: null });
+  const [cajasSucursal, setCajasSucursal] = useState({});
+  const [historialCajaBase, setHistorialCaja] = useState([]);
   const [fechaCajasAnteriores, setFechaCajasAnteriores] = useState('');
-  const [movimientos, setMovimientos] = useState([]);
+  const [filtroSucursalCajas, setFiltroSucursalCajas] = useState('');
+  const [movimientosBase, setMovimientos] = useState([]);
   const [clientes, setClientes] = useState([]); 
   const [presupuestos, setPresupuestos] = useState([]); 
-  const [productos, setProductos] = useState([]); 
+  const [productosBase, setProductos] = useState([]); 
   const [proveedores, setProveedores] = useState([]);
   const [pagosProveedores, setPagosProveedores] = useState([]);
   const [facturasEmitidas, setFacturasEmitidas] = useState([]);
@@ -12875,6 +13268,83 @@ function AppInterna() {
   };
   
   const [usuarioActual, setUsuarioActual] = useState(null);
+  // ---------- Modo Sucursales: qué sucursal se mira y en cuál se opera ----------
+  const sucursalesConfig = useMemo(() => {
+    const cfg = configuracion?.sucursales && typeof configuracion.sucursales === 'object' ? configuracion.sucursales : {};
+    const lista = (Array.isArray(cfg.lista) ? cfg.lista : []).filter((x) => x && textoSeguroTrim(x.id, '') && textoSeguroTrim(x.nombre, '')).map((x) => ({
+      id: textoSeguroTrim(x.id, ''), nombre: textoSeguroTrim(x.nombre, ''), direccion: textoSeguroTrim(x.direccion, ''),
+      tipo: x.tipo === 'deposito' ? 'deposito' : 'sucursal', puntoVenta: textoSeguroTrim(x.puntoVenta, ''), tieneCaja: x.tipo !== 'deposito' || x.tieneCaja === true,
+      listaPreciosId: textoSeguroTrim(x.listaPreciosId, ''), stockDe: x.tipo !== 'deposito' && x.stockDe === 'deposito' ? 'deposito' : ''
+    }));
+    return { activo: cfg.activo === true, lista };
+  }, [configuracion?.sucursales]);
+  const modoSucursales = SUCURSALES_DISPONIBLE && sucursalesConfig.activo && sucursalesConfig.lista.length > 0;
+  const sucursalPrincipalId = modoSucursales ? (sucursalesConfig.lista.find((x) => x.tipo === 'deposito') || sucursalesConfig.lista[0]).id : null;
+  const nombreSucursal = (id) => (sucursalesConfig.lista.find((x) => x.id === (id || sucursalPrincipalId))?.nombre || '');
+  const [sucursalElegida, setSucursalElegidaEstado] = useState(() => { try { return localStorage.getItem('sf-sucursal-vista') || 'todas'; } catch { return 'todas'; } });
+  const setSucursalElegida = (valor) => { setSucursalElegidaEstado(valor); try { localStorage.setItem('sf-sucursal-vista', valor); } catch { /* sin almacenamiento */ } };
+  const sucursalUsuarioId = modoSucursales && sucursalesConfig.lista.some((x) => x.id === usuarioActual?.sucursalId) ? usuarioActual.sucursalId : null;
+  const usuarioEligeSucursal = modoSucursales && usuarioActual?.rol === 'admin';
+  const sucursalVista = !modoSucursales ? null
+    : (usuarioEligeSucursal
+      ? (sucursalesConfig.lista.some((x) => x.id === sucursalElegida) ? sucursalElegida : null)
+      : (sucursalUsuarioId || sucursalPrincipalId));
+  const sucursalOperacion = modoSucursales ? (sucursalVista || sucursalUsuarioId || sucursalPrincipalId) : null;
+  // Una sucursal puede vender con el stock del depósito central (ej.: la distribuidora).
+  const stockDeSucursal = (id) => (id && sucursalesConfig.lista.find((x) => x.id === id)?.stockDe === 'deposito' ? sucursalPrincipalId : id);
+  const sucursalStockVista = sucursalVista ? stockDeSucursal(sucursalVista) : null;
+  const productosStockBase = useMemo(() => new Map((productosBase || []).map((p) => [p.id, p])), [productosBase]);
+  CTX_SUCURSAL.activo = modoSucursales;
+  CTX_SUCURSAL.vista = sucursalStockVista;
+  CTX_SUCURSAL.operacion = sucursalOperacion;
+  CTX_SUCURSAL.principal = sucursalPrincipalId;
+  CTX_SUCURSAL.productos = productosStockBase;
+  const movimientos = useMemo(() => (!modoSucursales || !sucursalVista ? movimientosBase
+    : (movimientosBase || []).filter((m) => (m?.sucursalId || sucursalPrincipalId) === sucursalVista)), [movimientosBase, modoSucursales, sucursalVista, sucursalPrincipalId]);
+  const productos = useMemo(() => (!modoSucursales || !sucursalVista ? productosBase
+    : (productosBase || []).map((p) => { const q = stockEnSucursal(p, sucursalStockVista, sucursalPrincipalId); return { ...p, cantidad: q, stock: q }; })), [productosBase, modoSucursales, sucursalVista, sucursalStockVista, sucursalPrincipalId]);
+  const historialCaja = useMemo(() => (!modoSucursales ? historialCajaBase
+    : (historialCajaBase || []).filter((c) => !sucursalVista || (c?.sucursalId || sucursalPrincipalId) === sucursalVista)), [historialCajaBase, modoSucursales, sucursalVista, sucursalPrincipalId]);
+  const sucursalOperacionEsDeposito = modoSucursales && sucursalesConfig.lista.find((x) => x.id === sucursalOperacion)?.tipo === 'deposito';
+  const cajaTodasSucursales = modoSucursales && !sucursalVista;
+  const idDocCaja = !modoSucursales || sucursalOperacion === sucursalPrincipalId ? 'caja' : `caja_${sucursalOperacion}`;
+  const CAJA_CERRADA_SUCURSAL = { estado: 'cerrada', efectivoInicial: 0, chequesInicial: 0, fechaApertura: null };
+  const caja = idDocCaja === 'caja' ? cajaPrincipal : (cajasSucursal[sucursalOperacion] || CAJA_CERRADA_SUCURSAL);
+  const setCaja = (valor) => {
+    if (idDocCaja === 'caja') { setCajaPrincipal(valor); return; }
+    setCajasSucursal((prev) => ({ ...prev, [sucursalOperacion]: typeof valor === 'function' ? valor(prev[sucursalOperacion] || CAJA_CERRADA_SUCURSAL) : valor }));
+  };
+  const idsSucursalesConCaja = modoSucursales ? sucursalesConfig.lista.filter((x) => x.id !== sucursalPrincipalId).map((x) => x.id).join('|') : '';
+  useEffect(() => {
+    if (!idsSucursalesConCaja) return undefined;
+    const bajas = idsSucursalesConCaja.split('|').map((id) => onSnapshot(doc(db, 'sistema', `caja_${id}`), (d) => {
+      setCajasSucursal((prev) => ({ ...prev, [id]: d.exists() ? d.data() : CAJA_CERRADA_SUCURSAL }));
+    }, (err) => console.error('Caja de sucursal', err)));
+    return () => bajas.forEach((baja) => baja());
+  }, [idsSucursalesConCaja]);
+  const [transferencias, setTransferencias] = useState([]);
+  const [promociones, setPromociones] = useState([]);
+  const [formPromo, setFormPromo] = useState(null);
+  const [busquedaPromoProducto, setBusquedaPromoProducto] = useState('');
+  const [filtroPromos, setFiltroPromos] = useState('todas');
+  useEffect(() => onSnapshot(collection(db, 'promociones'), (snap) => {
+    const lista = []; snap.forEach((d) => lista.push({ id: d.id, ...d.data() }));
+    lista.sort((a, b) => textoSeguroTrim(a.nombre, '').localeCompare(textoSeguroTrim(b.nombre, ''), 'es', { sensitivity: 'base' }));
+    setPromociones(lista);
+  }, (err) => console.error('Promociones', err)), []);
+  const [formTransferencia, setFormTransferencia] = useState(null);
+  const [transferenciaRecibir, setTransferenciaRecibir] = useState(null);
+  const [busquedaTransferencia, setBusquedaTransferencia] = useState('');
+  const [filtroTransferencias, setFiltroTransferencias] = useState('todas');
+  const [busquedaStockSucursal, setBusquedaStockSucursal] = useState('');
+  useEffect(() => {
+    if (!modoSucursales) return undefined;
+    return onSnapshot(collection(db, 'transferencias'), (snap) => {
+      const lista = []; snap.forEach((d) => lista.push({ id: d.id, ...d.data() }));
+      lista.sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+      setTransferencias(lista);
+    }, (err) => console.error('Transferencias', err));
+  }, [modoSucursales]);
   const [loginForm, setLoginForm] = useState({ username: '', password: '', error: '' });
   const [recordarme, setRecordarme] = useState(MODO_MOVIL);
   const [verClaveLogin, setVerClaveLogin] = useState(false);
@@ -13033,7 +13503,7 @@ function AppInterna() {
   const [usuarioAEditar, setUsuarioAEditar] = useState(null);
   const formularioClienteVacio = {
     nombre: '', whatsapp: '', documento: '', email: '', direccion: '', notas: '',
-    esEspecial: false, condicionFiscal: '', limiteCuentaCorriente: '', plazoCuentaCorrienteDias: ''
+    esEspecial: false, condicionFiscal: '', limiteCuentaCorriente: '', plazoCuentaCorrienteDias: '', listaPreciosId: '', bloquearConVencidos: false
   };
   const [formCliente, setFormCliente] = useState(formularioClienteVacio);
   const [clienteAEditar, setClienteAEditar] = useState(null);
@@ -13056,6 +13526,15 @@ function AppInterna() {
   const [detallesProductoAbiertos, setDetallesProductoAbiertos] = useState(false);
   const [verProveedoresProducto, setVerProveedoresProducto] = useState(false);
   const [pestanaProducto, setPestanaProducto] = useState('general');
+  // Producto nuevo: se carga en 4 pasos en orden. Al editar, los mismos 4 son pestañas libres.
+  const pasosFormularioProducto = (cantidadProveedores = 0) => [
+    ['general', 'Producto'],
+    ['proveedores', formProducto?.esProductoCompuesto ? 'Componentes' : `Compra y costo${cantidadProveedores ? ` (${cantidadProveedores})` : ''}`],
+    ['precio', 'Precio de venta'],
+    ['imagen', 'Stock e imagen']
+  ];
+  const ORDEN_PASOS_PRODUCTO = ['general', 'proveedores', 'precio', 'imagen'];
+  const pasoSiguienteProducto = (actual = 'general', delta = 1) => ORDEN_PASOS_PRODUCTO[Math.min(ORDEN_PASOS_PRODUCTO.length - 1, Math.max(0, ORDEN_PASOS_PRODUCTO.indexOf(actual) + delta))];
   const fotoInicialProductoRef = useRef(null);
   const seguirCargandoProductoRef = useRef(false);
   const mantenerPrecioAlCargarCostoRef = useRef(false);
@@ -13067,6 +13546,20 @@ function AppInterna() {
   }, [modalActivo]);
   const [productoAEditar, setProductoAEditar] = useState(null);
   const [modoFormularioProducto, setModoFormularioProducto] = useState('nuevo');
+  const esAsistenteProducto = !productoAEditar && modoFormularioProducto !== 'duplicado';
+  const irAPasoProducto = (id = 'general') => {
+    const desde = ORDEN_PASOS_PRODUCTO.indexOf(pestanaProducto);
+    const hasta = ORDEN_PASOS_PRODUCTO.indexOf(id);
+    if (esAsistenteProducto && hasta > 0 && desde <= 0 && !textoSeguroTrim(formProducto?.descripcion, '')) {
+      setPestanaProducto('general');
+      notificarSistema('Escribí la descripción del producto para seguir.', { tipo: 'warning', titulo: 'Falta la descripción' })
+        .then(() => document.querySelector('[data-np-descripcion]')?.focus());
+      return;
+    }
+    setProveedorProductoEditor?.(null);
+    setPestanaProducto(id);
+    setTimeout(() => document.querySelector('.sf-np-cuerpo')?.closest('.sf-modal-body')?.scrollTo?.({ top: 0 }), 0);
+  };
   const [menuContextualCheque, setMenuContextualCheque] = useState(null);
   const [productoCompuestoDetalle, setProductoCompuestoDetalle] = useState(null);
   const [productoHistorialVentas, setProductoHistorialVentas] = useState(null);
@@ -14009,7 +14502,7 @@ function AppInterna() {
         if (d.exists()) {
           if (d.metadata?.fromCache && cajaSnapshotRef.current) return;
           const cajaDB = d.data();
-          setCaja(cajaDB);
+          setCajaPrincipal(cajaDB);
           ultimaCajaPersistidaRef.current = JSON.stringify(cajaDB);
           cajaSnapshotRef.current = true;
         } else {
@@ -14340,8 +14833,9 @@ function AppInterna() {
   // --- CÁLCULOS Y FILTROS ---
   const movimientosDelTurno = useMemo(() => {
     if (caja.estado === 'cerrada' || !caja.fechaApertura) return [];
-    return movimientos.filter((m) => !m?.noImpactaCaja && new Date(m.fecha) >= new Date(caja.fechaApertura));
-  }, [movimientos, caja]);
+    return movimientos.filter((m) => !m?.noImpactaCaja && new Date(m.fecha) >= new Date(caja.fechaApertura)
+      && (!modoSucursales || (m?.sucursalId || sucursalPrincipalId) === sucursalOperacion));
+  }, [movimientos, caja, modoSucursales, sucursalPrincipalId, sucursalOperacion]);
 
   // La lista de Caja también funciona como auditoría: debe mostrar los
   // movimientos que afectan cuentas/clientes aunque no modifiquen el
@@ -18594,6 +19088,93 @@ function AppInterna() {
   );
   // Al cambiar de cliente, la condición frente al IVA vuelve a la de su ficha.
   useEffect(() => { setCondicionIvaVenta(''); }, [formPuntoVenta.clienteId]);
+  // ---- Lista de precios de la venta: la elegida a mano, la del cliente o la de la sucursal ----
+  const listasPrecios = useMemo(() => normalizarListasPrecios(configuracion), [configuracion]);
+  const listaPrecioPorId = (id) => listasPrecios.find((x) => x.id === id) || null;
+  const listaClientePv = listaPrecioPorId(clienteSeleccionadoPuntoVenta?.listaPreciosId)?.id || '';
+  const listaSucursalPv = modoSucursales ? (listaPrecioPorId(sucursalesConfig.lista.find((x) => x.id === sucursalOperacion)?.listaPreciosId)?.id || '') : '';
+  const listaManualPv = formPuntoVenta.listaPreciosManual === 'general' ? 'general' : (listaPrecioPorId(formPuntoVenta.listaPreciosManual)?.id || '');
+  const listaPuntoVentaId = listaManualPv ? (listaManualPv === 'general' ? '' : listaManualPv) : (listaClientePv || listaSucursalPv);
+  const listaPuntoVenta = listaPrecioPorId(listaPuntoVentaId);
+  useEffect(() => {
+    if (!listasPrecios.length) return;
+    setFormPuntoVenta((prev) => {
+      let cambio = false;
+      const items = (prev.items || []).map((item) => {
+        if (!item?.productoId || item.esItemServicio) return item;
+        if ((item.listaPrecios ?? null) === listaPuntoVentaId) return item;
+        // Al corregir una venta vieja se respeta el precio con que se hizo.
+        if (item.listaPrecios === undefined && prev.idMovimiento) { cambio = true; return { ...item, listaPrecios: listaPuntoVentaId }; }
+        const producto = productosStockBase.get(item.productoId);
+        const base = producto ? obtenerPrecioVentaProductoActualizado(producto) : 0;
+        if (!(base > 0)) return item;
+        const unidades = Math.max(1, Number(item?.presentacion?.unidades) || 1);
+        cambio = true;
+        return { ...item, precio: normalizarPrecioPuntoVenta(aplicarListaPrecio(base, listaPrecioPorId(listaPuntoVentaId)) * unidades), listaPrecios: listaPuntoVentaId };
+      });
+      return cambio ? { ...prev, items } : prev;
+    });
+  }, [formPuntoVenta.items, listaPuntoVentaId, listasPrecios]);
+  // ---- Promociones vigentes: bajan el precio solas con el descuento del renglón ----
+  const promosParaVenta = useMemo(() => (promociones || []).filter((pr) => pr.activa !== false), [promociones]);
+  const promosVigentesVenta = (ahora = new Date()) => promosParaVenta.filter((pr) => promoVigente(pr, ahora)
+    && (!listaPuntoVentaId || pr.mayoristas)
+    && (!modoSucursales || !Array.isArray(pr.sucursales) || !pr.sucursales.length || pr.sucursales.includes(sucursalOperacion)));
+  // Si el producto está en una promo por cantidad (3x2, desde 6), se le avisa al cajero
+  // al cargarlo y, si el cliente acepta, se completa la cantidad.
+  const promoOfrecidaRef = useRef(new Set());
+  useEffect(() => {
+    if (!promosParaVenta.length || formPuntoVenta.idMovimiento) return;
+    const candidatas = promosVigentesVenta().filter((pr) => pr.tipo === 'nxm' || pr.tipo === 'desde');
+    if (!candidatas.length) return;
+    for (const item of formPuntoVenta.items || []) {
+      if (!item?.productoId || item.esItemServicio || item.promoManual || item.presentacion?.unidades > 1) continue;
+      const clave = `${formPuntoVenta.numeroComprobante || ''}|${item.id}|${item.productoId}`;
+      if (promoOfrecidaRef.current.has(clave)) continue;
+      const producto = productosStockBase.get(item.productoId);
+      if (!producto) continue;
+      const cantidad = parseNumeroBasico(item.cantidad) || 0;
+      const promo = candidatas.find((pr) => promoAlcanzaProducto(pr, producto));
+      promoOfrecidaRef.current.add(clave);
+      if (!promo) continue;
+      const necesita = promo.tipo === 'nxm' ? Math.floor(Number(promo.lleva) || 0) : Math.ceil(parseNumeroBasico(promo.desdeCantidad) || 0);
+      if (!(necesita > cantidad)) continue;
+      const precio = parseNumeroBasico(item.precio) || 0;
+      const conPromo = precio * necesita * (1 - descuentoPromoRenglon(promo, precio, necesita) / 100);
+      const texto = promo.tipo === 'nxm'
+        ? `${producto.descripcion} está hoy en promo ${promo.lleva}x${promo.paga}: llevando ${promo.lleva} paga ${promo.paga}.`
+        : `${producto.descripcion} está hoy en promo: llevando ${necesita} o más, ${Number(promo.valor) || 0} % de descuento.`;
+      confirmarSistema(`${texto}\n\n${necesita} unidades salen ${formatearDinero(conPromo)} en vez de ${formatearDinero(precio * necesita)}.\n¿El cliente lleva ${necesita}?`, { titulo: `Promo: ${textoSeguroTrim(promo.nombre, 'Promoción')}`, textoAceptar: `Cargar ${necesita}`, textoCancelar: `Dejar ${formatearCantidad(cantidad)}`, tipo: 'success' })
+        .then((ok) => { if (ok) actualizarItemPuntoVenta(item.id, 'cantidad', String(necesita)); });
+      break;
+    }
+  }, [formPuntoVenta.items, promosParaVenta, listaPuntoVentaId, sucursalOperacion]);
+  useEffect(() => {
+    if (!promosParaVenta.length && !(formPuntoVenta.items || []).some((it) => it?.promoId)) return;
+    setFormPuntoVenta((prev) => {
+      if (prev.idMovimiento) return prev;
+      const candidatas = promosVigentesVenta();
+      let cambio = false;
+      const items = (prev.items || []).map((item) => {
+        if (!item?.productoId || item.esItemServicio || item.promoManual) return item;
+        const producto = productosStockBase.get(item.productoId);
+        const precio = parseNumeroBasico(item.precio) || 0;
+        const cantidad = (parseNumeroBasico(item.cantidad) || 0) * Math.max(1, Number(item?.presentacion?.unidades) || 1);
+        const precioUnidad = precio / Math.max(1, Number(item?.presentacion?.unidades) || 1);
+        let mejor = null; let mejorDesc = 0;
+        if (producto) candidatas.forEach((pr) => { if (!promoAlcanzaProducto(pr, producto)) return; const d = descuentoPromoRenglon(pr, precioUnidad, cantidad); if (d > mejorDesc + 1e-9) { mejor = pr; mejorDesc = d; } });
+        const desc = Math.round(mejorDesc * 10000) / 10000;
+        if (mejor) {
+          if (item.promoId === mejor.id && Math.abs((parseNumeroBasico(item.descuento) || 0) - desc) < 1e-6) return item;
+          cambio = true;
+          return { ...item, descuento: String(desc), promoId: mejor.id, promoNombre: textoSeguroTrim(mejor.nombre, 'Promoción'), promoTexto: textoTipoPromo(mejor) };
+        }
+        if (item.promoId) { cambio = true; const { promoId, promoNombre, promoTexto, ...resto } = item; return { ...resto, descuento: '0' }; }
+        return item;
+      });
+      return cambio ? { ...prev, items } : prev;
+    });
+  }, [formPuntoVenta.items, promosParaVenta, listaPuntoVentaId, sucursalOperacion]);
   const condicionIvaVentaEfectiva = condicionIvaVenta || claveCondicionFiscalCliente(clienteSeleccionadoPuntoVenta);
   // ---- Razón social con la que se factura la venta ----
   const razonesVentaPv = normalizarConfigArca(configuracion).activa ? listaRazonesArca(configuracion) : [];
@@ -19561,6 +20142,10 @@ function AppInterna() {
   // venta quedaría afuera de todos los cierres. Devuelve true si se puede seguir.
   const continuarTrasAbrirCajaRef = useRef(null);
   const exigirCajaAbierta = async (continuar = null) => {
+    if (modoSucursales && sucursalOperacionEsDeposito) {
+      await notificarSistema(usuarioEligeSucursal ? 'Elegí arriba la sucursal donde estás vendiendo. El depósito central no tiene caja.' : 'El depósito central no tiene caja. Pedile al administrador que te asigne una sucursal.', { tipo: 'warning', titulo: 'Elegí una sucursal' });
+      return false;
+    }
     if (caja?.estado === 'abierta') return true;
     if (!usuarioPuedeVerModulo('caja')) {
       await notificarSistema('Para vender, la caja tiene que estar abierta. Pedile a quien la maneja que la abra.', { tipo: 'warning', titulo: 'Caja cerrada' });
@@ -19975,6 +20560,25 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }));
   };
 
+  // Vender por bulto, caja o bolsa: el renglón cuenta bultos y el precio es por bulto;
+  // el stock descuenta las unidades que trae cada uno.
+  const cambiarPresentacionItemPuntoVenta = (item = {}, valor = '', producto = null) => {
+    const unidadesBulto = Math.max(1, parseNumeroBasico(producto?.unidadesPorCompra) || 1);
+    setFormPuntoVenta((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((it) => {
+        if (it.id !== item.id) return it;
+        const unidadesAntes = Math.max(1, Number(it?.presentacion?.unidades) || 1);
+        const precioUnidad = (parseNumeroBasico(it.precio) || 0) / unidadesAntes;
+        if (valor === '__bulto' && producto && unidadesBulto > 1) {
+          return { ...it, presentacion: { nombre: textoSeguroTrim(producto.unidadCompra, 'Bulto'), unidades: unidadesBulto }, unidad: textoSeguroTrim(producto.unidadCompra, 'Bulto'), precio: normalizarPrecioPuntoVenta(precioUnidad * unidadesBulto) };
+        }
+        const { presentacion, ...resto } = it;
+        return { ...resto, unidad: valor || 'unid', precio: unidadesAntes > 1 ? normalizarPrecioPuntoVenta(precioUnidad) : it.precio };
+      })
+    }));
+  };
+
   const actualizarItemPuntoVenta = (itemId = '', campo = '', valor = '') => {
     setFormPuntoVenta((prev) => ({
       ...prev,
@@ -19987,6 +20591,11 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
           // Precio escrito a mano: pasa a ser el precio base (sin comisión sumada).
           const { precioSinRedondear, precioAntesComisionVendedor, ...itemSinRedondeo } = item;
           return { ...itemSinRedondeo, precio: valorNormalizado };
+        }
+        if (campo === 'descuento' && item.promoId) {
+          // Descuento escrito a mano: la promoción deja de aplicarse en este renglón.
+          const { promoId, promoNombre, promoTexto, ...sinPromo } = item;
+          return { ...sinPromo, descuento: valorNormalizado, promoManual: true };
         }
         const itemActualizado = { ...item, [campo]: valorNormalizado };
         // La descripción es libre para servicios y cargas manuales. Solo el código
@@ -20362,7 +20971,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     }
     const producto = obtenerProductoParaImpactoStockPuntoVenta(item);
     if (!producto?.id) return;
-    const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0);
+    // Un renglón por bulto descuenta las unidades que trae cada bulto.
+    const cantidad = Math.max(0, parseNumeroBasico(item?.cantidad) || 0) * Math.max(1, Number(item?.presentacion?.unidades) || 1);
     if (cantidad <= 0) return;
     if (producto.esProductoCompuesto) {
       if (visitados.has(producto.id)) return;
@@ -20838,6 +21448,18 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     const liberarBloqueoVenta = () => { guardandoPuntoVentaRef.current = false; };
     setTimeout(liberarBloqueoVenta, 30000);
 
+    if (esCuentaCorriente && clienteId && !esNotaCredito && clienteDestino?.bloquearConVencidos && !movimientoOriginal?.id) {
+      const vencidos = estadoCuentaClientes[clienteId]?.ticketsVencidos || [];
+      if (vencidos.length) {
+        const montoVencido = vencidos.reduce((a, t) => a + Number(t.pendiente || 0), 0);
+        const texto = `${clienteDestino.nombre} tiene ${vencidos.length} comprobante${vencidos.length === 1 ? '' : 's'} vencido${vencidos.length === 1 ? '' : 's'} por ${formatearDinero(montoVencido)}. Está configurado para no venderle a cuenta hasta que pague lo vencido.`;
+        const esAdmin = (usuarioActual?.rol || '').toLowerCase() === 'admin';
+        const seguir = esAdmin
+          ? await confirmarSistema(`${texto}\n\n¿Querés autorizar esta venta igual?`, { titulo: 'Cliente con deuda vencida', textoAceptar: 'Autorizar venta', textoCancelar: 'Cancelar', tipo: 'warning' })
+          : (await notificarSistema(`${texto} Puede pagar en el momento o pedirle autorización al administrador.`, { tipo: 'warning', titulo: 'Cliente con deuda vencida' }), false);
+        if (!seguir) { liberarBloqueoVenta(); return; }
+      }
+    }
     if (esCuentaCorriente && clienteId && !esNotaCredito) {
       const limiteCuentaCorriente = Math.max(0, Number(clienteDestino?.limiteCuentaCorriente || 0));
       // Al corregir una venta, lo que ya debe por ella no se cuenta otra vez.
@@ -22879,6 +23501,86 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     document.body.appendChild(marco);
   };
 
+  const imprimirHtmlEnTicket = (html = '') => {
+    if (!html || typeof document === 'undefined') return;
+    const marco = document.createElement('iframe');
+    marco.setAttribute('aria-hidden', 'true');
+    marco.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    marco.srcdoc = html;
+    marco.onload = () => {
+      setTimeout(() => {
+        try { marco.contentWindow.focus(); marco.contentWindow.print(); } catch (error) { console.error('No se pudo imprimir el ticket', error); }
+        setTimeout(() => marco.remove(), 60000);
+      }, 350);
+    };
+    document.body.appendChild(marco);
+  };
+  const datosEmpresaTicket = () => ({
+    empresa: textoSeguroTrim(configuracion?.nombre, NOMBRE_EMPRESA_FALLBACK),
+    lineasEmpresa: [textoSeguroTrim(configuracion?.direccion, ''), textoSeguroTrim(configuracion?.whatsapp, '') ? `WhatsApp ${textoSeguroTrim(configuracion?.whatsapp, '')}` : '']
+  });
+  // Ticket de cierre (o parcial) de caja: el resumen para firmar y dejar con la plata.
+  const htmlTicketCaja = ({ inicio, fin = null, cierre = null, parcial = false, sucursalId = null, cajaDatos = null } = {}) => {
+    const cfgT = configImpresionTicket(configuracion);
+    const sucT = modoSucursales ? (sucursalId || cierre?.sucursalId || sucursalOperacion) : null;
+    const d = armarDatosPdfCaja({ inicio, fin, cierre, sucursalId: sucT });
+    const din = (v) => formatearDinero(Number(v || 0));
+    const hora24 = (v) => { const f = new Date(v); return Number.isNaN(f.getTime()) ? '-' : f.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+    const fondo = parcial ? parseImporteCajaHistorico((cajaDatos || caja)?.efectivoInicial) : parseImporteCajaHistorico(cierre?.efectivoApertura);
+    const esperado = parcial ? fondo + d.efectivoEntra - d.efectivoSale - d.efectivoRetiros : parseImporteCajaHistorico(cierre?.efectivoEsperado);
+    const medios = d.medios.map((k) => { const r = d.porMedio[k]; return [obtenerEtiquetaMetodoPago(k), din(r.ventas + r.cobros + r.otros - r.devoluciones), 'sub']; });
+    const totalMedios = d.medios.reduce((a, k) => { const r = d.porMedio[k]; return a + r.ventas + r.cobros + r.otros - r.devoluciones; }, 0);
+    const totalCc = d.cuentaCorriente.reduce((a, x) => a + x.monto, 0);
+    const totalCobros = d.cobrosCuenta.reduce((a, x) => a + x.monto, 0);
+    const totalGastos = d.gastos.reduce((a, x) => a + x.monto, 0);
+    const totalProv = Object.values(d.proveedores).reduce((a, v) => a + v.total, 0);
+    const totalRetiros = d.retiros.reduce((a, x) => a + x.monto, 0);
+    const totalDevol = d.devoluciones.reduce((a, x) => a + x.monto, 0);
+    const finTurno = parcial ? new Date().toISOString() : fin;
+    const efectivo = [['Fondo inicial', din(fondo)], ['Entradas', `+ ${din(d.efectivoEntra)}`], ['Salidas', `- ${din(d.efectivoSale)}`], ['Retiros', `- ${din(d.efectivoRetiros)}`], ['Esperado', din(esperado), 'fuerte']];
+    if (!parcial && cierre) efectivo.push(['Contado', din(cierre.efectivoCierre), 'fuerte'], ['Diferencia', din(cierre.diferencia), 'fuerte']);
+    return construirHtmlTicketResumen({
+      ancho: cfgT.ancho, ...datosEmpresaTicket(),
+      titulo: parcial ? 'CORTE DE CAJA (PARCIAL)' : 'CIERRE DE CAJA',
+      lineasCab: [
+        modoSucursales && sucT ? nombreSucursal(sucT) : '',
+        `${formatearFecha(inicio)} · ${hora24(inicio)} a ${hora24(finTurno)}`,
+        `${parcial ? 'Pidió' : 'Cerró'}: ${textoSeguroTrim(cierre?.usuarioCierre, usuarioActual?.nombre || usuarioActual?.username || '-')}`
+      ],
+      secciones: [
+        { titulo: 'Ventas', filas: [['Cantidad', String(d.cantidadVentas)], ['Total vendido', din(d.totalVendido)], ['Ticket promedio', din(d.ticketPromedio)], ...(totalDevol ? [['Devoluciones', `- ${din(totalDevol)}`]] : [])] },
+        { titulo: 'Ingresos por medio de pago', filas: [...medios, ['Total', din(totalMedios), 'fuerte']] },
+        { titulo: 'Cuenta corriente', filas: [['Vendido a cuenta', din(totalCc)], ['Cobrado de cuentas', din(totalCobros)]] },
+        { titulo: 'Salidas', filas: [['Gastos', `- ${din(totalGastos)}`], ['Pagos a proveedores', `- ${din(totalProv)}`], ['Retiros', `- ${din(totalRetiros)}`]] },
+        { titulo: 'Efectivo en caja', filas: efectivo }
+      ],
+      firma: 'Firma del cajero',
+      pie: `Impreso ${formatearFecha(new Date())} ${hora24(new Date())}`
+    });
+  };
+  const imprimirTicketCaja = (opciones = {}) => imprimirHtmlEnTicket(htmlTicketCaja(opciones));
+  // Recibo de cobro de cuenta corriente en ticket, para dárselo al cliente en el mostrador.
+  const imprimirTicketReciboCobro = (mov = null) => {
+    const r = construirResumenReciboCobro(mov);
+    if (!r) return;
+    const cfgT = configImpresionTicket(configuracion);
+    const din = (v) => formatearDinero(Number(v || 0));
+    const aplicados = (r.itemsAplicados || []).filter((it) => Number(it.aplicado) > 0.004).map((it) => [it.numeroRemito ? `Remito ${it.numeroRemito}` : (it.descripcion || 'Comprobante'), din(it.aplicado), 'sub']);
+    imprimirHtmlEnTicket(construirHtmlTicketResumen({
+      ancho: cfgT.ancho, ...datosEmpresaTicket(),
+      titulo: 'RECIBO DE COBRO',
+      lineasCab: [`N° ${r.numeroRecibo}`, r.fechaPago ? `${formatearFecha(r.fechaPago)} ${formatearHora(r.fechaPago)}` : '', modoSucursales && mov?.sucursalId ? nombreSucursal(mov.sucursalId) : ''],
+      secciones: [
+        { titulo: 'Cliente', filas: [[r.clienteNombre || '-', r.clienteDocumento || '']] },
+        { titulo: 'Pago', filas: [['Recibimos', din(r.montoCobro), 'fuerte'], ['Forma de pago', obtenerEtiquetaMetodoPago(r.metodoPago)], ...(r.esCheque ? [['Cheque N°', r.numeroCheque || '-'], ['Banco', r.banco || '-'], ...(r.fechaCobro ? [['Fecha de cobro', formatearFecha(`${r.fechaCobro}T12:00:00`)]] : [])] : [])] },
+        { titulo: aplicados.length ? 'Aplicado a' : '', filas: aplicados },
+        { titulo: 'Cuenta corriente', filas: [['Saldo anterior', din(r.saldoAntes)], ['Este pago', `- ${din(r.montoCobro)}`], ['Saldo actual', din(r.saldoDespues), 'fuerte']] }
+      ],
+      firma: 'Firma y aclaración',
+      pie: cfgT.pie || 'Gracias por su pago'
+    }));
+  };
+
   const imprimirPreviewVenta = () => {
     try {
       const frame = ventaPreviewIframeRef.current;
@@ -23431,7 +24133,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         await notificarSistema('Ingresá importes válidos para abrir la caja.', { tipo: 'warning', titulo: 'Importe inválido' });
         return;
       }
-      const docRef = doc(db, 'sistema', 'caja');
+      const docRef = doc(db, 'sistema', idDocCaja);
       await setDoc(docRef, {
         estado: 'abierta',
         efectivoInicial: efectivoApertura,
@@ -23478,7 +24180,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       fechaAperturaNueva = fecha.toISOString();
     }
     try {
-      const docRef = doc(db, 'sistema', 'caja');
+      const docRef = doc(db, 'sistema', idDocCaja);
       await setDoc(docRef, {
         efectivoInicial: parseMontoCaja(formData.efectivo),
         chequesInicial: formData.tieneCheques ? parseMontoCaja(formData.cheques) : 0,
@@ -23496,6 +24198,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
   };
 
   const cerrarCaja = async (e) => { 
+    let ticketCierre = null;
     e.preventDefault(); 
     if (caja.estado !== 'abierta' || operacionCajaRef.current) {
       await notificarSistema('La caja ya está cerrada o hay otra operación de caja en curso.', { tipo: 'warning', titulo: 'Caja no disponible' });
@@ -23550,7 +24253,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
         })),
         usuarioCierre: usuarioActual?.nombre || usuarioActual?.username || 'Sistema'
       });
-      const docRef = doc(db, 'sistema', 'caja');
+      const docRef = doc(db, 'sistema', idDocCaja);
       await setDoc(docRef, {
         estado: 'cerrada',
         fechaApertura: null,
@@ -23562,21 +24265,30 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       });
       setCaja((actual) => ({ ...actual, estado: 'cerrada', fechaApertura: null, ultimoCierreEfectivo: cierreReal, ultimoCierreCheques: parseMontoCaja(caja.chequesInicial), ultimoCierreEsperado: parseMontoCaja(saldoActual), ultimoCierreDiferencia: diferencia, ultimoCierreFecha: ahora }));
       setMontoCierreReal(''); setModalActivo(null); setVista('caja');
+      ticketCierre = { inicio: caja.fechaApertura || ahora, fin: ahora, cierre: { efectivoApertura: parseImporteCajaHistorico(caja.efectivoInicial), efectivoEsperado: parseImporteCajaHistorico(saldoActual), efectivoCierre: cierreReal, diferencia, usuarioCierre: usuarioActual?.nombre || usuarioActual?.username || 'Sistema', sucursalId: modoSucursales ? sucursalOperacion : null } };
     } catch (error) {
       console.error('Error al cerrar caja', error);
       await notificarSistema('No se pudo guardar el cierre ni actualizar la caja. Intentá nuevamente.', { tipo: 'error', titulo: 'Error al cerrar caja' });
     } finally {
       operacionCajaRef.current = null;
     }
+    // Con impresora de tickets: el resumen del cierre para firmar y dejar con la plata.
+    const cfgTicketCierre = configImpresionTicket(configuracion);
+    if (ticketCierre && cfgTicketCierre.activo && cfgTicketCierre.alGuardar !== 'nunca') {
+      const imprimir = cfgTicketCierre.alGuardar === 'siempre' || await confirmarSistema(`Diferencia: ${formatearDinero(ticketCierre.cierre.diferencia)}.`, { titulo: 'Caja cerrada', textoAceptar: 'Imprimir ticket de cierre', textoCancelar: 'No imprimir', tipo: 'success' });
+      if (imprimir) imprimirTicketCaja(ticketCierre);
+    }
   };
 
   // PDF completo de caja: se arma con los movimientos guardados entre la
   // apertura y el cierre (o hasta ahora, en el parcial). Incluye lo que no
   // mueve dinero (cuenta corriente, notas de crédito) en secciones aparte.
-  const armarDatosPdfCaja = ({ inicio, fin, cierre = null }) => {
+  const armarDatosPdfCaja = ({ inicio, fin, cierre = null, sucursalId = null }) => {
     const tIni = inicio ? new Date(inicio).getTime() : 0;
     const tFin = fin ? new Date(fin).getTime() : Date.now();
-    let lista = (movimientos || []).filter((m) => {
+    const sucFiltro = modoSucursales ? (sucursalId || cierre?.sucursalId || (cierre ? sucursalPrincipalId : null)) : null;
+    const fuente = modoSucursales ? (movimientosBase || []).filter((m) => !sucFiltro || (m?.sucursalId || sucursalPrincipalId) === sucFiltro) : movimientos;
+    let lista = (fuente || []).filter((m) => {
       const t = new Date(m?.fecha || 0).getTime();
       return Number.isFinite(t) && t >= tIni && t <= tFin;
     });
@@ -23678,14 +24390,15 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     };
   };
 
-  const descargarPdfCajaCompleta = async ({ inicio, fin = null, cierre = null, parcial = false, titulo = '' } = {}) => {
-    const d = armarDatosPdfCaja({ inicio, fin, cierre });
+  const descargarPdfCajaCompleta = async ({ inicio, fin = null, cierre = null, parcial = false, titulo = '', sucursalId = null, cajaDatos = null } = {}) => {
+    const sucPdf = modoSucursales ? (sucursalId || cierre?.sucursalId || (cierre || parcial ? sucursalOperacion : null)) : null;
+    const d = armarDatosPdfCaja({ inicio, fin, cierre, sucursalId: sucPdf });
     const docPdf = crearPdfA4('portrait', { titulo: titulo || 'Cierre de caja' });
     const pageH = docPdf.internal.pageSize.getHeight();
     const fh = (v) => (v ? `${formatearFecha(v)} ${formatearHora(v)}` : '-');
     const din = (v) => formatearDinero(Number(v || 0));
     const tipoTitulo = titulo || (parcial ? 'Caja parcial' : 'Cierre de caja');
-    dibujarEncabezadoDocumentoApp(docPdf, { tipo: tipoTitulo, numero: '', lineasDoc: [`Emitido: ${fh(new Date())}`] });
+    dibujarEncabezadoDocumentoApp(docPdf, { tipo: tipoTitulo, numero: '', lineasDoc: [modoSucursales ? `Sucursal: ${sucPdf ? nombreSucursal(sucPdf) : 'Todas'}` : '', `Emitido: ${fh(new Date())}`].filter(Boolean) });
     let y = dibujarPanelDatosPdf(docPdf, {
       y: 38,
       columnas: [
@@ -23710,7 +24423,7 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
     const R = { halign: 'right' };
 
     // Efectivo
-    const fondo = parcial ? parseImporteCajaHistorico(caja?.efectivoInicial) : (cierre ? parseImporteCajaHistorico(cierre.efectivoApertura) : null);
+    const fondo = parcial ? parseImporteCajaHistorico((cajaDatos || caja)?.efectivoInicial) : (cierre ? parseImporteCajaHistorico(cierre.efectivoApertura) : null);
     seccion('Efectivo en caja');
     const filasEfectivo = [];
     if (fondo !== null) filasEfectivo.push(['Fondo inicial', din(fondo)]);
@@ -25099,7 +25812,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       esEspecial: Boolean(cliente?.esEspecial),
       condicionFiscal: textoSeguroTrim(cliente?.condicionFiscal || cliente?.condicionIva || cliente?.condicion_iva || cliente?.situacionFiscal || cliente?.iva, ''),
       limiteCuentaCorriente: cliente?.limiteCuentaCorriente ?? '',
-      plazoCuentaCorrienteDias: cliente?.plazoCuentaCorrienteDias ?? ''
+      plazoCuentaCorrienteDias: cliente?.plazoCuentaCorrienteDias ?? '',
+      listaPreciosId: textoSeguroTrim(cliente?.listaPreciosId, ''),
+      bloquearConVencidos: Boolean(cliente?.bloquearConVencidos)
     });
     setModalActivo('cliente_form');
   };
@@ -25127,7 +25842,9 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       esEspecial,
       condicionFiscal: textoSeguroTrim(formCliente.condicionFiscal, ''),
       limiteCuentaCorriente: Math.max(0, parseNumeroBasico(formCliente.limiteCuentaCorriente) || 0),
-      plazoCuentaCorrienteDias: Math.max(0, Math.floor(parseNumeroBasico(formCliente.plazoCuentaCorrienteDias) || 0))
+      plazoCuentaCorrienteDias: Math.max(0, Math.floor(parseNumeroBasico(formCliente.plazoCuentaCorrienteDias) || 0)),
+      listaPreciosId: textoSeguroTrim(formCliente.listaPreciosId, ''),
+      bloquearConVencidos: Boolean(formCliente.bloquearConVencidos)
     };
 
     const normalizarDatoCliente = (valor = '') => normalizarTextoBusqueda(textoSeguroTrim(valor, ''));
@@ -32239,8 +32956,8 @@ const abrirPuntoVenta = async (cajaVerificada = false) => {
       const tanda = writeBatch(db);
       lista.forEach((grupo) => grupo.ops.forEach((op) => {
         if (op.tipo === 'delete') tanda.delete(op.ref);
-        else if (op.tipo === 'set') tanda.set(op.ref, limpiarDatoFirestore(op.datos));
-        else tanda.update(op.ref, limpiarDatoFirestore(op.datos));
+        else if (op.tipo === 'set') tanda.set(op.ref, limpiarDatoFirestore(traducirStockSucursal(op.ref, op.datos, { completo: true })));
+        else tanda.update(op.ref, limpiarDatoFirestore(traducirStockSucursal(op.ref, op.datos)));
       }));
       return seguirOperacionUsuario(tanda.commit());
     };
@@ -40362,6 +41079,144 @@ function obtenerCategoriaProducto(producto) {
   // permiso aparte (no es información de negocio sensible).
   const mensajesChatInternoNoLeidos = mensajesChatInterno.filter((m) => m?.autorId !== usuarioActual?.id && (m?.fecha || '') > (chatInternoUltimaLectura || '')).length;
 
+  // ---------- Promociones: alta, edición y estado ----------
+  const abrirPromo = (promo = null, duplicar = false) => {
+    setBusquedaPromoProducto('');
+    setFormPromo(promo ? { ...promo, id: duplicar ? null : promo.id, nombre: duplicar ? `${promo.nombre} (copia)` : promo.nombre, alcance: { tipo: 'productos', productos: [], ...(promo.alcance || {}) }, dias: Array.isArray(promo.dias) ? promo.dias : [], sucursales: Array.isArray(promo.sucursales) ? promo.sucursales : [] }
+      : { id: null, nombre: '', tipo: 'porcentaje', valor: '', lleva: '3', paga: '2', desdeCantidad: '6', alcance: { tipo: 'productos', productos: [], categoria: '', marca: '' }, desde: fechaLocalISO(), hasta: '', dias: [], horaDesde: '', horaHasta: '', sucursales: [], mayoristas: false, activa: true });
+  };
+  const guardarPromo = async () => {
+    const f = formPromo; if (!f) return;
+    const aviso = (t) => notificarSistema(t, { tipo: 'warning', titulo: 'Promoción' });
+    if (!textoSeguroTrim(f.nombre, '')) { await aviso('Ponele un nombre a la promoción, ej.: «Sábados bebidas 20 %».'); return; }
+    const a = f.alcance || {};
+    if ((a.tipo === 'productos' && !(a.productos || []).length) || (a.tipo === 'categoria' && !a.categoria) || (a.tipo === 'marca' && !a.marca)) { await aviso('Elegí a qué productos se aplica.'); return; }
+    const valor = parseNumeroBasico(f.valor) || 0;
+    if ((f.tipo === 'porcentaje' || f.tipo === 'desde') && !(valor > 0 && valor < 100)) { await aviso('El descuento tiene que ser entre 1 y 99 %.'); return; }
+    if (f.tipo === 'precio' && !(valor > 0)) { await aviso('Poné el precio de la promoción.'); return; }
+    if (f.tipo === 'nxm' && !(Number(f.lleva) > Number(f.paga) && Number(f.paga) >= 1)) { await aviso('En «Llevá X, pagá Y», X tiene que ser mayor que Y. Ej.: llevá 3, pagá 2.'); return; }
+    if (f.tipo === 'desde' && !(parseNumeroBasico(f.desdeCantidad) > 1)) { await aviso('Poné desde cuántas unidades vale el descuento.'); return; }
+    if (f.desde && f.hasta && f.hasta < f.desde) { await aviso('La fecha «hasta» es anterior a «desde».'); return; }
+    if (f.horaDesde && f.horaHasta && minutosHora(f.horaHasta) <= minutosHora(f.horaDesde)) { await aviso('El horario de fin tiene que ser después del de inicio.'); return; }
+    const datos = {
+      nombre: textoSeguroTrim(f.nombre, ''), tipo: f.tipo, valor, lleva: Math.floor(Number(f.lleva) || 0), paga: Math.floor(Number(f.paga) || 0), desdeCantidad: parseNumeroBasico(f.desdeCantidad) || 0,
+      alcance: { tipo: a.tipo || 'productos', productos: a.tipo === 'productos' ? (a.productos || []) : [], categoria: a.tipo === 'categoria' ? a.categoria : '', marca: a.tipo === 'marca' ? a.marca : '' },
+      desde: f.desde || '', hasta: f.hasta || '', dias: (f.dias || []).map(Number), horaDesde: f.horaDesde || '', horaHasta: f.horaHasta || '',
+      sucursales: f.sucursales || [], mayoristas: Boolean(f.mayoristas), activa: f.activa !== false, actualizado: new Date().toISOString()
+    };
+    await ejecutarConCarga('Guardando promoción…', async () => {
+      if (f.id) await setDoc(doc(db, 'promociones', f.id), datos);
+      else await addDoc(collection(db, 'promociones'), { ...datos, creado: new Date().toISOString(), usuario: usuarioActual?.nombre || '' });
+      setFormPromo(null);
+    });
+  };
+  const pausarPromo = async (promo) => { await updateDoc(doc(db, 'promociones', promo.id), { activa: promo.activa === false }); };
+  const eliminarPromo = async (promo) => {
+    if (!(await confirmarSistema(`Se borra la promoción «${promo.nombre}». Las ventas que ya se hicieron con ella no cambian.`, { titulo: 'Borrar promoción', textoAceptar: 'Borrar', tipo: 'danger' }))) return;
+    await deleteDoc(doc(db, 'promociones', promo.id));
+  };
+
+  // ---------- Transferencias entre sucursales ----------
+  // El stock se graba directo (sin pasar por la sucursal que se está mirando):
+  // al enviar sale del origen y queda «en camino»; al recibir entra al destino
+  // lo que llegó de verdad. La diferencia queda anotada como merma.
+  const grabarStockSucursalDirecto = async (productoId, sucursalId, delta) => {
+    const base = productosStockBase.get(productoId);
+    if (!base) return;
+    const total = Math.max(0, Math.round((numeroStockSucursal(base.cantidad ?? base.stock) + delta) * 1000) / 1000);
+    const datos = { cantidad: total, stock: total, fechaActualizacionStock: new Date().toISOString() };
+    if (sucursalId && sucursalId !== sucursalPrincipalId) {
+      const actual = stockEnSucursal(base, sucursalId, sucursalPrincipalId);
+      datos.stockSucursales = { ...(base.stockSucursales || {}), [sucursalId]: Math.max(0, Math.round((actual + delta) * 1000) / 1000) };
+    }
+    await seguirOperacionUsuario(updateDocFirestore(doc(db, 'productos', productoId), datos));
+  };
+  const abrirNuevaTransferencia = () => {
+    // Lo común: del depósito central a la sucursal que se está mirando.
+    const origen = usuarioEligeSucursal ? sucursalPrincipalId : (sucursalUsuarioId || sucursalPrincipalId);
+    const destino = (usuarioEligeSucursal && sucursalStockVista && sucursalStockVista !== origen ? sucursalStockVista : '') || sucursalesConfig.lista.find((x) => x.id !== origen && x.stockDe !== 'deposito')?.id || '';
+    setBusquedaTransferencia('');
+    setFormTransferencia({ origenId: origen, destinoId: destino, items: [], notas: '' });
+  };
+  const agregarItemTransferencia = (producto) => setFormTransferencia((f) => {
+    if (!f || f.items.some((it) => it.productoId === producto.id)) return f;
+    return { ...f, items: [...f.items, { productoId: producto.id, codigo: textoSeguroTrim(producto.codigo, ''), descripcion: textoSeguroTrim(producto.descripcion, ''), unidad: textoSeguroTrim(producto.unidad, 'unid'), cantidad: '' }] };
+  });
+  const enviarTransferencia = async (formDesdeMovil = null) => {
+    const f = formDesdeMovil || formTransferencia;
+    if (!f) return;
+    if (!f.origenId || !f.destinoId || f.origenId === f.destinoId) { await notificarSistema('Elegí de dónde sale y a dónde va. Tienen que ser lugares distintos.', { tipo: 'warning', titulo: 'Transferencia' }); return; }
+    const items = f.items.map((it) => ({ ...it, cantidad: Math.round((parseNumeroBasico(it.cantidad) || 0) * 1000) / 1000 })).filter((it) => it.cantidad > 0);
+    if (!items.length) { await notificarSistema('Cargá al menos un producto con cantidad.', { tipo: 'warning', titulo: 'Transferencia' }); return; }
+    const faltan = items.filter((it) => it.cantidad > stockEnSucursal(productosStockBase.get(it.productoId), f.origenId, sucursalPrincipalId) + 0.0005);
+    if (faltan.length && !(await confirmarSistema(`${faltan.slice(0, 5).map((it) => `• ${it.descripcion}`).join('\n')}\n\nNo alcanza el stock en ${nombreSucursal(f.origenId)}. Si seguís, queda en 0.`, { titulo: 'No alcanza el stock', textoAceptar: 'Enviar igual', tipo: 'warning' }))) return;
+    let enviada = 0;
+    await ejecutarConCarga('Enviando transferencia…', async () => {
+      const numero = (transferencias || []).reduce((m, t) => Math.max(m, Number(t.numero) || 0), 0) + 1;
+      for (const it of items) await grabarStockSucursalDirecto(it.productoId, f.origenId, -it.cantidad);
+      await addDoc(collection(db, 'transferencias'), { numero, fecha: new Date().toISOString(), origenId: f.origenId, destinoId: f.destinoId, items, notas: textoSeguroTrim(f.notas, ''), estado: 'enviada', usuario: usuarioActual?.nombre || usuarioActual?.username || '' });
+      setFormTransferencia(null);
+      enviada = numero;
+    });
+    if (enviada) await notificarSistema(`Transferencia N° ${enviada} enviada a ${nombreSucursal(f.destinoId)}. Queda en camino hasta que la reciban.`, { tipo: 'success', titulo: 'Transferencia enviada' });
+    return enviada;
+  };
+  const confirmarRecepcionTransferencia = async (desdeMovil = null) => {
+    const t = desdeMovil || transferenciaRecibir;
+    if (!t) return;
+    await ejecutarConCarga('Guardando recepción…', async () => {
+      const items = t.items.map((it) => ({ ...it, recibido: Math.max(0, Math.round((parseNumeroBasico(it.recibido) || 0) * 1000) / 1000) }));
+      for (const it of items) if (it.recibido > 0) await grabarStockSucursalDirecto(it.productoId, t.destinoId, it.recibido);
+      const merma = items.reduce((a, it) => a + Math.max(0, it.cantidad - it.recibido), 0);
+      await updateDoc(doc(db, 'transferencias', t.id), { items, estado: 'recibida', fechaRecepcion: new Date().toISOString(), usuarioRecepcion: usuarioActual?.nombre || usuarioActual?.username || '', hayDiferencia: items.some((it) => Math.abs(it.cantidad - it.recibido) > 0.0005), merma });
+      setTransferenciaRecibir(null);
+    });
+  };
+  const anularTransferencia = async (t) => {
+    if (!(await confirmarSistema(`La mercadería de la transferencia N° ${t.numero} vuelve a ${nombreSucursal(t.origenId)}.`, { titulo: 'Anular transferencia', textoAceptar: 'Anular', tipo: 'danger' }))) return;
+    await ejecutarConCarga('Anulando…', async () => {
+      for (const it of t.items || []) await grabarStockSucursalDirecto(it.productoId, t.origenId, Number(it.cantidad) || 0);
+      await updateDoc(doc(db, 'transferencias', t.id), { estado: 'anulada', fechaAnulacion: new Date().toISOString(), usuarioAnulacion: usuarioActual?.nombre || '' });
+    });
+  };
+  const descargarPdfTransferencia = async (t, { soloArchivo = false } = {}) => {
+    const docPdf = crearPdfA4('portrait', { titulo: 'Remito interno' });
+    const fh = (v) => (v ? `${formatearFecha(v)} ${formatearHora(v)}` : '-');
+    dibujarEncabezadoDocumentoApp(docPdf, { tipo: 'Remito interno', numero: `N° ${String(t.numero || 0).padStart(6, '0')}`, lineasDoc: [`Fecha: ${fh(t.fecha)}`] });
+    const y = dibujarPanelDatosPdf(docPdf, { y: 38, columnas: [
+      { etiqueta: 'Sale de', valor: nombreSucursal(t.origenId), sub: sucursalesConfig.lista.find((x) => x.id === t.origenId)?.direccion || '' },
+      { etiqueta: 'Va a', valor: nombreSucursal(t.destinoId), sub: sucursalesConfig.lista.find((x) => x.id === t.destinoId)?.direccion || '' },
+      { etiqueta: 'Envió', valor: t.usuario || '-' },
+      { etiqueta: 'Estado', valor: t.estado === 'recibida' ? 'Recibida' : t.estado === 'anulada' ? 'Anulada' : 'En camino', sub: t.estado === 'recibida' ? `${fh(t.fechaRecepcion)} · ${t.usuarioRecepcion || ''}` : '' }
+    ] }) + 8;
+    const recibida = t.estado === 'recibida';
+    autoTable(docPdf, {
+      startY: y,
+      head: [recibida ? ['Código', 'Producto', 'Enviado', 'Recibido', 'Diferencia'] : ['Código', 'Producto', 'Cantidad', 'Unidad']],
+      body: (t.items || []).map((it) => {
+        const u = it.unidad || 'unid';
+        if (!recibida) return [it.codigo || '-', it.descripcion || '-', formatearCantidad(it.cantidad), u];
+        const dif = Math.round(((Number(it.recibido) || 0) - (Number(it.cantidad) || 0)) * 1000) / 1000;
+        return [it.codigo || '-', it.descripcion || '-', `${formatearCantidad(it.cantidad)} ${u}`, `${formatearCantidad(it.recibido)} ${u}`, dif ? `${dif > 0 ? '+' : ''}${formatearCantidad(dif)} ${u}` : '—'];
+      }),
+      styles: { fontSize: 8.4, cellPadding: 2 },
+      columnStyles: recibida ? { 0: { cellWidth: 22 }, 2: { halign: 'right', cellWidth: 26 }, 3: { halign: 'right', cellWidth: 26 }, 4: { halign: 'right', cellWidth: 26 } } : { 0: { cellWidth: 22 }, 2: { halign: 'right', cellWidth: 26 }, 3: { cellWidth: 20 } },
+      margin: { left: 14, right: 14 }
+    });
+    let yy = (docPdf.lastAutoTable?.finalY || y) + 10;
+    if (t.notas) { yy = dibujarCajaTextoPdf(docPdf, { y: yy, titulo: 'Notas', texto: t.notas }) + 10; }
+    if (yy > 250) { docPdf.addPage(); yy = 30; }
+    docPdf.setDrawColor(156, 163, 175); docPdf.setLineWidth(0.25);
+    docPdf.line(20, yy + 18, 90, yy + 18); docPdf.line(120, yy + 18, 190, yy + 18);
+    docPdf.setFont('helvetica', 'normal'); docPdf.setFontSize(8); docPdf.setTextColor(107, 114, 128);
+    docPdf.text('Firma de quien envía', 55, yy + 23, { align: 'center' }); docPdf.text('Firma de quien recibe', 155, yy + 23, { align: 'center' });
+    dibujarPiePaginasPdf(docPdf, `Remito interno N° ${t.numero}`);
+    const nombreArchivo = `remito_interno_${String(t.numero || 0).padStart(6, '0')}.pdf`;
+    if (soloArchivo) return new File([docPdf.output('blob')], nombreArchivo, { type: 'application/pdf' });
+    guardarPdfConPreview(docPdf, nombreArchivo);
+    return null;
+  };
+
   const opcionesNavegacion = [
     { visible: puedeVerNotificaciones, vista: 'notificaciones', etiqueta: 'Notificaciones', Icono: Bell, color: 'rose' },
     { visible: puedeVerCaja, vista: 'caja', etiqueta: 'Caja diaria', Icono: Wallet, color: 'blue' },
@@ -40376,6 +41231,9 @@ function obtenerCategoriaProducto(producto) {
     { visible: puedeVerCompras, vista: 'compras', etiqueta: 'Pedidos', Icono: FileSpreadsheet, color: 'orange' },
     { visible: puedeVerProveedores, vista: 'proveedores', etiqueta: 'Proveedores', Icono: Building2, color: 'sky' },
     { visible: puedeVerModMasiva, vista: 'mod_masiva', etiqueta: 'Modificación masiva', Icono: Edit2, color: 'fuchsia' },
+    { visible: puedeVerInventario, vista: 'promociones', etiqueta: 'Promociones', Icono: Tag, color: 'rose' },
+    { visible: modoSucursales && (puedeVerInventario || Boolean(sucursalUsuarioId)), vista: 'transferencias', etiqueta: 'Transferencias', Icono: Truck, color: 'sky' },
+    { visible: modoSucursales && puedeVerInventario, vista: 'stock_sucursales', etiqueta: 'Stock por sucursal', Icono: MapPin, color: 'sky' },
     { visible: puedeVerVariacionPrecios, vista: 'variacion_precios', etiqueta: 'Variación de precio', Icono: History, color: 'amber' },
     { visible: puedeVerComparativa, vista: 'comparativa_paralela', etiqueta: 'Logística', Icono: Truck, color: 'violet' },
     { visible: puedeVerRastreo, vista: 'rastreo', etiqueta: 'Rastreo', Icono: Search, color: 'slate' },
@@ -40388,7 +41246,7 @@ function obtenerCategoriaProducto(producto) {
   const obtenerRutaSidebar = (vistaRuta) => opcionesNavegacionVisibles.find((opcion) => opcion.vista === vistaRuta);
   const gruposSidebar = [
     { id: 'ventas', etiqueta: 'Ventas', Icono: ShoppingCart, rutas: ['ventas', 'vendedores', 'caja', 'clientes', 'presupuestos'] },
-    { id: 'inventario', etiqueta: 'Inventario', Icono: Package, rutas: ['inventario', 'stock_bajo', 'compras', 'variacion_precios', 'mod_masiva'] }
+    { id: 'inventario', etiqueta: 'Inventario', Icono: Package, rutas: ['inventario', 'stock_bajo', 'promociones', 'stock_sucursales', 'transferencias', 'compras', 'variacion_precios', 'mod_masiva'] }
   ].map((grupo) => ({ ...grupo, hijos: grupo.rutas.map(obtenerRutaSidebar).filter(Boolean) })).filter((grupo) => grupo.hijos.length > 0);
   const entradasSidebarGestion = ['notificaciones', 'clientes_directorio', 'proveedores', 'flyer', 'comparativa_paralela', 'rastreo', 'buscador_avanzado'].map(obtenerRutaSidebar).filter(Boolean);
   const entradasSidebarSistema = ['reportes', 'ajustes', 'ayuda'].map(obtenerRutaSidebar).filter(Boolean);
@@ -40866,6 +41724,9 @@ function obtenerCategoriaProducto(producto) {
                 </div>
 
                 <div className="sf-receipt-preview-actions flex flex-wrap justify-end gap-2">
+                  {configImpresionTicket(configuracion).activo && (
+                    <button type="button" className="sf-bud-btn" onClick={() => imprimirTicketReciboCobro(movimientoRecibo)} title="Imprimir en la impresora de tickets"><Printer size={15} /> Ticket</button>
+                  )}
                   <button
                     type="button"
                     onClick={() => ejecutarConCarga('Generando el recibo…', () => descargarReciboCobro(movimientoRecibo))}
@@ -40952,6 +41813,7 @@ function obtenerCategoriaProducto(producto) {
       };
       if (tipo === 'cuenta') return { archivo: await generarPdfResumenCuentaClienteFile(dato, { orientacion: 'portrait' }), lectura: null };
       if (tipo === 'cuentaProveedor') return { archivo: await imprimirCuentaProveedor(dato, { soloArchivo: true }), lectura: null };
+      if (tipo === 'transferencia') return { archivo: await descargarPdfTransferencia(dato, { soloArchivo: true }), lectura: null };
       if (tipo === 'pedido') {
         const archivo = await descargarPdfPedidoCompraGuardado(dato, { soloArchivo: true });
         if (!archivo) throw new Error('El pedido no tiene productos.');
@@ -40990,6 +41852,30 @@ function obtenerCategoriaProducto(producto) {
     return (
       <div className="sf-m-raiz" onClickCapture={protegerDobleClick}>
         <AppMovil
+          sucursales={(() => {
+            if (!SUCURSALES_DISPONIBLE) return { disponible: false, modo: false };
+            const conCaja = sucursalesConfig.lista.filter((x) => x.tipo !== 'deposito');
+            const cajas = modoSucursales ? conCaja.map((suc) => {
+              const cj = suc.id === sucursalPrincipalId ? cajaPrincipal : (cajasSucursal[suc.id] || CAJA_CERRADA_SUCURSAL);
+              const abierta = cj?.estado === 'abierta' && cj?.fechaApertura;
+              const delTurno = abierta ? (movimientosBase || []).filter((m) => !m?.noImpactaCaja && (m?.sucursalId || sucursalPrincipalId) === suc.id && new Date(m.fecha) >= new Date(cj.fechaApertura)) : [];
+              const t = calcularTotalesMovimientosCaja(delTurno);
+              return { id: suc.id, nombre: suc.nombre, abierta: Boolean(abierta), desde: cj?.fechaApertura || '', ventas: t.ventas, cantidad: delTurno.filter((m) => m.tipo === 'venta').length, efectivo: parseImporteCajaHistorico(cj?.efectivoInicial) + parseImporteCajaHistorico(t.balanceEfectivo) };
+            }) : [];
+            const mia = usuarioEligeSucursal ? null : (sucursalUsuarioId || sucursalPrincipalId);
+            const conStock = sucursalesConfig.lista.filter((x) => x.stockDe !== 'deposito');
+            return {
+              disponible: true, modo: modoSucursales, lista: sucursalesConfig.lista, conStock, vista: sucursalVista, operacion: sucursalOperacion, stockVista: sucursalStockVista, elige: usuarioEligeSucursal, principal: sucursalPrincipalId,
+              esAdmin: usuarioTieneRolAdministrador(usuarioActual), cfg: configuracion?.sucursales || {}, listas: listasPrecios,
+              usuarios: (usuarios || []).filter((u) => u?.id).map((u) => ({ id: u.id, nombre: u.nombre || u.username, rol: u.rol, sucursalId: u.sucursalId || '' })),
+              listaVenta: listaPuntoVenta, cajas,
+              transferencias: (transferencias || []).filter((t) => (!sucursalVista || t.origenId === sucursalVista || t.destinoId === sucursalVista) && (!mia || t.origenId === mia || t.destinoId === mia)),
+              puedeRecibir: (t) => t.estado === 'enviada' && (usuarioEligeSucursal || t.destinoId === mia),
+              stockDe: (id) => { const base = productosStockBase.get(id); return base ? conStock.map((x) => ({ id: x.id, nombre: x.nombre, cantidad: stockEnSucursal(base, x.id, sucursalPrincipalId) })) : []; },
+              nombre: nombreSucursal, productosBase
+            };
+          })()}
+          promos={(promociones || []).map((pr) => ({ ...pr, estado: estadoPromo(pr), tipoTexto: textoTipoPromo(pr), cuando: textoVigenciaPromo(pr) }))}
           datos={{ usuario: usuarioActualSeguro.nombre, empresa: textoSeguroTrim(configuracion?.nombre, ''), productos, movimientos, stockBajo: puedeVerStockBajo ? productosStockBajo : [], clientes: verCuentas ? clientesVisiblesSegunAcceso : [], estados: estadoCuentaClientes, ventas: puedeVerVentas ? movimientosPuntoVenta : [], facturas: puedeVerVentas ? (facturasEmitidas || []) : [], presupuestos, avisos: puedeVerNotificaciones ? notificacionesSistema : [],
             caja: { movimientos: puedeVerCaja ? [...movimientos, ...renglonesFacturasCaja].filter((m) => m?.fecha && obtenerFechaInputLocal(new Date(m.fecha)) === obtenerFechaInputLocal()).sort((a, b) => new Date(b.fecha) - new Date(a.fecha)) : [], abierta: cajaSegura.estado === 'abierta', efectivo: saldoActual, inicial: cajaSegura.efectivoInicial, desde: cajaSegura.fechaApertura, ventas: totales.ventas, gastos: totales.gastos, pagosProveedores: totales.pagosProveedores, otrosIngresos: totales.otrosIngresos } }}
           venta={{ form: formPuntoVenta, total: totalCobroPuntoVentaVisible, contado: totalFormularioPuntoVenta, recibido: efectivoRecibidoPuntoVenta, vuelto: Math.max(0, recibidoEfectivoPuntoVentaNumero - totalCobroPuntoVentaVisible), planes: esTarjetaPuntoVenta ? planesTarjetaActivos : [], alias: textoSeguroTrim(configuracion?.pagoAlias, ''), apertura: formData.efectivo }}
@@ -41068,10 +41954,25 @@ function obtenerCategoriaProducto(producto) {
           }}
           puede={{ admin: usuarioTieneRolAdministrador(usuarioActual), proveedores: puedeVerProveedores, compras: usuarioPuedeVerModulo('compras', usuarioActual), crearProductos: puedeVerInventario, vender: puedeVerVentas, productos: puedeVerInventario || puedeVerVentas, costos: puedeVerInventario, stockBajo: puedeVerStockBajo, clientes: verCuentas, comprobantes: puedeVerVentas, presupuestos: puedeVerPresupuestos, caja: puedeVerCaja, resumenes: usuarioPuedeVerResumenes(), avisos: puedeVerNotificaciones }}
           acciones={{
+            // Modo Sucursales desde el celular.
+            sucursalElegir: setSucursalElegida,
+            transferenciaEnviar: (form) => enviarTransferencia(form),
+            transferenciaRecibir: (t) => confirmarRecepcionTransferencia(t),
+            transferenciaAnular: (t) => anularTransferencia(t),
+            sucursalesGuardar: async (cfg) => { await setDoc(doc(db, 'sistema', 'configuracion'), { sucursales: cfg }, { merge: true }); setConfiguracion((prev) => ({ ...prev, sucursales: cfg })); },
+            usuarioSucursal: async (u, id) => { await updateDoc(doc(db, 'usuarios', u.id), { sucursalId: id || '' }); setUsuarios((prev) => prev.map((x) => (x.id === u.id ? { ...x, sucursalId: id || '' } : x))); },
             // La venta usa el mismo formulario y el mismo guardado que la computadora. El
             // número queda vacío a propósito: se toma recién al guardar.
             ventaAgregar: agregarProductoDirectoAPuntoVenta,
-            ventaItem: (id, cambios) => Object.entries(cambios).forEach(([campo, valor]) => actualizarItemPuntoVenta(id, campo, String(valor))),
+            ventaItem: (id, cambios) => {
+              const actual = (formPuntoVenta.items || []).find((it) => it.id === id);
+              Object.entries(cambios).forEach(([campo, valor]) => {
+                // El descuento que no cambió no saca la promoción del renglón.
+                if (campo === 'descuento' && actual && Math.abs((parseNumeroBasico(actual.descuento) || 0) - (Number(valor) || 0)) < 0.01) return;
+                actualizarItemPuntoVenta(id, campo, String(valor));
+              });
+            },
+            ventaPresentacion: (item, valor) => cambiarPresentacionItemPuntoVenta(item, valor, productosStockBase.get(item?.productoId)),
             ventaQuitar: (id) => setFormPuntoVenta((prev) => { const items = (prev.items || []).filter((item) => item.id !== id); return { ...prev, items: items.length ? items : [crearItemPuntoVentaVacio()] }; }),
             ventaCambiar: (cambios) => setFormPuntoVenta((prev) => ({ ...prev, ...cambios })),
             ventaMedio: seleccionarMetodoPagoPuntoVenta,
@@ -41367,7 +42268,24 @@ function obtenerCategoriaProducto(producto) {
             <span className="sf-breadcrumb-current truncate">{opcionesNavegacion.find((opcion) => opcion.vista === vista)?.etiqueta || 'Panel general'}</span>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            <div className={`hidden items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:flex ${cajaSegura.estado === 'abierta' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-500'}`}><span className={`h-2 w-2 rounded-full ${cajaSegura.estado === 'abierta' ? 'bg-emerald-500' : 'bg-slate-400'}`} /> Caja {cajaSegura.estado === 'abierta' ? 'abierta' : 'cerrada'}</div>
+            {modoSucursales && (usuarioEligeSucursal ? (
+              <label className="sf-suc-selector" title="Sucursal que estás mirando">
+                <MapPin size={14} aria-hidden="true" />
+                <SelectSF aria-label="Sucursal" value={sucursalVista || 'todas'} onChange={(e) => setSucursalElegida(e.target.value)}>
+                  <option value="todas">Todas las sucursales</option>
+                  {sucursalesConfig.lista.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                </SelectSF>
+              </label>
+            ) : (
+              <span className="sf-suc-selector is-fija"><MapPin size={14} aria-hidden="true" />{nombreSucursal(sucursalVista)}</span>
+            ))}
+            {cajaTodasSucursales ? (() => {
+              const conCaja = sucursalesConfig.lista.filter((x) => x.tipo !== 'deposito');
+              const abiertas = conCaja.filter((x) => (x.id === sucursalPrincipalId ? cajaPrincipal : cajasSucursal[x.id])?.estado === 'abierta').length;
+              return <div className={`hidden items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:flex ${abiertas ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-500'}`}><span className={`h-2 w-2 rounded-full ${abiertas ? 'bg-emerald-500' : 'bg-slate-400'}`} /> {abiertas} de {conCaja.length} cajas abiertas</div>;
+            })() : (
+            <div className={`hidden items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:flex ${cajaSegura.estado === 'abierta' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-500'}`}><span className={`h-2 w-2 rounded-full ${cajaSegura.estado === 'abierta' ? 'bg-emerald-500' : 'bg-slate-400'}`} /> Caja {cajaSegura.estado === 'abierta' ? 'abierta' : 'cerrada'}{modoSucursales && sucursalVista ? ` · ${nombreSucursal(sucursalOperacion)}` : ''}</div>
+            )}
           </div>
         </div>
         <div className="sf-mobile-nav gap-1 overflow-x-auto border-t border-slate-100 px-3 py-2">
@@ -41596,8 +42514,62 @@ function obtenerCategoriaProducto(producto) {
           </section>
         )}
         
+        {/* MODO SUCURSALES: todas las cajas juntas */}
+        {(cajaTodasSucursales || sucursalOperacionEsDeposito) && vista === 'caja' && (() => {
+          const conCaja = sucursalesConfig.lista.filter((x) => x.tipo !== 'deposito');
+          const filas = conCaja.map((suc) => {
+            const cj = suc.id === sucursalPrincipalId ? cajaPrincipal : (cajasSucursal[suc.id] || CAJA_CERRADA_SUCURSAL);
+            const abierta = cj?.estado === 'abierta' && cj?.fechaApertura;
+            const delTurno = abierta ? (movimientosBase || []).filter((m) => !m?.noImpactaCaja && (m?.sucursalId || sucursalPrincipalId) === suc.id && new Date(m.fecha) >= new Date(cj.fechaApertura)) : [];
+            const t = calcularTotalesMovimientosCaja(delTurno);
+            return { suc, cj, abierta, t, esperado: parseImporteCajaHistorico(cj?.efectivoInicial) + parseImporteCajaHistorico(t.balanceEfectivo), cantidad: delTurno.filter((m) => m.tipo === 'venta').length };
+          });
+          const total = filas.reduce((a, f) => ({ ventas: a.ventas + f.t.ventas, efectivo: a.efectivo + (f.abierta ? f.esperado : 0), abiertas: a.abiertas + (f.abierta ? 1 : 0) }), { ventas: 0, efectivo: 0, abiertas: 0 });
+          return (
+            <div className="sf-module-page sf-module-cash h-full min-h-0 flex flex-col gap-4 overflow-auto animate-in fade-in duration-300 print:hidden">
+              <div className="sf-screen-header sf-cash-header shrink-0">
+                <div className="sf-cash-title"><span className="sf-cash-ico"><Wallet size={16} /></span><h1>Cajas de las sucursales</h1></div>
+                <div className="sf-cash-actions">
+                  {usuarioPuedeVerHistorialCaja() && <button type="button" onClick={() => { setFechaCajasAnteriores(''); setFiltroSucursalCajas(sucursalVista || ''); setModalActivo('cajas_anteriores'); }} className="sf-cash-action sf-cash-action-secondary flex items-center justify-center gap-2"><History size={16} /> Cajas anteriores</button>}
+                </div>
+              </div>
+              {sucursalOperacionEsDeposito && !cajaTodasSucursales && <p className="sf-suc-aviso">El depósito central no tiene caja. Elegí una sucursal arriba para vender o ver su caja.</p>}
+              <div className="sf-suc-kpis">
+                <div><span>Vendido en los turnos abiertos</span><b>{formatearDinero(total.ventas)}</b></div>
+                <div><span>Efectivo en las cajas</span><b>{formatearDinero(total.efectivo)}</b></div>
+                <div><span>Cajas abiertas</span><b>{total.abiertas} de {filas.length}</b></div>
+              </div>
+              <div className="sf-suc-cajas">
+                {filas.map(({ suc, cj, abierta, t, esperado, cantidad }) => (
+                  <article key={suc.id} className={`sf-suc-caja ${abierta ? 'is-abierta' : ''}`}>
+                    <header>
+                      <div><h3>{suc.nombre}</h3><small>{suc.direccion || 'Sucursal'}</small></div>
+                      <span className="sf-suc-estado"><i aria-hidden="true" />{abierta ? 'Abierta' : 'Cerrada'}</span>
+                    </header>
+                    {abierta ? (
+                      <dl>
+                        <div><dt>Abrió</dt><dd>{formatearFecha(cj.fechaApertura)} {formatearHora(cj.fechaApertura)}</dd></div>
+                        <div><dt>Ventas del turno</dt><dd>{formatearDinero(t.ventas)} <small>· {cantidad}</small></dd></div>
+                        <div><dt>Gastos y pagos</dt><dd>{formatearDinero(t.gastos + t.pagosProveedores)}</dd></div>
+                        <div><dt>Efectivo esperado</dt><dd><b>{formatearDinero(esperado)}</b></dd></div>
+                      </dl>
+                    ) : (
+                      <p className="sf-suc-cerrada">{cj?.ultimoCierreFecha ? `Último cierre: ${formatearFecha(cj.ultimoCierreFecha)} ${formatearHora(cj.ultimoCierreFecha)}` : 'Sin turno abierto.'}</p>
+                    )}
+                    <footer>
+                      {abierta && configImpresionTicket(configuracion).activo && <button type="button" className="sf-bud-btn" onClick={() => imprimirTicketCaja({ inicio: cj.fechaApertura, parcial: true, sucursalId: suc.id, cajaDatos: cj })}><Printer size={13} /> Ticket</button>}
+                      {abierta && <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCajaCompleta({ inicio: cj.fechaApertura, parcial: true, sucursalId: suc.id, cajaDatos: cj }))}><Download size={13} /> PDF parcial</button>}
+                      <button type="button" className="sf-bud-new" onClick={() => setSucursalElegida(suc.id)}>Ver caja</button>
+                    </footer>
+                  </article>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* MENSAJE CAJA CERRADA */}
-        {cajaSegura.estado === 'cerrada' && vista === 'caja' && (
+        {!cajaTodasSucursales && !sucursalOperacionEsDeposito && cajaSegura.estado === 'cerrada' && vista === 'caja' && (
           <div className="sf-cash-closed print:hidden">
             <div className="sf-cash-closed-ico"><Lock size={22} /></div>
             <div className="sf-cash-closed-text">
@@ -41608,11 +42580,11 @@ function obtenerCategoriaProducto(producto) {
           </div>
         )}
 
-        {cajaSegura.estado === 'cerrada' && vista === 'caja' && usuarioPuedeVerHistorialCaja() && historialCaja.length > 0 && (
+        {!cajaTodasSucursales && !sucursalOperacionEsDeposito && cajaSegura.estado === 'cerrada' && vista === 'caja' && usuarioPuedeVerHistorialCaja() && historialCaja.length > 0 && (
           <div className="sf-cash-history print:hidden">
             <div className="sf-cash-history-head">
               <h3>Historial de cierres</h3>
-              <button type="button" className="sf-bud-btn" onClick={() => { setFechaCajasAnteriores(''); setModalActivo('cajas_anteriores'); }}><History size={13} /> Cajas anteriores</button>
+              <button type="button" className="sf-bud-btn" onClick={() => { setFechaCajasAnteriores(''); setFiltroSucursalCajas(sucursalVista || ''); setModalActivo('cajas_anteriores'); }}><History size={13} /> Cajas anteriores</button>
             </div>
             <table>
               <thead><tr><th>Fecha</th><th className="sf-r">Apertura</th><th className="sf-r">Esperado</th><th className="sf-r">Cierre</th><th className="sf-r">Diferencia</th><th className="sf-r"></th></tr></thead>
@@ -41643,7 +42615,7 @@ function obtenerCategoriaProducto(producto) {
         )}
 
         {/* --- VISTA: CAJA DIARIA --- */}
-        {cajaSegura.estado === 'abierta' && vista === 'caja' && (
+        {!cajaTodasSucursales && !sucursalOperacionEsDeposito && cajaSegura.estado === 'abierta' && vista === 'caja' && (
           <div className="sf-module-page sf-module-cash h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
             <div className="sf-screen-header sf-cash-header shrink-0">
               <div className="sf-cash-title"><span className="sf-cash-ico"><Wallet size={16} /></span><h1>Caja diaria</h1></div>
@@ -41652,7 +42624,7 @@ function obtenerCategoriaProducto(producto) {
               <button onClick={() => abrirModalMovimiento('ingreso_extra')} className="sf-cash-action sf-cash-action-secondary flex items-center justify-center gap-2"><PlusCircle size={17} /> Ingreso</button>
               <button onClick={() => abrirModalMovimiento('gasto')} className="sf-cash-action sf-cash-action-danger text-white flex items-center justify-center gap-2"><Minus size={17} /> Gasto</button>
               <button onClick={() => abrirModalMovimiento('retiro_caja')} className="sf-cash-action sf-cash-action-warning text-white flex items-center justify-center gap-2"><ArrowDownCircle size={17} /> Retiro</button>
-              {usuarioPuedeVerHistorialCaja() && <button type="button" onClick={() => { setFechaCajasAnteriores(''); setModalActivo('cajas_anteriores'); }} className="sf-cash-action sf-cash-action-secondary flex items-center justify-center gap-2"><History size={16} /> Cajas anteriores</button>}
+              {usuarioPuedeVerHistorialCaja() && <button type="button" onClick={() => { setFechaCajasAnteriores(''); setFiltroSucursalCajas(sucursalVista || ''); setModalActivo('cajas_anteriores'); }} className="sf-cash-action sf-cash-action-secondary flex items-center justify-center gap-2"><History size={16} /> Cajas anteriores</button>}
               <button onClick={() => setModalActivo('cerrar')} className="sf-cash-action sf-cash-action-secondary flex items-center justify-center gap-2"><Lock size={16} /> Cerrar caja</button>
             </div>
             </div>
@@ -44111,6 +45083,150 @@ function obtenerCategoriaProducto(producto) {
         })()}
 
         {/* --- VISTA: VARIACIÓN DE PRECIOS --- */}
+        {vista === 'promociones' && (() => {
+          const ahora = new Date();
+          const ESTADOS = { vigente: 'Vigente ahora', programada: 'Programada', vencida: 'Vencida', pausada: 'Pausada' };
+          const lista = (promociones || []).filter((pr) => filtroPromos === 'todas' || estadoPromo(pr, ahora) === filtroPromos);
+          const vigentes = (promociones || []).filter((pr) => estadoPromo(pr, ahora) === 'vigente').length;
+          const alcanceTexto = (pr) => { const a = pr.alcance || {}; if (a.tipo === 'categoria') return `Categoría ${a.categoria}`; if (a.tipo === 'marca') return `Marca ${a.marca}`; const n = (a.productos || []).length; const primero = productosStockBase.get((a.productos || [])[0])?.descripcion; return n === 1 ? (primero || '1 producto') : `${n} productos${primero ? ` · ${primero}…` : ''}`; };
+          return (
+            <section className="sf-module-page sf-trk sf-bud h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
+              <div className="sf-trk-bar sf-screen-header shrink-0">
+                <div className="sf-trk-title"><span className="sf-trk-ico"><Tag size={16} /></span><h2>Promociones</h2><small className="sf-vnd-sub">{vigentes ? `${vigentes} vigente${vigentes === 1 ? '' : 's'} ahora` : 'Ninguna vigente ahora'}</small></div>
+                <div className="sf-bud-tools">
+                  <div className="sf-suc-seg" role="group" aria-label="Estado">
+                    {[['todas', 'Todas'], ['vigente', 'Vigentes'], ['programada', 'Programadas'], ['pausada', 'Pausadas'], ['vencida', 'Vencidas']].map(([k, t]) => <button key={k} type="button" className={filtroPromos === k ? 'is-on' : ''} aria-pressed={filtroPromos === k} onClick={() => setFiltroPromos(k)}>{t}</button>)}
+                  </div>
+                  <button type="button" className="sf-bud-new" onClick={() => abrirPromo()}><Plus size={15} /> Nueva promoción</button>
+                </div>
+              </div>
+              <div className="sf-suc-panel flex-1 min-h-0">
+                {lista.length === 0 ? (
+                  <div className="sf-suc-vacio-grande"><Tag size={28} /><b>No hay promociones</b><span>Con «Nueva promoción» armás, por ejemplo, «Sábados de 8 a 13, bebidas 20 % off» o un 3x2. En la venta se aplica sola cuando está vigente.</span></div>
+                ) : (
+                  <table className="sf-suc-lista">
+                    <thead><tr><th>Promoción</th><th>Qué</th><th>Cuándo</th>{modoSucursales && <th>Dónde</th>}<th>Descuento</th><th>Estado</th><th aria-label="Acciones" /></tr></thead>
+                    <tbody>
+                      {lista.map((pr) => {
+                        const est = estadoPromo(pr, ahora);
+                        return (
+                          <tr key={pr.id}>
+                            <td><b className="sf-promo-nombre">{pr.nombre}</b>{pr.mayoristas ? <small> · también mayoristas</small> : null}</td>
+                            <td className="sf-suc-items">{alcanceTexto(pr)}</td>
+                            <td>{textoVigenciaPromo(pr)}</td>
+                            {modoSucursales && <td>{(pr.sucursales || []).length ? (pr.sucursales || []).map(nombreSucursal).join(', ') : 'Todas'}</td>}
+                            <td><span className="sf-promo-tipo">{textoTipoPromo(pr)}</span></td>
+                            <td><span className={`sf-suc-tag is-promo-${est}`}>{ESTADOS[est]}</span></td>
+                            <td className="sf-r sf-suc-acc">
+                              <button type="button" className="sf-bud-btn" onClick={() => abrirPromo(pr)}>Editar</button>
+                              <button type="button" className="sf-bud-btn" onClick={() => pausarPromo(pr)} title={pr.activa === false ? 'Activar' : 'Pausar'} aria-label={`${pr.activa === false ? 'Activar' : 'Pausar'} ${pr.nombre}`}>{pr.activa === false ? <Play size={13} /> : <Pause size={13} />}</button>
+                              <button type="button" className="sf-bud-btn" onClick={() => abrirPromo(pr, true)} title="Duplicar" aria-label={`Duplicar ${pr.nombre}`}><Copy size={13} /></button>
+                              <button type="button" className="sf-bud-btn is-peligro" onClick={() => eliminarPromo(pr)} aria-label={`Borrar ${pr.nombre}`}><Trash2 size={13} /></button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          );
+        })()}
+
+        {modoSucursales && vista === 'transferencias' && (() => {
+          const estadoTexto = { enviada: 'En camino', recibida: 'Recibida', anulada: 'Anulada' };
+          const misSucursales = usuarioEligeSucursal ? null : (sucursalUsuarioId || sucursalPrincipalId);
+          const lista = (transferencias || []).filter((t) => (filtroTransferencias === 'todas' || t.estado === filtroTransferencias)
+            && (!sucursalVista || t.origenId === sucursalVista || t.destinoId === sucursalVista)
+            && (!misSucursales || t.origenId === misSucursales || t.destinoId === misSucursales));
+          const enCamino = (transferencias || []).filter((t) => t.estado === 'enviada' && (!sucursalVista || t.destinoId === sucursalVista)).length;
+          const puedeRecibir = (t) => t.estado === 'enviada' && (usuarioEligeSucursal || t.destinoId === misSucursales);
+          return (
+            <section className="sf-module-page sf-trk sf-bud h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
+              <div className="sf-trk-bar sf-screen-header shrink-0">
+                <div className="sf-trk-title"><span className="sf-trk-ico"><Truck size={16} /></span><h2>Transferencias</h2><small className="sf-vnd-sub">Mercadería que va de un lugar a otro{enCamino ? ` · ${enCamino} en camino` : ''}</small></div>
+                <div className="sf-bud-tools">
+                  <div className="sf-suc-seg" role="group" aria-label="Estado">
+                    {[['todas', 'Todas'], ['enviada', 'En camino'], ['recibida', 'Recibidas'], ['anulada', 'Anuladas']].map(([k, t]) => <button key={k} type="button" className={filtroTransferencias === k ? 'is-on' : ''} aria-pressed={filtroTransferencias === k} onClick={() => setFiltroTransferencias(k)}>{t}</button>)}
+                  </div>
+                  <button type="button" className="sf-bud-new" onClick={abrirNuevaTransferencia}><Plus size={15} /> Nueva transferencia</button>
+                </div>
+              </div>
+              <div className="sf-suc-panel flex-1 min-h-0">
+                {lista.length === 0 ? (
+                  <div className="sf-suc-vacio-grande"><Truck size={28} /><b>No hay transferencias</b><span>Con «Nueva transferencia» mandás mercadería del depósito a una sucursal o entre sucursales.</span></div>
+                ) : (
+                  <table className="sf-suc-lista">
+                    <thead><tr><th>N°</th><th>Fecha</th><th>Sale de</th><th>Va a</th><th>Productos</th><th>Estado</th><th aria-label="Acciones" /></tr></thead>
+                    <tbody>
+                      {lista.map((t) => (
+                        <tr key={t.id}>
+                          <td className="sf-num">{String(t.numero || 0).padStart(6, '0')}</td>
+                          <td>{formatearFecha(t.fecha)} <small>{formatearHora(t.fecha)}</small></td>
+                          <td>{nombreSucursal(t.origenId)}</td>
+                          <td>{nombreSucursal(t.destinoId)}</td>
+                          <td className="sf-suc-items">{(t.items || []).length} · <span>{(t.items || []).slice(0, 2).map((it) => it.descripcion).join(', ')}{(t.items || []).length > 2 ? '…' : ''}</span></td>
+                          <td><span className={`sf-suc-tag is-${t.estado}`}>{estadoTexto[t.estado] || t.estado}{t.estado === 'recibida' && t.hayDiferencia ? ' · con diferencia' : ''}</span></td>
+                          <td className="sf-r sf-suc-acc">
+                            {puedeRecibir(t) && <button type="button" className="sf-bud-new" onClick={() => setTransferenciaRecibir({ ...t, items: (t.items || []).map((it) => ({ ...it, recibido: String(it.cantidad ?? '') })) })}>Recibir</button>}
+                            <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfTransferencia(t))}><FileText size={13} /> Remito</button>
+                            {t.estado === 'enviada' && usuarioEligeSucursal && <button type="button" className="sf-bud-btn is-peligro" onClick={() => anularTransferencia(t)}>Anular</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          );
+        })()}
+
+        {modoSucursales && vista === 'stock_sucursales' && (() => {
+          const cols = sucursalesConfig.lista.filter((x) => x.stockDe !== 'deposito');
+          const q = normalizarTextoBusqueda(busquedaStockSucursal || '');
+          const filas = (productosBase || []).filter((p) => !q || normalizarTextoBusqueda(`${p.descripcion || ''} ${p.codigo || ''} ${p.marca || ''} ${p.categoria || ''}`).includes(q))
+            .sort((a, b) => textoSeguroTrim(a.descripcion, '').localeCompare(textoSeguroTrim(b.descripcion, ''), 'es', { sensitivity: 'base' }));
+          const visibles = filas.slice(0, 300);
+          const enCamino = new Map();
+          (transferencias || []).filter((t) => t.estado === 'enviada').forEach((t) => (t.items || []).forEach((it) => enCamino.set(it.productoId, (enCamino.get(it.productoId) || 0) + (Number(it.cantidad) || 0))));
+          return (
+            <section className="sf-module-page sf-trk sf-bud h-full min-h-0 flex flex-col gap-4 overflow-hidden animate-in fade-in duration-300 print:hidden">
+              <div className="sf-trk-bar sf-screen-header shrink-0">
+                <div className="sf-trk-title"><span className="sf-trk-ico"><MapPin size={16} /></span><h2>Stock por sucursal</h2><small className="sf-vnd-sub">{filas.length} productos</small></div>
+                <div className="sf-bud-tools">
+                  <div className="sf-trk-search">
+                    <Search size={15} />
+                    <input type="text" value={busquedaStockSucursal} onChange={(e) => setBusquedaStockSucursal(e.target.value)} placeholder="Buscar producto, código o marca" />
+                    {busquedaStockSucursal.trim() && <button type="button" className="sf-trk-clear" onClick={() => setBusquedaStockSucursal('')} aria-label="Limpiar"><X size={14} /></button>}
+                  </div>
+                  <button type="button" className="sf-bud-btn" onClick={abrirNuevaTransferencia}><Truck size={14} /> Transferir</button>
+                </div>
+              </div>
+              <div className="sf-suc-panel flex-1 min-h-0">
+                <table className="sf-suc-lista is-stock">
+                  <thead><tr><th>Producto</th>{cols.map((c) => <th key={c.id} className={`sf-r ${c.id === sucursalStockVista ? 'is-actual' : ''}`}>{c.nombre}</th>)}<th className="sf-r">En camino</th><th className="sf-r">Total</th></tr></thead>
+                  <tbody>
+                    {visibles.map((p) => {
+                      const u = ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l', cm: 'cm' })[p.unidad] || 'u.';
+                      return (
+                        <tr key={p.id}>
+                          <td><b>{p.descripcion}</b><small>{p.codigo}{p.marca ? ` · ${p.marca}` : ''}</small></td>
+                          {cols.map((c) => { const v = stockEnSucursal(p, c.id, sucursalPrincipalId); return <td key={c.id} className={`sf-r ${v <= 0 ? 'is-cero' : ''} ${c.id === sucursalStockVista ? 'is-actual' : ''}`}>{formatearCantidad(v)} <small>{u}</small></td>; })}
+                          <td className="sf-r is-camino">{enCamino.get(p.id) ? <>{formatearCantidad(enCamino.get(p.id))} <small>{u}</small></> : '—'}</td>
+                          <td className="sf-r"><b>{formatearCantidad(p.cantidad)}</b> <small>{u}</small></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {filas.length > visibles.length && <p className="sf-suc-nota">Se muestran los primeros 300. Buscá para encontrar el resto.</p>}
+              </div>
+            </section>
+          );
+        })()}
+
         {puedeVerVariacionPrecios && vista === 'variacion_precios' && (() => {
           const pct = (v) => v.porcentaje;
           const descartadas = variacionesPreciosDelMes.filter((v) => v.clase !== 'precio');
@@ -45947,7 +47063,7 @@ function obtenerCategoriaProducto(producto) {
                 {SECCIONES_AJUSTES.map((grupo) => (
                   <div key={grupo.grupo}>
                     <p>{grupo.grupo}</p>
-                    {grupo.items.map(({ clave, nombre, icono: Icono }) => (
+                    {grupo.items.filter((item) => !item.soloSucursales || SUCURSALES_DISPONIBLE).map(({ clave, nombre, icono: Icono }) => (
                       <button key={clave} type="button" aria-current={activa === clave ? 'page' : undefined} className={activa === clave ? 'is-activa' : ''} onClick={() => setSeccionConfiguracionActiva(clave)}><Icono size={17} /><span>{nombre}</span></button>
                     ))}
                   </div>
@@ -45955,7 +47071,7 @@ function obtenerCategoriaProducto(producto) {
               </nav>
             )}
 
-            <form onSubmit={guardarConfiguracion} className={`sf-aj-cuerpo ${['tarjetas', 'accesos'].includes(activa) ? 'is-ancho' : ''}`}>
+            <form onSubmit={guardarConfiguracion} className={`sf-aj-cuerpo ${['tarjetas', 'accesos', 'sucursales', 'listas'].includes(activa) ? 'is-ancho' : ''}`}>
               <header className={`sf-aj-cab ${editandoConfiguracion && conEdicion ? 'is-editando' : ''}`}>
                 <div>
                   <h1>{seccion.nombre}</h1>
@@ -46424,6 +47540,153 @@ function obtenerCategoriaProducto(producto) {
                 </>
               )}
 
+              {activa === 'listas' && (() => {
+                const listas = Array.isArray(configuracion?.listasPrecios) ? configuracion.listasPrecios : [];
+                const cambiar = (nuevas) => setConfiguracion((prev) => ({ ...prev, listasPrecios: nuevas }));
+                const cambiarFila = (id, campo, valor) => cambiar(listas.map((x) => (x.id === id ? { ...x, [campo]: valor } : x)));
+                const ejemplo = (Array.isArray(productosBase) ? productosBase : []).find((p) => Number(p?.precio) > 0);
+                const precioEj = ejemplo ? obtenerPrecioVentaProductoActualizado(ejemplo) : 10000;
+                const quitar = async (fila) => {
+                  const usan = (clientes || []).filter((c) => c?.listaPreciosId === fila.id).length;
+                  if (!(await confirmarSistema(usan ? `${usan} cliente${usan === 1 ? '' : 's'} usan «${fila.nombre}». Si la quitás, pasan al precio general.` : `Se quita «${fila.nombre || 'Sin nombre'}».`, { titulo: 'Quitar lista', textoAceptar: 'Quitar', tipo: 'danger' }))) return;
+                  cambiar(listas.filter((x) => x.id !== fila.id));
+                };
+                return (
+                  <>
+                    <GrupoAjuste titulo="Listas">
+                      <div className="sf-suc-tabla">
+                        <table>
+                          <thead><tr><th>Nombre</th><th className="sf-r">Sobre el precio general</th><th>Redondeo</th><th className="sf-r">{ejemplo ? `Ej.: ${ejemplo.descripcion}` : 'Ejemplo'}</th>{editandoConfiguracion && <th aria-label="Quitar" />}</tr></thead>
+                          <tbody>
+                            <tr className="is-general"><td><b>General</b></td><td className="sf-r">Precio de cada producto</td><td>—</td><td className="sf-r">{formatearDinero(precioEj)}</td>{editandoConfiguracion && <td />}</tr>
+                            {listas.map((fila) => {
+                              const norm = normalizarListasPrecios({ listasPrecios: [{ ...fila, id: fila.id || 'x', nombre: fila.nombre || 'x' }] })[0];
+                              return (
+                                <tr key={fila.id}>
+                                  <td>{editandoConfiguracion ? <input aria-label="Nombre de la lista" value={fila.nombre || ''} placeholder="Ej.: Distribuidora" onChange={(e) => cambiarFila(fila.id, 'nombre', e.target.value)} /> : (fila.nombre || 'Sin nombre')}</td>
+                                  <td className="sf-r">{editandoConfiguracion ? <span className="sf-trf-cant"><input aria-label="Porcentaje" inputMode="decimal" value={fila.porcentaje ?? ''} placeholder="-15" onChange={(e) => cambiarFila(fila.id, 'porcentaje', e.target.value.replace(/[^\d,.-]/g, ''))} /><em>%</em></span> : textoPorcentajeLista(norm)}</td>
+                                  <td>{editandoConfiguracion ? (
+                                    <SelectSF aria-label="Redondeo" value={norm.redondeo} onChange={(e) => cambiarFila(fila.id, 'redondeo', e.target.value)}>
+                                      <option value="ninguno">Sin redondear</option><option value="10">A $ 10</option><option value="50">A $ 50</option><option value="100">A $ 100</option>
+                                    </SelectSF>
+                                  ) : ({ ninguno: 'Sin redondear', 10: 'A $ 10', 50: 'A $ 50', 100: 'A $ 100' })[norm.redondeo]}</td>
+                                  <td className="sf-r">{formatearDinero(aplicarListaPrecio(precioEj, norm))}</td>
+                                  {editandoConfiguracion && <td className="sf-r"><button type="button" className="sf-bud-btn is-peligro" onClick={() => quitar(fila)}>Quitar</button></td>}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                        {editandoConfiguracion && <div className="sf-suc-acciones"><button type="button" className="sf-bud-btn" onClick={() => cambiar([...listas, { id: `lst-${Date.now().toString(36)}`, nombre: '', porcentaje: '-10', redondeo: 'ninguno' }])}><Plus size={14} /> Agregar lista</button></div>}
+                      </div>
+                    </GrupoAjuste>
+                    <GrupoAjuste titulo="Cómo se usan">
+                      <div className="sf-suc-ayuda">
+                        <p><b>Por cliente:</b> en la ficha del cliente elegís su lista (ej.: un mayorista). Cuando se lo elige en una venta, todos los productos toman ese precio.</p>
+                        {SUCURSALES_DISPONIBLE && <p><b>Por sucursal:</b> en Ajustes → Sucursales cada sucursal puede tener su lista (ej.: la distribuidora). Lo que se vende ahí sale con esa lista, salvo que el cliente tenga otra.</p>}
+                        <p><b>En la venta:</b> arriba se ve «Precios» con la lista que se está usando. El administrador la puede cambiar en el momento.</p>
+                        <p><b>Bultos:</b> si el producto tiene unidad de compra (ej.: Caja de 12), en la venta se puede elegir «Caja ×12» en la columna de unidad. El precio es por caja y el stock descuenta las 12 unidades.</p>
+                      </div>
+                    </GrupoAjuste>
+                  </>
+                );
+              })()}
+              {activa === 'sucursales' && SUCURSALES_DISPONIBLE && (() => {
+                const cfg = configuracion?.sucursales && typeof configuracion.sucursales === 'object' ? configuracion.sucursales : {};
+                const lista = Array.isArray(cfg.lista) ? cfg.lista : [];
+                const cambiarCfg = (cambios) => setConfiguracion((prev) => ({ ...prev, sucursales: { ...(prev?.sucursales || {}), lista: Array.isArray(prev?.sucursales?.lista) ? prev.sucursales.lista : [], ...cambios } }));
+                const cambiarFila = (id, campo, valor) => cambiarCfg({ lista: lista.map((x) => (x.id === id ? { ...x, [campo]: valor } : (campo === 'tipo' && valor === 'deposito' ? { ...x, tipo: 'sucursal' } : x))) });
+                const agregar = () => cambiarCfg({ lista: [...lista, { id: `suc-${Date.now().toString(36)}`, nombre: '', direccion: '', tipo: lista.length ? 'sucursal' : 'deposito', puntoVenta: '' }] });
+                const quitar = async (fila) => {
+                  const conMovs = (movimientosBase || []).some((m) => m?.sucursalId === fila.id);
+                  if (!(await confirmarSistema(conMovs ? `«${fila.nombre || 'Sin nombre'}» tiene ventas y movimientos guardados. Si la quitás, esos movimientos pasan a verse en el depósito central.` : `Se quita «${fila.nombre || 'Sin nombre'}».`, { titulo: 'Quitar sucursal', textoAceptar: 'Quitar', tipo: 'danger' }))) return;
+                  cambiarCfg({ lista: lista.filter((x) => x.id !== fila.id) });
+                };
+                const asignar = async (usuario, sucursalId) => {
+                  try { await updateDoc(doc(db, 'usuarios', usuario.id), { sucursalId: sucursalId || '' }); setUsuarios((prev) => prev.map((u) => (u.id === usuario.id ? { ...u, sucursalId } : u))); }
+                  catch (error) { console.error(error); await notificarSistema('No se pudo guardar la sucursal del usuario.', { tipo: 'error', titulo: 'Sucursales' }); }
+                };
+                const listaValida = sucursalesConfig.lista;
+                return (
+                  <>
+                    <GrupoAjuste>
+                      <FilaAjuste icono={MapPin} titulo="Modo Sucursales" detalle="Cada sucursal tiene su caja y su stock. El administrador ve todo junto o elige una sucursal en la barra de arriba.">
+                        <InterruptorAjuste etiqueta="Modo Sucursales" editando={editandoConfiguracion} activo={cfg.activo === true} onCambio={(v) => cambiarCfg({ activo: v })} />
+                      </FilaAjuste>
+                    </GrupoAjuste>
+                    <GrupoAjuste titulo="Sucursales y depósito">
+                      <div className="sf-suc-tabla">
+                        {lista.length === 0 ? (
+                          <p className="sf-suc-vacio">Todavía no hay sucursales. {editandoConfiguracion ? 'Agregá la primera con el botón de abajo.' : 'Tocá «Editar» para cargarlas.'}</p>
+                        ) : (
+                          <table>
+                            <thead><tr><th>Nombre</th><th>Dirección</th><th>Tipo</th><th>Stock</th><th>Lista de precios</th><th>Punto de venta ARCA</th>{editandoConfiguracion && <th aria-label="Quitar" />}</tr></thead>
+                            <tbody>
+                              {lista.map((fila) => (
+                                <tr key={fila.id}>
+                                  <td>{editandoConfiguracion ? <input aria-label="Nombre de la sucursal" value={fila.nombre || ''} placeholder="Ej.: Sucursal Centro" onChange={(e) => cambiarFila(fila.id, 'nombre', e.target.value)} /> : (fila.nombre || 'Sin nombre')}</td>
+                                  <td>{editandoConfiguracion ? <input aria-label="Dirección" value={fila.direccion || ''} placeholder="Calle y número" onChange={(e) => cambiarFila(fila.id, 'direccion', e.target.value)} /> : (fila.direccion || '—')}</td>
+                                  <td>{editandoConfiguracion ? (
+                                    <SelectSF aria-label="Tipo" value={fila.tipo === 'deposito' ? 'deposito' : 'sucursal'} onChange={(e) => cambiarFila(fila.id, 'tipo', e.target.value)}>
+                                      <option value="sucursal">Sucursal</option><option value="deposito">Depósito central</option>
+                                    </SelectSF>
+                                  ) : (fila.tipo === 'deposito' ? 'Depósito central' : 'Sucursal')}</td>
+                                  <td>{fila.tipo === 'deposito' ? 'Propio' : (editandoConfiguracion ? (
+                                    <SelectSF aria-label="Stock" value={fila.stockDe === 'deposito' ? 'deposito' : ''} onChange={(e) => cambiarFila(fila.id, 'stockDe', e.target.value)}>
+                                      <option value="">Propio</option><option value="deposito">Del depósito central</option>
+                                    </SelectSF>
+                                  ) : (fila.stockDe === 'deposito' ? 'Del depósito central' : 'Propio'))}</td>
+                                  <td>{editandoConfiguracion ? (
+                                    <SelectSF aria-label="Lista de precios" value={fila.listaPreciosId || ''} onChange={(e) => cambiarFila(fila.id, 'listaPreciosId', e.target.value)}>
+                                      <option value="">General</option>
+                                      {normalizarListasPrecios(configuracion).map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                                    </SelectSF>
+                                  ) : (normalizarListasPrecios(configuracion).find((l) => l.id === fila.listaPreciosId)?.nombre || 'General')}</td>
+                                  <td>{editandoConfiguracion ? <input aria-label="Punto de venta ARCA" inputMode="numeric" value={fila.puntoVenta || ''} placeholder="Ej.: 3" onChange={(e) => cambiarFila(fila.id, 'puntoVenta', e.target.value.replace(/\D/g, '').slice(0, 5))} /> : (fila.puntoVenta || 'El general')}</td>
+                                  {editandoConfiguracion && <td className="sf-r"><button type="button" className="sf-bud-btn is-peligro" onClick={() => quitar(fila)}>Quitar</button></td>}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                        {editandoConfiguracion && <div className="sf-suc-acciones"><button type="button" className="sf-bud-btn" onClick={agregar}><Plus size={14} /> Agregar sucursal</button></div>}
+                      </div>
+                    </GrupoAjuste>
+                    {listaValida.length > 0 && (
+                      <GrupoAjuste titulo="Usuarios">
+                        <div className="sf-suc-tabla">
+                          <table>
+                            <thead><tr><th>Usuario</th><th>Rol</th><th>Trabaja en</th></tr></thead>
+                            <tbody>
+                              {(usuarios || []).filter((u) => u?.id).map((u) => (
+                                <tr key={u.id}>
+                                  <td>{u.nombre || u.username}</td>
+                                  <td>{u.rol === 'admin' ? 'Administrador' : 'Vendedor'}</td>
+                                  <td>
+                                    <SelectSF aria-label={`Sucursal de ${u.nombre || u.username}`} value={u.sucursalId || ''} onChange={(e) => asignar(u, e.target.value)}>
+                                      <option value="">{u.rol === 'admin' ? 'Elige en la barra de arriba' : `${nombreSucursal(null) || 'Depósito central'} (principal)`}</option>
+                                      {listaValida.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                                    </SelectSF>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          <p className="sf-suc-nota">Se guarda al elegir. Los vendedores solo ven y venden en su sucursal; el administrador puede mirar todas.</p>
+                        </div>
+                      </GrupoAjuste>
+                    )}
+                    <GrupoAjuste titulo="Cómo funciona">
+                      <div className="sf-suc-ayuda">
+                        <p><b>Caja:</b> cada sucursal abre y cierra su propia caja. Con «Todas las sucursales» el administrador ve el estado de todas las cajas juntas.</p>
+                        <p><b>Stock:</b> lo que hoy hay cargado queda en el depósito central. Lo que se vende descuenta de la sucursal donde se vende. Una compra entra a la sucursal que estás mirando, o al depósito central si mirás «Todas».</p>
+                        <p><b>Transferencias:</b> en Inventario → Transferencias se manda mercadería de un lugar a otro. Quien la recibe confirma los kilos o unidades que llegaron de verdad.</p>
+                        <p><b>Reportes y ventas:</b> muestran la sucursal elegida arriba, o todas juntas.</p>
+                      </div>
+                    </GrupoAjuste>
+                  </>
+                );
+              })()}
               {activa === 'impresion' && (() => {
                 const tk = configImpresionTicket(configuracion);
                 const cambiarTicket = (campo, valor) => setConfiguracion((prev) => ({ ...prev, impresionTicket: { ...CONFIG_DEFAULT.impresionTicket, ...(prev?.impresionTicket || {}), [campo]: valor } }));
@@ -49401,18 +50664,28 @@ function obtenerCategoriaProducto(producto) {
           customWidth="max-w-[1180px]"
           modalVariant={modoFormularioProducto === 'duplicado' ? 'sf-product-duplicate-modal' : (productoAEditar ? 'sf-product-edit-modal' : 'sf-product-new-modal')}
         >
-          <form ref={formularioProductoRef} onSubmit={(e) => { setPestanaProducto('general'); return guardarProducto(e); }} noValidate className="sf-np" onFocusCapture={recordarFormularioProducto} onPointerDownCapture={recordarFormularioProducto} onKeyDownCapture={recordarFormularioProducto} onDragEnterCapture={recordarFormularioProducto}>
+          <form ref={formularioProductoRef} onSubmit={(e) => {
+            // En el asistente, Enter avanza al paso siguiente; se guarda en el último.
+            if (esAsistenteProducto && pestanaProducto !== 'imagen' && !seguirCargandoProductoRef.current) { e.preventDefault(); irAPasoProducto(pasoSiguienteProducto(pestanaProducto)); return undefined; }
+            if (!textoSeguroTrim(formProducto?.descripcion, '')) setPestanaProducto('general');
+            return guardarProducto(e);
+          }} noValidate className="sf-np" onFocusCapture={recordarFormularioProducto} onPointerDownCapture={recordarFormularioProducto} onKeyDownCapture={recordarFormularioProducto} onDragEnterCapture={recordarFormularioProducto}>
             <style>{ESTILOS_PRODUCTO}</style>
             {(() => {
               const cantidadProveedores = (formProducto.proveedoresCostos || []).filter((c) => c.proveedor || parseNumeroBasico(c.costo) > 0).length;
-              const pestanas = [['general', 'General'], !formProducto.esProductoCompuesto && ['proveedores', `Proveedores${cantidadProveedores ? ` (${cantidadProveedores})` : ''}`], ['imagen', 'Imagen de producto']].filter(Boolean);
+              const pasos = pasosFormularioProducto(cantidadProveedores);
+              const actual = pasos.findIndex(([id]) => id === pestanaProducto);
               return (
-                <div className="sf-np-pestanas" role="tablist" aria-label="Secciones del producto">
-                  {pestanas.map(([id, nombre]) => <button key={id} type="button" role="tab" aria-selected={pestanaProducto === id} className="sf-np-pestana" onClick={() => setPestanaProducto(id)}>{nombre}</button>)}
+                <div className={`sf-np-pestanas sf-np-pasos ${esAsistenteProducto ? 'es-asistente' : ''}`} role="tablist" aria-label="Pasos del producto">
+                  {pasos.map(([id, nombre], i) => (
+                    <button key={id} type="button" role="tab" aria-selected={pestanaProducto === id} className={`sf-np-pestana ${i < actual ? 'es-hecho' : ''}`} onClick={() => irAPasoProducto(id)}>
+                      <span className="sf-np-paso-num" aria-hidden="true">{i < actual && esAsistenteProducto ? <Check size={12} /> : i + 1}</span>{nombre}
+                    </button>
+                  ))}
                 </div>
               );
             })()}
-            <div className="sf-np-cuerpo">
+            <div className={`sf-np-cuerpo ${esAsistenteProducto && ['general', 'imagen'].includes(pestanaProducto) ? 'sin-precio' : ''}`}>
               <div className="sf-np-datos">
                 <div className="sf-np-tab" hidden={pestanaProducto !== 'general'}>
                 <section className="sf-np-card">
@@ -49434,8 +50707,67 @@ function obtenerCategoriaProducto(producto) {
                       </div>
                     </div>
                   </div>
+                  <div className="sf-np-fila" style={{ '--cols': 3 }}>
+                    <label className="sf-np-campo"><span>Se vende por</span>
+                      <SelectSF value={formProducto.unidad} onChange={(e) => setFormProducto({ ...formProducto, unidad: e.target.value })}>
+                        <option value="unid">Unidad</option><option value="mts">Metros</option><option value="lts">Litros</option><option value="kg">Kilos</option><option value="cm">Cm</option>
+                      </SelectSF>
+                    </label>
+                    <p className="sf-np-ayuda sf-np-span-2">Definí primero cómo se vende: con eso se calculan el costo por unidad, los bultos y el stock.</p>
+                  </div>
+                  <div className="sf-np-fila" style={{ '--cols': 2 }}>
+                    <div className="sf-np-campo">
+                      <span>Código de barras</span>
+                      <div className="sf-np-conboton">
+                        <input type="text" aria-label="Código de barras" value={formProducto.codigoBarras || ''} placeholder="Escaneá o escribí"
+                          // Los lectores USB escriben muy rápido y suelen mandar Enter: no debe guardar el producto.
+                          onChange={(e) => setFormProducto((prev) => ({ ...prev, codigoBarras: e.target.value }))}
+                          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); e.stopPropagation(); }} />
+                        <button type="button" className="sf-np-mas" title="Escanear con la cámara" aria-label="Escanear con la cámara" onClick={() => { setDestinoScannerCodigo('producto'); setModalActivo('scanner_codigo'); }}><ScanBarcode size={18} /></button>
+                      </div>
+                    </div>
+                    <label className="sf-np-campo"><span>Código interno</span><input type="text" value={formProducto.codigoInterno || ''} placeholder="Automático" onChange={(e) => actualizarFormProducto({ codigoInterno: e.target.value })} /></label>
+                  </div>
                 </section>
 
+
+
+
+                </div>
+                <div className="sf-np-tab" hidden={pestanaProducto !== 'precio'}>
+                  {!formProducto.esProductoCompuesto && (
+                  <section className="sf-np-card">
+                    <h3 className="sf-np-titulo">Ganancia e IVA</h3>
+                    <div className="sf-np-fila" style={{ '--cols': 2 }}>
+                    <label className="sf-np-campo"><span>Ganancia %</span>
+                      <CampoNumeroSF data-np-ganancia value={String(formProducto.ganancia ?? '')} placeholder="0"
+                        onValor={(val) => setFormProducto((prev) => { const sig = recalcularFormularioProducto({ ...prev, ganancia: val }, 'ganancia', { conservarGananciaVacia: true }); saltarRecalculoPrecioRef.current = sig.precio !== prev.precio || sig.ganancia !== prev.ganancia; return sig; })} />
+                    </label>
+                    <label className="sf-np-campo"><span>IVA</span>
+                      <SelectSF value={formProducto.iva} onChange={(e) => { const val = e.target.value; setFormProducto((prev) => recalcularFormularioProducto({ ...prev, iva: val }, campoPrecioProductoPreferido)); }}>
+                        <option value="sin_iva">Sin IVA</option><option value="exento">Exento</option><option value="10.5">10,5%</option><option value="21">21%</option>
+                      </SelectSF>
+                    </label>
+                    </div>
+                    <p className="sf-np-ayuda">Poné la ganancia y se calcula el precio, o escribí el precio final a la derecha y se calcula la ganancia.</p>
+                    {listasPrecios.length > 0 && parseNumeroBasico(formProducto.precio) > 0 && (
+                      <div className="sf-np-listas">
+                        <span className="sf-np-ayuda">Con las listas de precios queda así:</span>
+                        {listasPrecios.map((l) => <div key={l.id}><span>{l.nombre} <small>{textoPorcentajeLista(l)}</small></span><b>{formatearDinero(aplicarListaPrecio(parseNumeroBasico(formProducto.precio), l))}</b></div>)}
+                      </div>
+                    )}
+                  {(() => {
+                    const conCosto = (formProducto.proveedoresCostos || []).filter((c) => c.proveedor && parseNumeroBasico(c.costo) > 0);
+                    if (!conCosto.length) return null;
+                    if (usaPromedioCostosFormulario) return <p className="sf-np-ayuda">El costo es el promedio de los proveedores. Para cambiarlo, <button type="button" className="sf-np-link" onClick={() => setPestanaProducto('proveedores')}>abrí Proveedores</button>.</p>;
+                    const vigente = elegirProveedorVigente(conCosto);
+                    return <p className="sf-np-ayuda">El costo viene del proveedor en uso{vigente?.proveedor ? <>, <b>{vigente.proveedor}</b></> : ''}. Para cambiarlo, <button type="button" className="sf-np-link" onClick={() => setPestanaProducto('proveedores')}>abrí Proveedores</button>.</p>;
+                  })()}
+                  </section>
+                  )}
+                  {formProducto.esProductoCompuesto && <section className="sf-np-card"><h3 className="sf-np-titulo">Precio</h3><p className="sf-np-ayuda">El precio de un producto compuesto sale de sus componentes y la mano de obra. Lo ves a la derecha.</p></section>}
+                </div>
+                <div className="sf-np-tab" hidden={pestanaProducto !== 'proveedores' || !formProducto.esProductoCompuesto}>
             {formProducto.esProductoCompuesto && (
               <div className="sf-product-components border border-fuchsia-200 bg-fuchsia-50/60 rounded-xl p-3 space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -49519,84 +50851,15 @@ function obtenerCategoriaProducto(producto) {
                 </div>
               </div>
             )}
-
-                {!formProducto.esProductoCompuesto && (
-                <section className="sf-np-card">
-                  <h3 className="sf-np-titulo">Costo y ganancia</h3>
-                  <div className="sf-np-fila" style={{ '--cols': 4 }}>
-                    <label className="sf-np-campo"><span>Moneda</span>
-                      <SelectSF value={formProducto.monedaCosto || 'ARS'} disabled={usaPromedioCostosFormulario} onChange={(e) => actualizarMonedaCostoProducto(e.target.value)}>
-                        <option value="ARS">Pesos</option><option value="USD_BNA">Dólar oficial</option><option value="USD_BLUE">Dólar blue</option>
-                      </SelectSF>
-                    </label>
-                    <label className="sf-np-campo" onFocus={() => { mantenerPrecioAlCargarCostoRef.current = !(parseNumeroBasico(formProducto.costo) > 0) && parseNumeroBasico(formProducto.precio) > 0; }}><span>{['USD_BNA', 'USD_BLUE'].includes(formProducto.monedaCosto) ? 'Costo US$' : 'Costo neto $'}</span>
-                      <CampoNumeroSF data-np-costo value={String(formProducto.costo ?? '')} decimales={2} maxDecimales={2} placeholder="Opcional"
-                        disabled={usaPromedioCostosFormulario || (formProducto.proveedoresCostos || []).some((c) => parseNumeroBasico(c.costo) > 0)}
-                        onValor={(val) => setFormProducto((prev) => {
-                          // Si el precio ya estaba puesto y todavía no había costo, se respeta el precio y se calcula la ganancia.
-                          if (!mantenerPrecioAlCargarCostoRef.current) return recalcularFormularioProducto({ ...prev, costo: val, costoOriginal: val }, campoPrecioProductoPreferido);
-                          const sig = recalcularFormularioProducto({ ...prev, costo: val, costoOriginal: val, ganancia: '' }, 'precio');
-                          saltarRecalculoPrecioRef.current = sig.costo !== prev.costo || sig.ganancia !== prev.ganancia;
-                          return sig;
-                        })} />
-                    </label>
-                    <label className="sf-np-campo"><span>Ganancia %</span>
-                      <CampoNumeroSF data-np-ganancia value={String(formProducto.ganancia ?? '')} placeholder="0"
-                        onValor={(val) => setFormProducto((prev) => { const sig = recalcularFormularioProducto({ ...prev, ganancia: val }, 'ganancia', { conservarGananciaVacia: true }); saltarRecalculoPrecioRef.current = sig.precio !== prev.precio || sig.ganancia !== prev.ganancia; return sig; })} />
-                    </label>
-                    <label className="sf-np-campo"><span>IVA</span>
-                      <SelectSF value={formProducto.iva} onChange={(e) => { const val = e.target.value; setFormProducto((prev) => recalcularFormularioProducto({ ...prev, iva: val }, campoPrecioProductoPreferido)); }}>
-                        <option value="sin_iva">Sin IVA</option><option value="exento">Exento</option><option value="10.5">10,5%</option><option value="21">21%</option>
-                      </SelectSF>
-                    </label>
-
-                  </div>
-                  {(() => {
-                    const conCosto = (formProducto.proveedoresCostos || []).filter((c) => c.proveedor && parseNumeroBasico(c.costo) > 0);
-                    if (!conCosto.length) return null;
-                    if (usaPromedioCostosFormulario) return <p className="sf-np-ayuda">El costo es el promedio de los proveedores. Para cambiarlo, <button type="button" className="sf-np-link" onClick={() => setPestanaProducto('proveedores')}>abrí Proveedores</button>.</p>;
-                    const vigente = elegirProveedorVigente(conCosto);
-                    return <p className="sf-np-ayuda">El costo viene del proveedor en uso{vigente?.proveedor ? <>, <b>{vigente.proveedor}</b></> : ''}. Para cambiarlo, <button type="button" className="sf-np-link" onClick={() => setPestanaProducto('proveedores')}>abrí Proveedores</button>.</p>;
-                  })()}
-                  {['USD_BNA', 'USD_BLUE'].includes(formProducto.monedaCosto) && (
-                    <p className="sf-np-ayuda">
-                      {formProducto.monedaCosto === 'USD_BNA'
-                        ? (cotizacionDolarBnaCargando ? 'Consultando BNA...' : (cotizacionDolarBnaEstado || 'Se usa el dólar venta del Banco Nación.'))
-                        : (cotizacionDolarBlueCargando ? 'Consultando dólar blue...' : (cotizacionDolarBlueEstado || 'Se usa el dólar blue venta de DolarHoy.'))}
-                      {formProducto.costo && obtenerTasaDolarProducto(formProducto) > 0 ? ` · Costo en pesos: ${formatearDinero(obtenerCostoProductoEnPesos(formProducto.costo, formProducto.monedaCosto, obtenerTasaDolarProducto(formProducto)))}` : ''}
-                    </p>
-                  )}
-                </section>
-                )}
-
-                <section className="sf-np-card">
-                  <h3 className="sf-np-titulo">Stock y códigos</h3>
-                  <div className="sf-np-fila" style={{ '--cols': 3 }}>
-                    <label className="sf-np-campo"><span>Se vende por</span>
-                      <SelectSF value={formProducto.unidad} onChange={(e) => setFormProducto({ ...formProducto, unidad: e.target.value })}>
-                        <option value="unid">Unidad</option><option value="mts">Metros</option><option value="lts">Litros</option><option value="kg">Kilos</option><option value="cm">Cm</option>
-                      </SelectSF>
-                    </label>
-                    <label className="sf-np-campo"><span>{productoAEditar ? 'Stock actual' : 'Stock inicial'}</span><CampoNumeroSF data-np-stock value={String(formProducto.cantidad ?? '')} placeholder="Opcional" onValor={(val) => actualizarFormProducto({ cantidad: val })} /></label>
-                    <label className="sf-np-campo"><span>Avisar con stock de</span><CampoNumeroSF data-np-minimo value={String(formProducto.stockMinimo ?? '')} placeholder="Sin alerta" onValor={(val) => actualizarFormProducto({ stockMinimo: val })} /></label>
-                  </div>
-                  <div className="sf-np-fila" style={{ '--cols': 2 }}>
-                    <div className="sf-np-campo">
-                      <span>Código de barras</span>
-                      <div className="sf-np-conboton">
-                        <input type="text" aria-label="Código de barras" value={formProducto.codigoBarras || ''} placeholder="Escaneá o escribí"
-                          // Los lectores USB escriben muy rápido y suelen mandar Enter: no debe guardar el producto.
-                          onChange={(e) => setFormProducto((prev) => ({ ...prev, codigoBarras: e.target.value }))}
-                          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); e.stopPropagation(); }} />
-                        <button type="button" className="sf-np-mas" title="Escanear con la cámara" aria-label="Escanear con la cámara" onClick={() => { setDestinoScannerCodigo('producto'); setModalActivo('scanner_codigo'); }}><ScanBarcode size={18} /></button>
-                      </div>
-                    </div>
-                    <label className="sf-np-campo"><span>Código interno</span><input type="text" value={formProducto.codigoInterno || ''} placeholder="Automático" onChange={(e) => actualizarFormProducto({ codigoInterno: e.target.value })} /></label>
-                  </div>
-                </section>
-
                 </div>
                 <div className="sf-np-tab" hidden={pestanaProducto !== 'imagen'}>
+                  <section className="sf-np-card">
+                    <h3 className="sf-np-titulo">Stock</h3>
+                    <div className="sf-np-fila" style={{ '--cols': 2 }}>
+                    <label className="sf-np-campo"><span>{productoAEditar ? 'Stock actual' : 'Stock inicial'}</span><CampoNumeroSF data-np-stock value={String(formProducto.cantidad ?? '')} placeholder="Opcional" onValor={(val) => actualizarFormProducto({ cantidad: val })} /></label>
+                    <label className="sf-np-campo"><span>Avisar con stock de</span><CampoNumeroSF data-np-minimo value={String(formProducto.stockMinimo ?? '')} placeholder="Sin alerta" onValor={(val) => actualizarFormProducto({ stockMinimo: val })} /></label>
+                    </div>
+                  </section>
                   {(() => {
                     const imagenes = obtenerImagenesProducto(formProducto);
                     const principal = formProducto.imagen || imagenes[0] || '';
@@ -49674,6 +50937,38 @@ function obtenerCategoriaProducto(producto) {
                   // Enter dentro de esta pantalla no debe guardar el producto.
                   if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (proveedorProductoEditor) guardarEditorProveedorProducto(); }
                 }}>
+                  {!filas.some((f) => f.neto > 0) && !editando && (
+                    <section className="sf-np-card">
+                      <h3 className="sf-np-titulo">Costo</h3>
+                      <p className="sf-np-ayuda">Si lo comprás a un proveedor, agregalo abajo: el costo sale de su lista, con descuentos, flete y unidad de compra. Si no, poné el costo acá.</p>
+                      <div className="sf-np-fila" style={{ '--cols': 2 }}>
+                    <label className="sf-np-campo"><span>Moneda</span>
+                      <SelectSF value={formProducto.monedaCosto || 'ARS'} disabled={usaPromedioCostosFormulario} onChange={(e) => actualizarMonedaCostoProducto(e.target.value)}>
+                        <option value="ARS">Pesos</option><option value="USD_BNA">Dólar oficial</option><option value="USD_BLUE">Dólar blue</option>
+                      </SelectSF>
+                    </label>
+                    <label className="sf-np-campo" onFocus={() => { mantenerPrecioAlCargarCostoRef.current = !(parseNumeroBasico(formProducto.costo) > 0) && parseNumeroBasico(formProducto.precio) > 0; }}><span>{['USD_BNA', 'USD_BLUE'].includes(formProducto.monedaCosto) ? 'Costo US$' : 'Costo neto $'}</span>
+                      <CampoNumeroSF data-np-costo value={String(formProducto.costo ?? '')} decimales={2} maxDecimales={2} placeholder="Opcional"
+                        disabled={usaPromedioCostosFormulario || (formProducto.proveedoresCostos || []).some((c) => parseNumeroBasico(c.costo) > 0)}
+                        onValor={(val) => setFormProducto((prev) => {
+                          // Si el precio ya estaba puesto y todavía no había costo, se respeta el precio y se calcula la ganancia.
+                          if (!mantenerPrecioAlCargarCostoRef.current) return recalcularFormularioProducto({ ...prev, costo: val, costoOriginal: val }, campoPrecioProductoPreferido);
+                          const sig = recalcularFormularioProducto({ ...prev, costo: val, costoOriginal: val, ganancia: '' }, 'precio');
+                          saltarRecalculoPrecioRef.current = sig.costo !== prev.costo || sig.ganancia !== prev.ganancia;
+                          return sig;
+                        })} />
+                    </label>
+                      </div>
+                  {['USD_BNA', 'USD_BLUE'].includes(formProducto.monedaCosto) && (
+                    <p className="sf-np-ayuda">
+                      {formProducto.monedaCosto === 'USD_BNA'
+                        ? (cotizacionDolarBnaCargando ? 'Consultando BNA...' : (cotizacionDolarBnaEstado || 'Se usa el dólar venta del Banco Nación.'))
+                        : (cotizacionDolarBlueCargando ? 'Consultando dólar blue...' : (cotizacionDolarBlueEstado || 'Se usa el dólar blue venta de DolarHoy.'))}
+                      {formProducto.costo && obtenerTasaDolarProducto(formProducto) > 0 ? ` · Costo en pesos: ${formatearDinero(obtenerCostoProductoEnPesos(formProducto.costo, formProducto.monedaCosto, obtenerTasaDolarProducto(formProducto)))}` : ''}
+                    </p>
+                  )}
+                    </section>
+                  )}
                   <div className="sf-np-prov-barra">
                     <p className="sf-np-ayuda">El precio se calcula con el costo <b>actualizado más recientemente</b>.</p>
                     <button type="button" className="sf-np-btn es-sutil" title="Cierra este producto y abre la lista de proveedores" onClick={async () => { if (!(await puedeSalirDelProducto())) return; setModalActivo(null); setVista('proveedores'); }}><Users size={15} /> Lista de proveedores</button>
@@ -49917,12 +51212,14 @@ function obtenerCategoriaProducto(producto) {
             <div className="sf-np-pie">
               <p>{modoFormularioProducto === 'duplicado' ? 'Es una copia: el producto original no se modifica.' : '* Datos obligatorios'}</p>
               <button type="button" className="sf-np-btn es-secundario" onClick={cerrarVentanaProducto}>Cancelar</button>
-              {!productoAEditar && (
+              {esAsistenteProducto && pestanaProducto !== 'general' && <button type="button" className="sf-np-btn es-secundario" onClick={() => irAPasoProducto(pasoSiguienteProducto(pestanaProducto, -1))}>Atrás</button>}
+              {esAsistenteProducto && pestanaProducto !== 'imagen' && <button type="button" className="sf-np-btn es-principal" onClick={() => irAPasoProducto(pasoSiguienteProducto(pestanaProducto))}>Siguiente</button>}
+              {(!esAsistenteProducto || pestanaProducto === 'imagen') && !productoAEditar && (
                 <button type="button" className="sf-np-btn es-borde es-secundario" disabled={guardandoProducto} onClick={() => { seguirCargandoProductoRef.current = true; formularioProductoRef.current?.requestSubmit(); }}>Guardar y cargar otro</button>
               )}
-              <button type="submit" disabled={guardandoProducto} className="sf-np-btn es-principal">
+              {(!esAsistenteProducto || pestanaProducto === 'imagen') && <button type="submit" disabled={guardandoProducto} className="sf-np-btn es-principal">
                 {guardandoProducto ? 'Guardando...' : (modoFormularioProducto === 'duplicado' ? 'Crear producto duplicado' : (productoAEditar ? 'Guardar cambios' : 'Guardar producto'))}
-              </button>
+              </button>}
             </div>
 
 
@@ -50794,43 +52091,263 @@ function obtenerCategoriaProducto(producto) {
         </Modal>
       )}
 
+      {formPromo && (() => {
+        const f = formPromo;
+        const set = (c) => setFormPromo((prev) => ({ ...prev, ...c }));
+        const setA = (c) => setFormPromo((prev) => ({ ...prev, alcance: { ...(prev.alcance || {}), ...c } }));
+        const a = f.alcance || {};
+        const categorias = Array.from(new Set((productosBase || []).map((p) => textoSeguroTrim(p.categoria, '')).filter(Boolean))).sort((x, y) => x.localeCompare(y, 'es'));
+        const marcas = Array.from(new Set((productosBase || []).map((p) => textoSeguroTrim(p.marca, '')).filter(Boolean))).sort((x, y) => x.localeCompare(y, 'es'));
+        const q = normalizarTextoBusqueda(busquedaPromoProducto || '');
+        const resultados = q.length >= 2 ? (productosBase || []).filter((p) => !(a.productos || []).includes(p.id) && normalizarTextoBusqueda(`${p.descripcion || ''} ${p.codigo || ''} ${p.marca || ''}`).includes(q)).slice(0, 8) : [];
+        const alcanzados = (productosBase || []).filter((p) => promoAlcanzaProducto({ alcance: a }, p));
+        const ejemplo = alcanzados[0];
+        const precioEj = ejemplo ? obtenerPrecioVentaProductoActualizado(ejemplo) : 0;
+        const promoEj = { ...f, valor: parseNumeroBasico(f.valor) || 0 };
+        const cantEj = f.tipo === 'nxm' ? (Number(f.lleva) || 1) : (f.tipo === 'desde' ? (parseNumeroBasico(f.desdeCantidad) || 1) : 1);
+        const descEj = ejemplo ? descuentoPromoRenglon(promoEj, precioEj, cantEj) : 0;
+        const toggleDia = (d) => set({ dias: (f.dias || []).includes(d) ? f.dias.filter((x) => x !== d) : [...(f.dias || []), d] });
+        return (
+          <Modal titulo={f.id ? 'Editar promoción' : 'Nueva promoción'} customWidth="max-w-6xl" altoFijo={ALTO_VENTANA.grande} onClose={() => setFormPromo(null)}>
+            <div className="sf-trf sf-promo">
+              <label className="sf-vnd-field"><span>Nombre</span><input type="text" autoFocus value={f.nombre} onChange={(e) => set({ nombre: e.target.value })} placeholder="Ej.: Sábados bebidas 20 %" /></label>
+              <div className="sf-promo-cols">
+              <div className="sf-promo-col">
+              <section className="sf-promo-bloque">
+                <h4>Descuento</h4>
+                <div className="sf-suc-seg" role="group" aria-label="Tipo de promoción">
+                  {[['porcentaje', '% de descuento'], ['precio', 'Precio fijo'], ['nxm', 'Llevá X, pagá Y'], ['desde', 'Desde N unidades']].map(([k, t]) => <button key={k} type="button" className={f.tipo === k ? 'is-on' : ''} aria-pressed={f.tipo === k} onClick={() => set({ tipo: k })}>{t}</button>)}
+                </div>
+                <div className="sf-promo-fila">
+                  {f.tipo === 'porcentaje' && <label className="sf-vnd-field"><span>Descuento</span><span className="sf-trf-cant"><input inputMode="decimal" value={f.valor} onChange={(e) => set({ valor: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="20" /><em>%</em></span></label>}
+                  {f.tipo === 'precio' && <label className="sf-vnd-field"><span>Precio de la promoción (con IVA)</span><span className="sf-trf-cant"><em>$</em><input inputMode="decimal" value={f.valor} onChange={(e) => set({ valor: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="2990" /></span></label>}
+                  {f.tipo === 'nxm' && <><label className="sf-vnd-field"><span>Llevá</span><input inputMode="numeric" value={f.lleva} onChange={(e) => set({ lleva: e.target.value.replace(/\D/g, '') })} /></label><label className="sf-vnd-field"><span>Pagá</span><input inputMode="numeric" value={f.paga} onChange={(e) => set({ paga: e.target.value.replace(/\D/g, '') })} /></label></>}
+                  {f.tipo === 'desde' && <><label className="sf-vnd-field"><span>Desde (unidades)</span><input inputMode="decimal" value={f.desdeCantidad} onChange={(e) => set({ desdeCantidad: e.target.value.replace(/[^\d.,]/g, '') })} /></label><label className="sf-vnd-field"><span>Descuento</span><span className="sf-trf-cant"><input inputMode="decimal" value={f.valor} onChange={(e) => set({ valor: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="10" /><em>%</em></span></label></>}
+                  {ejemplo && descEj > 0 && <p className="sf-promo-ej">Ej.: {cantEj > 1 ? `${cantEj} × ` : ''}{ejemplo.descripcion}: <s>{formatearDinero(precioEj * cantEj)}</s> <b>{formatearDinero(precioEj * cantEj * (1 - descEj / 100))}</b></p>}
+                </div>
+              </section>
+              <section className="sf-promo-bloque">
+                <h4>Productos</h4>
+                <div className="sf-suc-seg" role="group" aria-label="A qué se aplica">
+                  {[['productos', 'Productos'], ['categoria', 'Una categoría'], ['marca', 'Una marca']].map(([k, t]) => <button key={k} type="button" className={(a.tipo || 'productos') === k ? 'is-on' : ''} aria-pressed={(a.tipo || 'productos') === k} onClick={() => setA({ tipo: k })}>{t}</button>)}
+                </div>
+                {(a.tipo || 'productos') === 'productos' && (
+                  <>
+                    <div className="sf-trf-buscar">
+                      <div className="sf-trk-search"><Search size={15} /><input type="text" value={busquedaPromoProducto} onChange={(e) => setBusquedaPromoProducto(e.target.value)} placeholder="Buscar producto para agregar" onKeyDown={(e) => { if (e.key === 'Enter' && resultados[0]) { e.preventDefault(); setA({ productos: [...(a.productos || []), resultados[0].id] }); setBusquedaPromoProducto(''); } }} /></div>
+                      {resultados.length > 0 && <div className="sf-trf-resultados" role="listbox">{resultados.map((p) => <button key={p.id} type="button" role="option" aria-selected="false" onClick={() => { setA({ productos: [...(a.productos || []), p.id] }); setBusquedaPromoProducto(''); }}><span><b>{p.descripcion}</b><small>{p.codigo}</small></span><em>{formatearDinero(obtenerPrecioVentaProductoActualizado(p))}</em></button>)}</div>}
+                    </div>
+                    <div className="sf-promo-chips">{(a.productos || []).map((id) => <span key={id} className="sf-promo-chip">{productosStockBase.get(id)?.descripcion || 'Producto'}<button type="button" aria-label="Quitar" onClick={() => setA({ productos: a.productos.filter((x) => x !== id) })}><X size={12} /></button></span>)}{!(a.productos || []).length && <span className="sf-promo-ayuda">Todavía no agregaste productos.</span>}</div>
+                  </>
+                )}
+                {a.tipo === 'categoria' && <label className="sf-vnd-field sf-promo-sel"><span>Categoría</span><SelectSF value={a.categoria || ''} onChange={(e) => setA({ categoria: e.target.value })}><option value="">Elegí una categoría</option>{categorias.map((c) => <option key={c} value={c}>{c}</option>)}</SelectSF></label>}
+                {a.tipo === 'marca' && <label className="sf-vnd-field sf-promo-sel"><span>Marca</span><SelectSF value={a.marca || ''} onChange={(e) => setA({ marca: e.target.value })}><option value="">Elegí una marca</option>{marcas.map((c) => <option key={c} value={c}>{c}</option>)}</SelectSF></label>}
+                {a.tipo && a.tipo !== 'productos' && <p className="sf-promo-ayuda">{alcanzados.length} producto{alcanzados.length === 1 ? '' : 's'} entran en esta promoción.</p>}
+              </section>
+              </div>
+              <div className="sf-promo-col">
+              <section className="sf-promo-bloque">
+                <h4>Cuándo</h4>
+                <div className="sf-promo-fila">
+                  <label className="sf-vnd-field"><span>Desde</span><input type="date" value={f.desde || ''} onChange={(e) => set({ desde: e.target.value })} /></label>
+                  <label className="sf-vnd-field"><span>Hasta (opcional)</span><input type="date" value={f.hasta || ''} onChange={(e) => set({ hasta: e.target.value })} /></label>
+                  <label className="sf-vnd-field"><span>De (hora)</span><input type="time" value={f.horaDesde || ''} onChange={(e) => set({ horaDesde: e.target.value })} /></label>
+                  <label className="sf-vnd-field"><span>A (hora)</span><input type="time" value={f.horaHasta || ''} onChange={(e) => set({ horaHasta: e.target.value })} /></label>
+                </div>
+                <div className="sf-promo-dias" role="group" aria-label="Días de la semana">
+                  <span className="sf-promo-etq">Días</span>
+                  <button type="button" className={`sf-bud-btn ${!(f.dias || []).length ? 'is-on' : ''}`} aria-pressed={!(f.dias || []).length} onClick={() => set({ dias: [] })}>Todos</button>
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => <button key={d} type="button" className={`sf-bud-btn ${(f.dias || []).includes(d) ? 'is-on' : ''}`} aria-pressed={(f.dias || []).includes(d)} onClick={() => toggleDia(d)}>{DIAS_PROMO[d]}</button>)}
+                </div>
+                <p className="sf-promo-resumen"><b>Vale:</b> {textoVigenciaPromo(f)}{!f.horaDesde && !f.horaHasta ? ' · todo el día' : ''}</p>
+              </section>
+              <section className="sf-promo-bloque">
+                <h4>Dónde y para quién</h4>
+                {modoSucursales && (
+                  <>
+                    <div className="sf-promo-dias" role="group" aria-label="Sucursales">
+                      <span className="sf-promo-etq">Sucursales</span>
+                      <button type="button" className={`sf-bud-btn ${!(f.sucursales || []).length ? 'is-on' : ''}`} aria-pressed={!(f.sucursales || []).length} onClick={() => set({ sucursales: [] })}>Todas</button>
+                      {sucursalesConfig.lista.filter((x) => x.tipo !== 'deposito').map((x) => <button key={x.id} type="button" className={`sf-bud-btn ${(f.sucursales || []).includes(x.id) ? 'is-on' : ''}`} aria-pressed={(f.sucursales || []).includes(x.id)} onClick={() => set({ sucursales: (f.sucursales || []).includes(x.id) ? f.sucursales.filter((y) => y !== x.id) : [...(f.sucursales || []), x.id] })}>{x.nombre}</button>)}
+                    </div>
+                    <p className="sf-promo-resumen"><b>Vale en:</b> {(f.sucursales || []).length ? f.sucursales.map(nombreSucursal).join(', ') : 'todas las sucursales'}</p>
+                  </>
+                )}
+                <label className="sf-promo-check"><input type="checkbox" checked={Boolean(f.mayoristas)} onChange={(e) => set({ mayoristas: e.target.checked })} /> También para clientes mayoristas y ventas con otra lista de precios</label>
+              </section>
+              </div>
+              </div>
+              <PieVentanaSF onCancelar={() => setFormPromo(null)}>
+                <button type="button" className="sf-bud-new" onClick={guardarPromo}>{f.id ? 'Guardar cambios' : 'Crear promoción'}</button>
+              </PieVentanaSF>
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {modoSucursales && formTransferencia && (() => {
+        const f = formTransferencia;
+        const set = (cambios) => setFormTransferencia((prev) => ({ ...prev, ...cambios }));
+        const unidadCorta = (u) => ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l', cm: 'cm' })[u] || 'u.';
+        const q = normalizarTextoBusqueda(busquedaTransferencia || '');
+        const resultados = q.length >= 2 ? (productosBase || []).filter((p) => normalizarTextoBusqueda(`${p.descripcion || ''} ${p.codigo || ''} ${p.codigoBarras || ''} ${p.marca || ''}`).includes(q)).slice(0, 8) : [];
+        const origenFijo = !usuarioEligeSucursal;
+        return (
+          <Modal titulo="Nueva transferencia" customWidth="max-w-4xl" altoFijo={ALTO_VENTANA.grande} onClose={() => setFormTransferencia(null)}>
+            <div className="sf-trf">
+              <div className="sf-trf-cab">
+                <label className="sf-vnd-field"><span>Sale de</span>
+                  <SelectSF value={f.origenId} disabled={origenFijo} onChange={(e) => set({ origenId: e.target.value, destinoId: f.destinoId === e.target.value ? (sucursalesConfig.lista.find((x) => x.id !== e.target.value)?.id || '') : f.destinoId })}>
+                    {sucursalesConfig.lista.filter((x) => x.stockDe !== 'deposito').map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  </SelectSF>
+                </label>
+                <ArrowRight size={18} className="sf-trf-flecha" aria-hidden="true" />
+                <label className="sf-vnd-field"><span>Va a</span>
+                  <SelectSF value={f.destinoId} onChange={(e) => set({ destinoId: e.target.value })}>
+                    {sucursalesConfig.lista.filter((x) => x.id !== f.origenId && x.stockDe !== 'deposito').map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  </SelectSF>
+                </label>
+              </div>
+              <div className="sf-trf-buscar">
+                <div className="sf-trk-search">
+                  <Search size={15} />
+                  <input type="text" autoFocus value={busquedaTransferencia} onChange={(e) => setBusquedaTransferencia(e.target.value)} placeholder="Buscar producto por nombre, código o código de barras" onKeyDown={(e) => { if (e.key === 'Enter' && resultados[0]) { e.preventDefault(); agregarItemTransferencia(resultados[0]); setBusquedaTransferencia(''); } }} />
+                </div>
+                {resultados.length > 0 && (
+                  <div className="sf-trf-resultados" role="listbox">
+                    {resultados.map((p) => (
+                      <button key={p.id} type="button" role="option" aria-selected="false" onClick={() => { agregarItemTransferencia(p); setBusquedaTransferencia(''); }}>
+                        <span><b>{p.descripcion}</b><small>{p.codigo}</small></span>
+                        <em>{formatearCantidad(stockEnSucursal(p, f.origenId, sucursalPrincipalId))} {unidadCorta(p.unidad)} en {nombreSucursal(f.origenId)}</em>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="sf-trf-items">
+                {f.items.length === 0 ? <p className="sf-suc-vacio">Buscá los productos que vas a mandar.</p> : (
+                  <table>
+                    <thead><tr><th>Código</th><th>Producto</th><th className="sf-r">Hay en origen</th><th className="sf-r">Cantidad</th><th aria-label="Quitar" /></tr></thead>
+                    <tbody>
+                      {f.items.map((it, i) => {
+                        const hay = stockEnSucursal(productosStockBase.get(it.productoId), f.origenId, sucursalPrincipalId);
+                        const cant = parseNumeroBasico(it.cantidad) || 0;
+                        return (
+                          <tr key={it.productoId}>
+                            <td className="sf-num">{it.codigo}</td>
+                            <td>{it.descripcion}</td>
+                            <td className={`sf-r ${cant > hay + 0.0005 ? 'is-falta' : ''}`}>{formatearCantidad(hay)} {unidadCorta(it.unidad)}</td>
+                            <td className="sf-r"><span className="sf-trf-cant"><input aria-label={`Cantidad de ${it.descripcion}`} inputMode="decimal" value={it.cantidad} placeholder="0" onChange={(e) => set({ items: f.items.map((x, j) => (j === i ? { ...x, cantidad: e.target.value.replace(/[^\d.,]/g, '') } : x)) })} /><em>{unidadCorta(it.unidad)}</em></span></td>
+                            <td className="sf-r"><button type="button" className="sf-w-link" onClick={() => set({ items: f.items.filter((_, j) => j !== i) })}>Quitar</button></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              <label className="sf-vnd-field"><span>Notas</span><input type="text" value={f.notas} onChange={(e) => set({ notas: e.target.value })} placeholder="Ej.: llevar en conservadora, chofer Juan" /></label>
+              <PieVentanaSF onCancelar={() => setFormTransferencia(null)}>
+                <button type="button" className="sf-bud-new" onClick={enviarTransferencia} disabled={!f.items.length}>Enviar transferencia</button>
+              </PieVentanaSF>
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {modoSucursales && transferenciaRecibir && (() => {
+        const t = transferenciaRecibir;
+        const unidadCorta = (u) => ({ kg: 'kg', mts: 'm', m: 'm', lts: 'l', cm: 'cm' })[u] || 'u.';
+        return (
+          <Modal titulo={`Recibir transferencia N° ${String(t.numero || 0).padStart(6, '0')}`} customWidth="max-w-3xl" altoFijo={ALTO_VENTANA.media} onClose={() => setTransferenciaRecibir(null)}>
+            <div className="sf-trf">
+              <p className="sf-trf-info">De <b>{nombreSucursal(t.origenId)}</b> a <b>{nombreSucursal(t.destinoId)}</b> · enviada el {formatearFecha(t.fecha)} {formatearHora(t.fecha)} por {t.usuario || '-'}. Cargá lo que llegó de verdad: si pesó distinto, poné los kilos reales.</p>
+              <div className="sf-trf-items">
+                <table>
+                  <thead><tr><th>Producto</th><th className="sf-r">Enviado</th><th className="sf-r">Llegó</th><th className="sf-r">Diferencia</th></tr></thead>
+                  <tbody>
+                    {t.items.map((it, i) => {
+                      const dif = Math.round(((parseNumeroBasico(it.recibido) || 0) - (Number(it.cantidad) || 0)) * 1000) / 1000;
+                      return (
+                        <tr key={it.productoId}>
+                          <td>{it.descripcion}<small className="sf-trf-cod">{it.codigo}</small></td>
+                          <td className="sf-r">{formatearCantidad(it.cantidad)} {unidadCorta(it.unidad)}</td>
+                          <td className="sf-r"><span className="sf-trf-cant"><input aria-label={`Recibido de ${it.descripcion}`} inputMode="decimal" value={it.recibido} onChange={(e) => setTransferenciaRecibir((prev) => ({ ...prev, items: prev.items.map((x, j) => (j === i ? { ...x, recibido: e.target.value.replace(/[^\d.,]/g, '') } : x)) }))} /><em>{unidadCorta(it.unidad)}</em></span></td>
+                          <td className={`sf-r ${dif < 0 ? 'is-falta' : ''}`}>{dif ? `${dif > 0 ? '+' : ''}${formatearCantidad(dif)} ${unidadCorta(it.unidad)}` : '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <PieVentanaSF onCancelar={() => setTransferenciaRecibir(null)}>
+                <button type="button" className="sf-bud-new" onClick={confirmarRecepcionTransferencia}>Confirmar recepción</button>
+              </PieVentanaSF>
+            </div>
+          </Modal>
+        );
+      })()}
+
       {modalActivo === 'cajas_anteriores' && (() => {
         const diaDe = (v) => (v ? fechaISOLocal(new Date(v)) : '');
-        const cierres = (historialCaja || []).filter((c) => !fechaCajasAnteriores || diaDe(c.cierreFecha || c.fechaCierre) === fechaCajasAnteriores || diaDe(c.aperturaFecha) === fechaCajasAnteriores);
+        const hora24 = (v) => { const f = new Date(v); return Number.isNaN(f.getTime()) ? '' : f.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+        const elegirSucursal = usuarioEligeSucursal;
+        const sucFiltro = elegirSucursal ? filtroSucursalCajas : '';
+        const cierres = ((elegirSucursal ? historialCajaBase : historialCaja) || []).filter((c) => (!fechaCajasAnteriores || diaDe(c.cierreFecha || c.fechaCierre) === fechaCajasAnteriores || diaDe(c.aperturaFecha) === fechaCajasAnteriores)
+          && (!sucFiltro || (c.sucursalId || sucursalPrincipalId) === sucFiltro));
         const visibles = fechaCajasAnteriores ? cierres : cierres.slice(0, 30);
-        const cajaAbierta = cajaSegura.estado === 'abierta' && caja.fechaApertura;
+        const cajaAbierta = !cajaTodasSucursales && !sucursalOperacionEsDeposito && cajaSegura.estado === 'abierta' && caja.fechaApertura;
+        const verSucursal = elegirSucursal && !sucFiltro;
+        const ticketActivoCaja = configImpresionTicket(configuracion).activo;
         return (
-          <Modal titulo="Cajas anteriores" customWidth="max-w-4xl" altoFijo={ALTO_VENTANA.media} onClose={() => setModalActivo(null)}>
+          <Modal titulo="Cajas anteriores" customWidth="max-w-5xl" altoFijo={ALTO_VENTANA.media} onClose={() => setModalActivo(null)}>
             <div className="sf-cajant">
               <div className="sf-cajant-barra">
                 <label className="sf-vnd-field"><span>Día</span><input type="date" value={fechaCajasAnteriores} max={fechaISOLocal(new Date())} onChange={(e) => setFechaCajasAnteriores(e.target.value)} /></label>
+                {elegirSucursal && (
+                  <label className="sf-vnd-field sf-cajant-suc"><span>Sucursal</span>
+                    <SelectSF value={filtroSucursalCajas} onChange={(e) => setFiltroSucursalCajas(e.target.value)}>
+                      <option value="">Todas</option>
+                      {sucursalesConfig.lista.filter((x) => x.tipo !== 'deposito').map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </SelectSF>
+                  </label>
+                )}
                 {fechaCajasAnteriores && <button type="button" className="sf-w-link" onClick={() => setFechaCajasAnteriores('')}>Ver las últimas</button>}
-                {fechaCajasAnteriores && <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCajaCompleta({ inicio: `${fechaCajasAnteriores}T00:00:00`, fin: `${fechaCajasAnteriores}T23:59:59.999`, titulo: 'Caja del día' }))}><Download size={13} /> PDF del día completo</button>}
+                {fechaCajasAnteriores && <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCajaCompleta({ inicio: `${fechaCajasAnteriores}T00:00:00`, fin: `${fechaCajasAnteriores}T23:59:59.999`, titulo: 'Caja del día', sucursalId: sucFiltro || null }))}><Download size={13} /> PDF del día completo</button>}
               </div>
               {cajaAbierta && !fechaCajasAnteriores && (
                 <div className="sf-cajant-hoy">
-                  <div><b>Caja abierta</b><span>Desde {formatearFecha(caja.fechaApertura)} {formatearHora(caja.fechaApertura)} · Efectivo esperado {formatearDinero(saldoActual)}</span></div>
-                  <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCajaCompleta({ inicio: caja.fechaApertura, parcial: true }))}><Download size={13} /> PDF parcial</button>
+                  <div><b>Caja abierta</b><span>Desde {formatearFecha(caja.fechaApertura)} {hora24(caja.fechaApertura)} · Efectivo esperado {formatearDinero(saldoActual)}</span></div>
+                  <div className="sf-cajant-btns">
+                    {ticketActivoCaja && <button type="button" className="sf-bud-btn" onClick={() => imprimirTicketCaja({ inicio: caja.fechaApertura, parcial: true })}><Printer size={13} /> Ticket parcial</button>}
+                    <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfCajaCompleta({ inicio: caja.fechaApertura, parcial: true }))}><Download size={13} /> PDF parcial</button>
+                  </div>
                 </div>
               )}
               <div className="sf-cajant-lista">
                 {visibles.length === 0 ? (
-                  <div className="sf-cajant-vacio">{fechaCajasAnteriores ? 'No hay cierres de caja ese día.' : 'Todavía no hay cierres de caja guardados.'}</div>
+                  <div className="sf-cajant-vacio">{fechaCajasAnteriores || sucFiltro ? 'No hay cierres de caja con ese filtro.' : 'Todavía no hay cierres de caja guardados.'}</div>
                 ) : (
                   <table>
-                    <thead><tr><th>Apertura</th><th>Cierre</th><th className="sf-r">Esperado</th><th className="sf-r">Contado</th><th className="sf-r">Diferencia</th><th>Cerró</th><th></th></tr></thead>
+                    <thead><tr><th>Día</th>{verSucursal && <th>Sucursal</th>}<th>Horario</th><th className="sf-r">Esperado</th><th className="sf-r">Contado</th><th className="sf-r">Diferencia</th><th>Cerró</th><th aria-label="PDF" /></tr></thead>
                     <tbody>
                       {visibles.map((c) => {
                         const dif = Number(c.diferencia || 0);
+                        const ap = c.aperturaFecha; const ci = c.cierreFecha || c.fechaCierre;
+                        const otroDia = ap && ci && diaDe(ap) !== diaDe(ci);
                         return (
                           <tr key={c.id}>
-                            <td>{c.aperturaFecha ? `${formatearFecha(c.aperturaFecha)} ${formatearHora(c.aperturaFecha)}` : '-'}</td>
-                            <td>{(c.cierreFecha || c.fechaCierre) ? `${formatearFecha(c.cierreFecha || c.fechaCierre)} ${formatearHora(c.cierreFecha || c.fechaCierre)}` : '-'}</td>
+                            <td>{ap ? formatearFecha(ap) : (ci ? formatearFecha(ci) : '-')}</td>
+                            {verSucursal && <td className="sf-cajant-corto" title={nombreSucursal(c.sucursalId)}>{nombreSucursal(c.sucursalId)}</td>}
+                            <td className="sf-cajant-hora">{ap ? hora24(ap) : '-'} a {ci ? `${otroDia ? `${formatearFecha(ci).slice(0, 5)} ` : ''}${hora24(ci)}` : '-'}</td>
                             <td className="sf-r">{formatearDinero(c.efectivoEsperado || 0)}</td>
                             <td className="sf-r">{formatearDinero(c.efectivoCierre || 0)}</td>
                             <td className={`sf-r ${Math.abs(dif) < 0.01 ? '' : (dif < 0 ? 'is-neg' : 'is-pos')}`}>{formatearDinero(dif)}</td>
-                            <td>{c.usuarioCierre || '-'}</td>
-                            <td className="sf-r"><button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfHistorialCaja(c))}><Download size={13} /> PDF</button></td>
+                            <td className="sf-cajant-corto" title={c.usuarioCierre || ''}>{c.usuarioCierre || '-'}</td>
+                            <td className="sf-r sf-cajant-btns">
+                              {ticketActivoCaja && <button type="button" className="sf-bud-btn" onClick={() => imprimirTicketCaja({ inicio: c.aperturaFecha, fin: c.cierreFecha || c.fechaCierre, cierre: c })}><Printer size={13} /> Ticket</button>}
+                              <button type="button" className="sf-bud-btn" onClick={() => ejecutarConCarga('Generando PDF…', () => descargarPdfHistorialCaja(c))}><Download size={13} /> PDF</button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -51013,6 +52530,19 @@ function obtenerCategoriaProducto(producto) {
                   <input type="number" min="0" step="1" value={formCliente.plazoCuentaCorrienteDias} onChange={(e) => actualizarFormCliente({ plazoCuentaCorrienteDias: e.target.value })} placeholder="0 = sin vencimiento" />
                 </label>
                 <p className="sf-cf-hint sf-cf-span-2">El monto bloquea nuevas ventas a crédito cuando se supera. El plazo se cuenta desde la fecha de cada factura o remito: con él se calculan el atraso, las notificaciones y los recordatorios de WhatsApp.</p>
+                <label className="sf-cf-switch sf-cf-span-2">
+                  <input type="checkbox" checked={Boolean(formCliente.bloquearConVencidos)} onChange={(e) => actualizarFormCliente({ bloquearConVencidos: e.target.checked })} />
+                  <span>No venderle a cuenta si tiene remitos o facturas vencidas</span>
+                </label>
+                {normalizarListasPrecios(configuracion).length > 0 && (
+                  <label className="sf-cf-field sf-cf-span-2">
+                    <span>Lista de precios</span>
+                    <SelectSF value={formCliente.listaPreciosId || ''} onChange={(e) => actualizarFormCliente({ listaPreciosId: e.target.value })}>
+                      <option value="">General (la de la sucursal donde compra)</option>
+                      {normalizarListasPrecios(configuracion).map((l) => <option key={l.id} value={l.id}>{`${l.nombre} (${textoPorcentajeLista(l)})`}</option>)}
+                    </SelectSF>
+                  </label>
+                )}
                 {(usuarioActual?.rol || '').toLowerCase() === 'admin' && (
                   <label className="sf-cf-switch sf-cf-span-2">
                     <input type="checkbox" checked={Boolean(formCliente.esEspecial)} onChange={(e) => actualizarFormCliente({ esEspecial: e.target.checked })} />
@@ -52373,11 +53903,20 @@ function obtenerCategoriaProducto(producto) {
                         : 'Elegir tarjeta y plan'}
                   </button>
                 )}
+                {listasPrecios.length > 0 && (
+                  <div className="sf-pv-lista" title={listaClientePv ? 'Lista del cliente' : (listaSucursalPv ? 'Lista de la sucursal' : 'Precio general')}>
+                    <span>Precios</span>
+                    <SelectSF aria-label="Lista de precios" value={listaPuntoVentaId || 'general'} disabled={(usuarioActual?.rol || '').toLowerCase() !== 'admin'} onChange={(e) => setFormPuntoVenta((prev) => ({ ...prev, listaPreciosManual: e.target.value }))}>
+                      <option value="general">General</option>
+                      {listasPrecios.map((l) => <option key={l.id} value={l.id}>{`${l.nombre} ${textoPorcentajeLista(l)}`}</option>)}
+                    </SelectSF>
+                  </div>
+                )}
                 {normalizarMetodoPago(formPuntoVenta.metodoPago) === 'cuenta_corriente' && clienteSeleccionadoPuntoVenta && (
                   <span className="sf-pvw-hint" style={{ color: remitosVencidosPuntoVenta.length > 0 ? '#c42b1c' : undefined, fontWeight: remitosVencidosPuntoVenta.length > 0 ? 600 : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '55%' }}
                     title={remitosVencidosPuntoVenta.length > 0 ? `Tiene ${remitosVencidosPuntoVenta.length} remito(s) vencido(s)` : ''}>
                     {remitosVencidosPuntoVenta.length > 0
-                      ? `Deuda vencida: ${remitosVencidosPuntoVenta.length} remito(s) por ${formatearDinero(remitosVencidosPuntoVenta.reduce((total, ticket) => total + Number(ticket.pendiente || 0), 0))}`
+                      ? `Deuda vencida: ${remitosVencidosPuntoVenta.length} remito(s) por ${formatearDinero(remitosVencidosPuntoVenta.reduce((total, ticket) => total + Number(ticket.pendiente || 0), 0))}${clienteSeleccionadoPuntoVenta?.bloquearConVencidos ? ' · No se le vende a cuenta hasta que pague' : ''}`
                       : (saldoFavorPuntoVenta > 0.009 ? `Saldo a favor ${formatearDinero(saldoFavorPuntoVenta)}` : `Saldo ${formatearDinero(saldoCuentaPuntoVenta)}`)}
                     {limiteCuentaPuntoVenta > 0 ? ` · Límite ${formatearDinero(limiteCuentaPuntoVenta)} · Disponible ${formatearDinero(Math.max(0, limiteCuentaPuntoVenta - saldoCuentaPuntoVenta))}` : ''}
                   </span>
@@ -52478,6 +54017,12 @@ function obtenerCategoriaProducto(producto) {
                               className="sf-pvw-desc"
                               placeholder={codigoSinProducto ? 'Ese código no está en el inventario' : 'Producto / Servicio'}
                             />
+                            {item.promoId && <span className="sf-pvw-promo" title={`${item.promoNombre} · ${item.promoTexto}. Para quitarla, cambiá el descuento del renglón.`}><Tag size={11} aria-hidden="true" />{item.promoTexto}</span>}
+                            {!item.promoId && listaPuntoVentaId && item.productoId && (() => {
+                              const prod = productosStockBase.get(item.productoId);
+                              const fuera = prod && promosParaVenta.find((pr) => !pr.mayoristas && promoVigente(pr) && promoAlcanzaProducto(pr, prod));
+                              return fuera ? <span className="sf-pvw-promo is-fuera" title={`«${fuera.nombre}» no vale con precios mayoristas. Se puede habilitar en la promoción.`}><Tag size={11} aria-hidden="true" />{textoTipoPromo(fuera)} solo público</span> : null;
+                            })()}
                             </div>
                           </td>
                           <td className="sf-c-cant">
@@ -52492,13 +54037,30 @@ function obtenerCategoriaProducto(producto) {
                             />
                           </td>
                           <td className="sf-c-uni">
-                            <SelectSF value={item.unidad} disabled={esItemDevolucionVinculada} onChange={(e) => actualizarItemPuntoVenta(item.id, 'unidad', e.target.value)}>
-                              <option value="unid">Unid.</option>
-                              <option value="mts">Mts</option>
-                              <option value="lts">Lts</option>
-                              <option value="kg">Kg</option>
-                              <option value="cm">Cm</option>
-                            </SelectSF>
+                            {(() => {
+                              const prodPres = item.productoId ? productosStockBase.get(item.productoId) : null;
+                              const unidadesBulto = Math.max(1, parseNumeroBasico(prodPres?.unidadesPorCompra) || 1);
+                              const nombreBulto = unidadesBulto > 1 ? textoSeguroTrim(prodPres?.unidadCompra, 'Bulto') : '';
+                              const valorPres = item.presentacion?.unidades > 1 ? '__bulto' : item.unidad;
+                              return (
+                                <SelectSF value={valorPres} disabled={esItemDevolucionVinculada} onChange={(e) => cambiarPresentacionItemPuntoVenta(item, e.target.value, prodPres)}>
+                                  {nombreBulto ? (
+                                    <>
+                                      <option value={prodPres.unidad || 'unid'}>{({ unid: 'Unid.', mts: 'Mts', lts: 'Lts', kg: 'Kg', cm: 'Cm' })[prodPres.unidad || 'unid'] || 'Unid.'}</option>
+                                      <option value="__bulto">{`${nombreBulto} ×${formatearCantidad(unidadesBulto)}`}</option>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <option value="unid">Unid.</option>
+                                      <option value="mts">Mts</option>
+                                      <option value="lts">Lts</option>
+                                      <option value="kg">Kg</option>
+                                      <option value="cm">Cm</option>
+                                    </>
+                                  )}
+                                </SelectSF>
+                              );
+                            })()}
                           </td>
                           <td className="sf-c-precio">
                             <PrecioUnitarioNetoPuntoVenta
